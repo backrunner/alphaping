@@ -27,18 +27,30 @@ pnpm install --frozen-lockfile
 
 ## 配置资源与凭据
 
-在 `apps/web` 和 `workers/*` 中，将对应的 `wrangler.<name>.template.toml` 复制为 `wrangler.<name>.toml`，替换模板中的资源 ID、域名和绑定。生产 Worker 名称使用 `alphaping-<name>-production`。
+在 `packages/db`、`apps/web` 和 `workers/*` 中，将对应的 `wrangler.<name>.template.toml` 复制为 `wrangler.<name>.toml`（已被 Git 忽略），替换模板中的资源 ID、域名、速率限制 `namespace_id`（不可保留模板占位值 `1001`–`1005`、`1010`、`1011`）和绑定。生产 Worker 名称固定为 `alphaping-<name>-production`。
 
-- `CONTROL_DB`：账户、工作区、资源配置与权限。
-- `TELEMETRY_DB`：遥测块、最新状态、聚合与状态事件。
-- `LIVE_HUBS`：按工作区隔离的实时 WebSocket Hub。
-- `EXPORT_BUCKET`：显式导出与备份产物。
+- `CONTROL_DB`：账户、工作区、资源配置、通知规则与权限。
+- `TELEMETRY_DB`：遥测块、最新状态、聚合与状态事件队列。
+- `LIVE_HUBS`：按工作区隔离的实时 WebSocket Hub Durable Object。
+- `EXPORT_BUCKET`：显式导出与备份产物（R2 存储桶）。
 
-对照每个服务的 `.dev.vars.example` 配置变量，使用 Wrangler secret 设置生产 secrets。首次初始化需要高熵 setup token，不能直接开放为“第一个访问者成为管理员”。
+使用 `wrangler secret` 为各 Worker 配置生产 secrets（禁止写入 `[vars]`），共享密钥必须在相关 Worker 间保持一致：
+
+| Secret                             | 格式要求      | 所属 Worker                 |
+| ---------------------------------- | ------------- | --------------------------- |
+| `BETTER_AUTH_SECRET`               | >= 32 字符    | `web`                       |
+| `SETUP_TOKEN`                      | >= 32 字符    | `web`（首次 `/setup` 校验） |
+| `KEY_WRAPPING_SECRET`              | 64 位十六进制 | `ingest`                    |
+| `ENROLLMENT_TOKEN_PEPPER`          | 64 位十六进制 | `web`、`ingest`             |
+| `CHECK_SECRET_WRAPPING_KEY`        | 64 位十六进制 | `web`、`ingest`、`checks`   |
+| `LIVE_TICKET_SECRET`               | >= 32 字符    | `web`、`ingest`、`live`     |
+| `NOTIFICATION_SECRET_WRAPPING_KEY` | 64 位十六进制 | `web`、`notifications`      |
+
+若希望将对外状态页与后台管理分离到不同域名（例如 `status.example.com` 与 `admin.example.com`），将两个域名都路由到 `web` Worker，并在 `DOMAIN_ROUTES_JSON` 中将公开域名映射为 `status` 模式。详见[公开状态页](/docs/guides/status-pages)。
 
 具体绑定与服务对应关系以仓库的[架构规范](https://github.com/BackRunner/alphaping/blob/main/.agents/02-architecture.md)和[安全协议配置](https://github.com/BackRunner/alphaping/blob/main/.agents/05-agent-protocol-security.md)为准。
 
-> 文档站 `apps/docs` 是独立的公开站点，不需要绑定你的监控数据库。部署监控实例时可以仅选择所需的控制面 Worker。
+> 文档站 `apps/docs` 是独立的公开站点，不需要绑定你的监控数据库。部署监控实例时只需部署控制面所需的 6 个 Worker（`web`、`ingest`、`live`、`checks`、`notifications`、`retention`）。
 
 ## 验证与数据库迁移
 
@@ -51,9 +63,14 @@ pnpm workers:list
 pnpm workers:deploy --all --env production --dry-run
 ```
 
-`--dry-run` 只检查构建与部署配置，不会创建线上资源或执行数据库迁移。为两个 D1 数据库配置好 migration 目录后，在自己的环境中按顺序应用对应 migration 链。已有实例升级前先备份，不能跳过迁移直接部署新代码。
+`--dry-run` 只检查构建与部署配置，不会创建线上资源或执行数据库迁移。填好 `packages/db/wrangler.db.toml` 后，按顺序对远端两个 D1 数据库应用迁移：
 
-迁移文件位于 `packages/db/migrations`。使用[备份与恢复指南](https://github.com/BackRunner/alphaping/blob/main/.agents/13-d1-backup-and-recovery.md)核对备份、迁移和恢复流程。
+```bash
+pnpm exec wrangler d1 migrations apply CONTROL_DB --remote --config packages/db/wrangler.db.toml
+pnpm exec wrangler d1 migrations apply TELEMETRY_DB --remote --config packages/db/wrangler.db.toml
+```
+
+迁移文件位于 `packages/db/migrations`。已有实例升级前请先通过 Cloudflare D1 Time Travel 确认恢复点，或执行 `pnpm db:backup` 与 `pnpm db:restore:verify` 完成显式备份与本地恢复演练，详见[备份与恢复指南](https://github.com/BackRunner/alphaping/blob/main/.agents/13-d1-backup-and-recovery.md)。
 
 ## 部署与初始化
 

@@ -11,7 +11,8 @@ AlphaPing is built for individuals, teams and small organizations. The control p
 - **Monitor machines**: inspect CPU, memory, disks, networking and uptime, with history charts loaded on demand.
 - **Check services**: run HTTP and TCP checks from Cloudflare, or HTTP, TCP and ICMP probes from an Agent.
 - **Watch containers**: view container status and resource metrics under their host machine.
-- **Share status**: publish selected machines and services, incidents and announcements.
+- **Receive alerts**: deliver state-change notifications via Resend, SMTP relay, Discord, Telegram, Slack or Bark.
+- **Share status**: publish selected machines and services on dedicated status domains, with incidents and announcements.
 - **Control access**: assign view and manage permissions by workspace and resource.
 
 > AlphaPing is in early development. The control plane currently requires manual configuration and deployment. Production Agent releases require signing and an update root. CI artifacts are evaluation builds, not configured production releases.

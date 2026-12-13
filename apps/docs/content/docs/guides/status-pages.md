@@ -37,6 +37,12 @@ Logo 支持公开 HTTPS 地址或站内路径。透明图片按比例完整显�
 
 ## 自定义域名
 
-可以将自定义域名直接指向公开 dashboard、机器或服务的根路径。域名路由通过 Web Worker 的 `DOMAIN_ROUTES_JSON` 配置；游客域名拒绝登录与管理路由。
+可以通过 Web Worker 的 `DOMAIN_ROUTES_JSON` 将公开状态页与管理控制台分离到不同域名，例如：
 
-配置格式和示例见[域名路由指南](https://github.com/BackRunner/alphaping/blob/main/docs/domain-routing.md)。
+- `status`：在根路径 `/` 直接展示指定工作区的公开状态页，并拒绝 `/login`、`/setup` 与后台管理路由（返回 `404`）。
+- `admin`：将根路径 `/` 导向指定工作区的管理控制台，保留登录与全部后台路由。
+- `machine` / `service`：按资源的公开 slug 将独立域名直接指向单台机器或单个服务的公开状态页。
+
+公开状态页默认使用边缘 Cache API 快照缓存；遇到短暂的 D1 抖动时，最多回退到最近 5 分钟快照并标记 `stale`，不会用过期数小时的旧数据掩盖故障。
+
+完整配置格式和示例见[域名路由指南](https://github.com/BackRunner/alphaping/blob/main/docs/domain-routing.md)。

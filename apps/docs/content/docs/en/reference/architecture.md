@@ -11,9 +11,9 @@ order: 1
 | Web           | SvelteKit interface, authentication, permissions, configuration and history queries        |
 | Ingest        | Agent enrollment, authentication, decryption, durable telemetry transactions and ACKs      |
 | Live          | Workspace-isolated Hibernation WebSocket hubs                                              |
-| Checks        | Scheduled HTTP / TCP checks and state processing                                           |
-| Notifications | Consume state events and deliver notifications asynchronously                              |
-| Retention     | Batched cleanup, retention and compaction                                                  |
+| Checks        | Scheduled HTTP / TCP checks, machine offline detection and maintenance state sync          |
+| Notifications | Consume the state-event queue and deliver alerts asynchronously via an encrypted outbox    |
+| Retention     | Batched telemetry cleanup, soft-delete finalization and expired R2 artifact deletion       |
 | Docs          | Independent product landing and public documentation, with no monitoring database bindings |
 
 ## Durable reports

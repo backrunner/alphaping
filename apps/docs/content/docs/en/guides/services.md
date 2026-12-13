@@ -21,9 +21,9 @@ Cloudflare does not provide native ICMP or guarantee a fixed probe location. To 
 Create a service, add an HTTP check, then set the request method, URL, timeout and expected status code. Expand advanced settings as needed:
 
 - Custom request headers and an optional body.
-- Redirect policy and TLS verification.
+- Redirect policy and TLS verification (Agent probes prefer post-quantum key exchange with automatic TLS 1.2 / 1.3 fallback for standard public endpoints).
 - Response header assertions for presence, equality, containment or regular expressions.
-- JSONPath selection with type, equality or numeric range assertions.
+- JSONPath selection with type, typed JSON equality (string, number, boolean) or numeric range assertions.
 - Text response assertions for containment or regular expressions.
 
 Sensitive headers are stored through secret references and are not returned in plaintext. Read only what the check needs; response bodies have size limits.
@@ -36,9 +36,9 @@ Configure consecutive failure and recovery counts to avoid turning a brief netwo
 
 ## Understand state changes
 
-Check results can be healthy, degraded, down or unknown. Service state transitions create immutable events and can be associated with incidents. Resources in maintenance do not send ordinary failure notifications.
+Check results can be healthy, degraded, down or unknown. Service state transitions create immutable events and can be associated with incidents. Resources in maintenance suppress ordinary failure notifications, and background sync jobs recompute service state once a maintenance window expires.
 
-A separate Worker delivers notifications asynchronously. Channels include Resend, SMTP HTTPS relay, Discord, Telegram, Slack and Bark. SMTP is accessed through an HTTPS relay controlled by the deployer.
+The dedicated `notifications` Worker delivers alerts asynchronously through Resend, SMTP HTTPS relay, Discord, Telegram, Slack and Bark. See [Notifications](/docs/guides/notifications).
 
 ## Publish check results
 

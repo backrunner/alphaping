@@ -37,6 +37,12 @@ Announcements have start and expiry times. Expired announcements disappear from 
 
 ## Custom domains
 
-A custom domain can open a public dashboard, machine or service directly at its root path. Domain routing uses the Web Worker's `DOMAIN_ROUTES_JSON` configuration. Guest hostnames reject login and management routes.
+Use the Web Worker's `DOMAIN_ROUTES_JSON` configuration to separate public status pages from the authenticated management console:
+
+- `status`: renders the configured workspace's public status page directly at `/` and rejects `/login`, `/setup`, and management routes with `404`.
+- `admin`: routes `/` to the configured workspace console while keeping login and all administrative paths available.
+- `machine` / `service`: serves a single published machine or service status page at `/` using its public slug.
+
+Public status pages use edge Cache API snapshots. During brief D1 disruptions, they fall back to snapshots at most five minutes old with an explicit stale indicator rather than masking outages with hours-old data.
 
 See the [domain routing guide](https://github.com/BackRunner/alphaping/blob/main/docs/domain-routing.md) for configuration and examples.

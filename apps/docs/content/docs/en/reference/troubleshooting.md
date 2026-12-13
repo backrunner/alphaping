@@ -37,6 +37,12 @@ This protects the existing identity, configuration and spool. Use the signed upd
 
 Consult the [Agent installation and recovery specification](https://github.com/BackRunner/alphaping/blob/main/.agents/14-agent-installation.md).
 
+## Public status domain returns 404 or blocks login
+
+1. Guest hostnames mapped as `status`, `machine` or `service` reject `/login`, `/setup` and management paths by design. Use your dedicated management console hostname for administration.
+2. If `/` returns `404` on a public status domain, verify that the `workspace` slug in `DOMAIN_ROUTES_JSON` matches the initialized workspace and that the target dashboard or resource is set to public.
+3. If `/setup` reports missing secrets or enrollment, live tickets or check/notification decryption fails, confirm that `ENROLLMENT_TOKEN_PEPPER`, `CHECK_SECRET_WRAPPING_KEY`, `LIVE_TICKET_SECRET` and `NOTIFICATION_SECRET_WRAPPING_KEY` match identically across all Workers that share them.
+
 ## Report a problem
 
 In [GitHub Issues](https://github.com/BackRunner/alphaping/issues), include the version, platform, reproduction steps and observed error. Remove tokens, cookies, private keys and sensitive target addresses before attaching logs.

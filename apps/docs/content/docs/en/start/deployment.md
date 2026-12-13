@@ -27,18 +27,30 @@ The repository includes configuration templates. Real deployment configurations 
 
 ## Configure resources and credentials
 
-In `apps/web` and `workers/*`, copy each `wrangler.<name>.template.toml` to `wrangler.<name>.toml`. Replace the template resource IDs, domains and bindings. Production Worker names follow `alphaping-<name>-production`.
+In `packages/db`, `apps/web` and `workers/*`, copy each `wrangler.<name>.template.toml` to `wrangler.<name>.toml` (ignored by Git). Replace template resource IDs, domains, rate-limit `namespace_id` values (do not keep placeholder IDs `1001`–`1005`, `1010`, or `1011`), and bindings. Production Worker names follow `alphaping-<name>-production`.
 
-- `CONTROL_DB`: accounts, workspaces, resource configuration and permissions.
-- `TELEMETRY_DB`: telemetry blocks, latest state, aggregates and state events.
-- `LIVE_HUBS`: workspace-isolated live WebSocket hubs.
-- `EXPORT_BUCKET`: explicit exports and backup artifacts.
+- `CONTROL_DB`: accounts, workspaces, resource configuration, notification rules and permissions.
+- `TELEMETRY_DB`: telemetry blocks, latest state, aggregates and the state-event queue.
+- `LIVE_HUBS`: workspace-isolated live WebSocket hub Durable Objects.
+- `EXPORT_BUCKET`: explicit exports and backup artifacts (R2 bucket).
 
-Use each service's `.dev.vars.example` to identify its variables, and Wrangler secret to set production secrets. Initial setup requires a high-entropy setup token; the first visitor must not automatically become an administrator.
+Configure production secrets via `wrangler secret` (never commit them or place them in `[vars]`), keeping shared secrets identical across the Workers that read or verify them:
+
+| Secret                             | Format       | Workers                           |
+| ---------------------------------- | ------------ | --------------------------------- |
+| `BETTER_AUTH_SECRET`               | >= 32 chars  | `web`                             |
+| `SETUP_TOKEN`                      | >= 32 chars  | `web` (first-time `/setup` check) |
+| `KEY_WRAPPING_SECRET`              | 64 hex chars | `ingest`                          |
+| `ENROLLMENT_TOKEN_PEPPER`          | 64 hex chars | `web`, `ingest`                   |
+| `CHECK_SECRET_WRAPPING_KEY`        | 64 hex chars | `web`, `ingest`, `checks`         |
+| `LIVE_TICKET_SECRET`               | >= 32 chars  | `web`, `ingest`, `live`           |
+| `NOTIFICATION_SECRET_WRAPPING_KEY` | 64 hex chars | `web`, `notifications`            |
+
+To serve your public status page and management console on separate hostnames (for example `status.example.com` and `admin.example.com`), route both hostnames to the `web` Worker and map the guest hostname to `"kind": "status"` in `DOMAIN_ROUTES_JSON`. See [Public status pages](/docs/guides/status-pages).
 
 For the exact service bindings and security configuration, follow the repository's [architecture specification](https://github.com/BackRunner/alphaping/blob/main/.agents/02-architecture.md) and [protocol security configuration](https://github.com/BackRunner/alphaping/blob/main/.agents/05-agent-protocol-security.md).
 
-> The documentation application, `apps/docs`, is a separate public site. It does not need your monitoring databases. When deploying a monitoring instance, you can select only the control-plane Workers you need.
+> The documentation application, `apps/docs`, is a separate public site. It does not need your monitoring databases. A monitoring deployment requires the six control-plane Workers (`web`, `ingest`, `live`, `checks`, `notifications` and `retention`).
 
 ## Validate and migrate databases
 
@@ -51,9 +63,14 @@ pnpm workers:list
 pnpm workers:deploy --all --env production --dry-run
 ```
 
-`--dry-run` checks builds and deployment configuration. It does not create remote resources or apply database migrations. Configure migration directories for both D1 databases, then apply each migration chain in order in your own environment. Back up existing installations before upgrades; do not deploy new code while skipping required migrations.
+`--dry-run` checks builds and deployment configuration. It does not create remote resources or apply database migrations. After configuring `packages/db/wrangler.db.toml`, apply both remote D1 migration chains in order:
 
-Migration files live in `packages/db/migrations`. Consult the [backup and recovery guide](https://github.com/BackRunner/alphaping/blob/main/.agents/13-d1-backup-and-recovery.md) for the backup, migration and recovery process.
+```bash
+pnpm exec wrangler d1 migrations apply CONTROL_DB --remote --config packages/db/wrangler.db.toml
+pnpm exec wrangler d1 migrations apply TELEMETRY_DB --remote --config packages/db/wrangler.db.toml
+```
+
+Migration files live in `packages/db/migrations`. Before upgrading an existing installation, verify your D1 Time Travel restore point or run `pnpm db:backup` and `pnpm db:restore:verify` to create and test an explicit SQL backup; consult the [backup and recovery guide](https://github.com/BackRunner/alphaping/blob/main/.agents/13-d1-backup-and-recovery.md).
 
 ## Deploy and initialize
 

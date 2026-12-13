@@ -27,14 +27,20 @@ If the live connection drops, the page shows the last update time and falls back
 
 ## Monitor containers
 
-Containers belong to a machine rather than a separate top-level module. When container monitoring is enabled, you can inspect the runtime, image, running and health state, restart count, and available resource and port summaries.
+Containers belong to a machine rather than a separate top-level module. When container monitoring is enabled, you can inspect the runtime, image, running and health state, restart count, and available resource and port summaries; disabling container monitoring hides stale container inventory cleanly.
 
 The Agent does not read container environment variables, secrets, mount contents or log bodies by default. An inaccessible runtime appears as a permission or connection error, not as an empty container list.
 
 System services have a different environment from the signed-in user. With Colima or user-level Docker sockets, verify the Agent service account's actual access.
 
+## Local spool and remote updates
+
+During network outages, the Agent buffers unacknowledged reports in its local SQLite spool with exponential retry backoff and multi-tier compaction (70% / 85% / 95% capacity thresholds) so reporting recovers cleanly once connectivity returns.
+
+When a signed release source is configured, administrators can trigger remote Agent updates from the machine detail page, or let the Agent poll signed TUF metadata on its schedule and upgrade atomically.
+
 ## Machine probes
 
-Configure ICMP, TCP or HTTP tasks under the machine's probes. You can also choose another enrolled Agent as the executor. Configuration is distributed by revision; check both the desired revision and the revision applied by the Agent.
+Configure ICMP, TCP or HTTP tasks under the machine's probes. You can also choose another enrolled Agent as the executor. Configuration is distributed by revision; check both the desired revision and the revision applied by the Agent. Each machine can also define a public slug for [public status pages](/docs/guides/status-pages) and dedicated custom domains.
 
 See [Service checks](/docs/guides/services) for guidance on choosing an execution location.

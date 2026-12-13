@@ -21,9 +21,9 @@ Cloudflare 不提供原生 ICMP，也不能保证固定的探测地理位置。�
 创建服务后添加 HTTP 检查，配置请求方法、URL、超时与预期状态码。按实际需求展开高级配置：
 
 - 自定义请求头与可选请求体。
-- 重定向策略与 TLS 验证。
+- 重定向策略与 TLS 验证（Agent 探针优先协商后量子曲线并自动兼容常规 TLS 1.2 / 1.3 公网目标）。
 - 响应头存在、相等、包含或正则断言。
-- JSONPath 选择值，并检查类型、相等或数值范围。
+- JSONPath 选择值，并检查类型、按 JSON 原生类型（字符串、数值、布尔）判等或数值范围。
 - 文本响应的包含或正则断言。
 
 敏感请求头通过 secret 引用保存，不会重新回显明文。仅检查完成任务所需的响应内容，响应读取有大小限制。
@@ -36,9 +36,9 @@ Agent 执行的默认最短周期为 5 秒，Cloudflare 中央执行的默认最
 
 ## 理解状态变化
 
-检查结果包括正常、降级、故障和未知。服务状态变化会记录不可变事件，并可关联 incident。维护窗口中的资源不发送普通异常通知。
+检查结果包括正常、降级、故障和未知。服务状态变化会记录不可变事件，并可关联 incident。维护窗口中的资源不发送普通异常通知，维护到期后由后台同步任务自动重算状态。
 
-通知由独立 Worker 异步投递。可配置 Resend、SMTP HTTPS relay、Discord、Telegram、Slack 和 Bark；SMTP 通过部署者控制的 HTTPS relay 接入。
+通知由独立的 `notifications` Worker 异步投递，支持 Resend、SMTP HTTPS Relay、Discord、Telegram、Slack 和 Bark，详见[告警通知](/docs/guides/notifications)。
 
 ## 公开检查结果
 

@@ -37,6 +37,12 @@ Cloudflare 检查有目标地址与响应大小限制，不应将检查器当作
 
 参考[Agent 安装与恢复规范](https://github.com/BackRunner/alphaping/blob/main/.agents/14-agent-installation.md)。
 
+## 公开状态页域名返回 404 或无法登录
+
+1. 映射到 `status`、`machine` 或 `service` 的游客域名按设计拒绝 `/login`、`/setup` 与管理路由，请通过独立的管理控制台域名访问后台。
+2. 若公开状态页根路径 `/` 返回 404，请确认 `DOMAIN_ROUTES_JSON` 中的 `workspace` slug 与已初始化的工作区一致，且对应 dashboard 或资源已开启公开访问。
+3. 若 `/setup` 环境检查提示密钥未就绪，或 Agent 注册 / 实时流 / 检查密钥解密失败，请核对 `ENROLLMENT_TOKEN_PEPPER`、`CHECK_SECRET_WRAPPING_KEY`、`LIVE_TICKET_SECRET` 与 `NOTIFICATION_SECRET_WRAPPING_KEY` 在各关联 Worker 中完全一致。
+
 ## 提交反馈
 
 在 [GitHub Issues](https://github.com/BackRunner/alphaping/issues) 中描述版本、平台、复现步骤和可观察的错误。删除令牌、cookies、私钥以及敏感目标地址后再附日志。

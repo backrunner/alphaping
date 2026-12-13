@@ -25,9 +25,9 @@ Tokens expire after 15 minutes by default and can only be used successfully once
 
 ## What installation verifies
 
-The generated command downloads the installer and verifies its SHA-256. The installer checks the operating system, architecture, privileges and any existing installation. It then downloads the Agent, verifies its length, hash and version, enrolls the machine, runs a self-test and starts the system service.
+The generated command downloads the installer and verifies its SHA-256. The installer checks the operating system, architecture, privileges and any existing installation. It then downloads the Agent, verifies its length, hash and version, enrolls the machine, runs a self-test and starts the system service. On Windows, local configuration credentials are wrapped with DPAPI (`LocalMachine`).
 
-The initial trust anchor is the control plane's HTTPS manifest. Later automatic updates use signed metadata. Deployers must complete [release signing configuration](https://github.com/BackRunner/alphaping/blob/main/.agents/12-release-and-agent-updates.md) first; ordinary CI artifacts are not a production update source.
+The initial trust anchor is the control plane's HTTPS manifest (`AGENT_RELEASE_MANIFEST_JSON`). Later automatic and panel-triggered updates verify a four-role TUF signature chain (`root` 2-of-3, `targets` 2-of-2, `snapshot` and `timestamp`), run candidate self-tests before swapping binaries, and roll back automatically on failure. Deployers must complete [release signing configuration](https://github.com/BackRunner/alphaping/blob/main/.agents/12-release-and-agent-updates.md) first; ordinary CI artifacts are not a production update source.
 
 ## Confirm that it worked
 

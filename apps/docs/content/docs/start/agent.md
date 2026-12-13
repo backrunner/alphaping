@@ -25,9 +25,9 @@ order: 2
 
 ## 安装过程验证什么
 
-控制面提供的命令先下载脚本并验证 SHA-256，脚本随后检查系统、架构、权限和已有安装，再下载并校验 Agent 的长度、哈希和版本，注册后执行自检并启动系统服务。
+控制面提供的命令先下载脚本并验证 SHA-256，脚本随后检查系统、架构、权限和已有安装，再下载并校验 Agent 的长度、哈希和版本，注册后执行自检并启动系统服务。Windows 会使用 DPAPI（`LocalMachine`）保护本地配置凭据。
 
-首次安装的信任锚是控制面 HTTPS manifest；后续自动升级使用签名元数据。部署者需要先完成[签名发布配置](https://github.com/BackRunner/alphaping/blob/main/.agents/12-release-and-agent-updates.md)，不能把普通 CI 产物直接视为生产更新源。
+首次安装的信任锚是控制面 HTTPS manifest（`AGENT_RELEASE_MANIFEST_JSON`）；后续自动升级和面板下发的远程更新使用 TUF 四角色签名元数据链（`root` 2-of-3、`targets` 2-of-2、`snapshot` 与 `timestamp`），并在替换前执行候选二进制自检、失败时自动回滚。部署者需要先完成[签名发布配置](https://github.com/BackRunner/alphaping/blob/main/.agents/12-release-and-agent-updates.md)，不能把普通 CI 产物直接视为生产更新源。
 
 ## 检查是否成功
 
