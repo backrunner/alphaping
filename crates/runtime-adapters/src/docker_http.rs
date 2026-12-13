@@ -1,7 +1,8 @@
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
-    path::PathBuf,
     time::Duration,
 };
 

@@ -19,6 +19,7 @@ pub use model::{
 #[derive(Default)]
 pub struct RuntimeCollector {
     previous_network: HashMap<[u8; 16], (i64, u64, u64)>,
+    previous_cpu: HashMap<[u8; 16], (u64, u64)>,
 }
 
 impl RuntimeCollector {
@@ -27,7 +28,7 @@ impl RuntimeCollector {
     }
 
     pub fn collect(&mut self, observed_at_ms: i64) -> RuntimeInventory {
-        let (mut runtimes, mut containers) = docker::collect();
+        let (mut runtimes, mut containers) = docker::collect(&mut self.previous_cpu);
         let (mut colima_runtimes, mut colima_containers) = colima::collect();
         runtimes.append(&mut colima_runtimes);
         containers.append(&mut colima_containers);

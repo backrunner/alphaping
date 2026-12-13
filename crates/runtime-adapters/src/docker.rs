@@ -1,4 +1,6 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::collections::{HashMap, HashSet};
+#[cfg(unix)]
+use std::path::PathBuf;
 
 use thiserror::Error;
 
@@ -29,10 +31,13 @@ pub(crate) enum DockerError {
     Io,
 }
 
-pub fn collect() -> (Vec<RuntimeStatus>, Vec<ContainerRecord>) {
+pub fn collect(
+    previous_cpu: &mut HashMap<[u8; 16], (u64, u64)>,
+) -> (Vec<RuntimeStatus>, Vec<ContainerRecord>) {
     let endpoints = discover_endpoints();
     let mut runtimes = Vec::new();
     let mut containers = Vec::new();
+    let mut next_cpu = HashMap::new();
     let has_docker = endpoints
         .iter()
         .any(|endpoint| endpoint.kind == RuntimeKind::Docker);
@@ -40,7 +45,7 @@ pub fn collect() -> (Vec<RuntimeStatus>, Vec<ContainerRecord>) {
         .iter()
         .any(|endpoint| endpoint.kind == RuntimeKind::ColimaDocker);
     for endpoint in endpoints {
-        match collect_endpoint(&endpoint) {
+        match collect_endpoint(&endpoint, previous_cpu, &mut next_cpu) {
             Ok((version, mut found)) => {
                 runtimes.push(RuntimeStatus {
                     kind: endpoint.kind,
@@ -78,6 +83,7 @@ pub fn collect() -> (Vec<RuntimeStatus>, Vec<ContainerRecord>) {
             detail_code: "profile_absent".to_owned(),
         });
     }
+    *previous_cpu = next_cpu;
     (runtimes, containers)
 }
 
@@ -152,10 +158,12 @@ fn discover_endpoints() -> Vec<DockerEndpoint> {
     endpoints
 }
 
+#[cfg(unix)]
 fn home_directory() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
+#[cfg(unix)]
 fn valid_instance(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
@@ -166,6 +174,8 @@ fn valid_instance(value: &str) -> bool {
 
 fn collect_endpoint(
     endpoint: &DockerEndpoint,
+    previous_cpu: &HashMap<[u8; 16], (u64, u64)>,
+    next_cpu: &mut HashMap<[u8; 16], (u64, u64)>,
 ) -> Result<(String, Vec<ContainerRecord>), DockerError> {
     let version: DockerVersion = request_json(&endpoint.transport, "/version")?;
     if !valid_api_version(&version.api_version) {
@@ -179,15 +189,26 @@ fn collect_endpoint(
             continue;
         }
         let inspect_path = format!("/v{}/containers/{}/json", version.api_version, item.id);
-        let stats_path = format!(
-            "/v{}/containers/{}/stats?stream=false&one-shot=true",
-            version.api_version, item.id
-        );
         let inspect: InspectContainer =
             request_json(&endpoint.transport, &inspect_path).unwrap_or_default();
-        let stats: ContainerStats =
-            request_json(&endpoint.transport, &stats_path).unwrap_or_default();
-        containers.push(to_record(endpoint, item, inspect, stats));
+        let state = inspect.state.status.as_deref().unwrap_or(&item.state);
+        let stats = if matches!(state, "created" | "exited" | "dead" | "removing") {
+            ContainerStats::default()
+        } else {
+            let stats_path = format!(
+                "/v{}/containers/{}/stats?stream=false&one-shot=true",
+                version.api_version, item.id
+            );
+            request_json(&endpoint.transport, &stats_path).unwrap_or_default()
+        };
+        containers.push(to_record(
+            endpoint,
+            item,
+            inspect,
+            stats,
+            previous_cpu,
+            next_cpu,
+        ));
     }
     Ok((version.version, containers))
 }
@@ -209,6 +230,8 @@ fn to_record(
     item: ListContainer,
     inspect: InspectContainer,
     stats: ContainerStats,
+    previous_cpu: &HashMap<[u8; 16], (u64, u64)>,
+    next_cpu: &mut HashMap<[u8; 16], (u64, u64)>,
 ) -> ContainerRecord {
     let key = ContainerRecord::stable_key(endpoint.kind, &endpoint.instance, &item.id);
     let state = parse_state(
@@ -223,7 +246,16 @@ fn to_record(
         .health
         .and_then(|health| health.status)
         .map_or(ContainerHealth::None, |health| parse_health(&health));
-    let cpu_permille = cpu_permille(&stats);
+    let cpu_permille = cpu_permille(&stats, previous_cpu.get(&key).copied());
+    if stats.cpu_stats.system_cpu_usage > 0 {
+        next_cpu.insert(
+            key,
+            (
+                stats.cpu_stats.cpu_usage.total_usage,
+                stats.cpu_stats.system_cpu_usage,
+            ),
+        );
+    }
     let (rx_total, tx_total) = stats
         .networks
         .values()
@@ -297,16 +329,23 @@ fn parse_health(value: &str) -> ContainerHealth {
     }
 }
 
-fn cpu_permille(stats: &ContainerStats) -> u32 {
+fn cpu_permille(stats: &ContainerStats, previous: Option<(u64, u64)>) -> u32 {
+    let (prev_cpu, prev_system) = if stats.precpu_stats.system_cpu_usage > 0 {
+        (
+            stats.precpu_stats.cpu_usage.total_usage,
+            stats.precpu_stats.system_cpu_usage,
+        )
+    } else if let Some(previous) = previous {
+        previous
+    } else {
+        return 0;
+    };
     let cpu_delta = stats
         .cpu_stats
         .cpu_usage
         .total_usage
-        .saturating_sub(stats.precpu_stats.cpu_usage.total_usage);
-    let system_delta = stats
-        .cpu_stats
-        .system_cpu_usage
-        .saturating_sub(stats.precpu_stats.system_cpu_usage);
+        .saturating_sub(prev_cpu);
+    let system_delta = stats.cpu_stats.system_cpu_usage.saturating_sub(prev_system);
     if cpu_delta == 0 || system_delta == 0 {
         return 0;
     }
@@ -316,4 +355,46 @@ fn cpu_permille(stats: &ContainerStats) -> u32 {
         .saturating_mul(1_000)
         / u128::from(system_delta);
     value.min(u128::from(u32::MAX)) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docker_models::{CpuStats, CpuUsage};
+
+    #[test]
+    fn cpu_permille_uses_consecutive_one_shot_deltas_when_precpu_is_zero() {
+        let first = ContainerStats {
+            cpu_stats: CpuStats {
+                cpu_usage: CpuUsage {
+                    total_usage: 500_000_000,
+                },
+                system_cpu_usage: 100_000_000_000,
+                online_cpus: 4,
+            },
+            ..Default::default()
+        };
+        assert_eq!(cpu_permille(&first, None), 0);
+
+        let second = ContainerStats {
+            cpu_stats: CpuStats {
+                cpu_usage: CpuUsage {
+                    total_usage: 1_500_000_000,
+                },
+                system_cpu_usage: 104_000_000_000,
+                online_cpus: 4,
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            cpu_permille(
+                &second,
+                Some((
+                    first.cpu_stats.cpu_usage.total_usage,
+                    first.cpu_stats.system_cpu_usage,
+                )),
+            ),
+            1_000,
+        );
+    }
 }
