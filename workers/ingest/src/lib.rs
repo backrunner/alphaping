@@ -19,6 +19,9 @@ pub const MAX_CONTAINER_COUNT: usize = 64;
 pub const MAX_CONTAINER_PORTS: usize = 8;
 pub const MAX_RUNTIME_COUNT: usize = 16;
 pub const MAX_PROBE_RESULTS: usize = 512;
+const MAX_PROBE_INTERVAL_MS: i64 = 86_400_000;
+// Four 30-second attempts, three 100 ms retry delays and scheduling margin.
+const MAX_PROBE_EXECUTION_MS: i64 = 123_000;
 pub const MAX_COMMAND_RESULTS: usize = 16;
 pub const MAX_SAFE_SEQUENCE: u64 = 9_007_199_254_740_991;
 pub const CPU_DEGRADED_PERMILLE: u32 = 800;
@@ -271,7 +274,11 @@ pub fn validate_report(
             || result.nominal_slot_ms.rem_euclid(1_000) != 0
             || result.nominal_slot_ms > now_ms.saturating_add(120_000)
             || result.observed_at_ms < result.nominal_slot_ms
-            || result.observed_at_ms > result.nominal_slot_ms.saturating_add(60_000)
+            || result.observed_at_ms > now_ms.saturating_add(120_000)
+            || result.observed_at_ms
+                > result
+                    .nominal_slot_ms
+                    .saturating_add(MAX_PROBE_INTERVAL_MS + MAX_PROBE_EXECUTION_MS)
             || !(1..=3).contains(&result.state)
             || result.failure_code.len() > 64
             || result.failure_summary.len() > 160
@@ -319,6 +326,11 @@ pub struct MachineRollup {
 
 impl MachineRollup {
     pub fn add_sample(&mut self, sample: &MetricSample) {
+        self.add_sample_with_interval(sample, 10);
+    }
+
+    pub fn add_sample_with_interval(&mut self, sample: &MetricSample, interval_seconds: u64) {
+        let interval = interval_seconds.clamp(1, 300);
         self.sample_count += 1;
         self.cpu_total_permille += u64::from(sample.cpu_permille);
         self.cpu_max_permille = self.cpu_max_permille.max(sample.cpu_permille);
@@ -328,15 +340,29 @@ impl MachineRollup {
         self.storage_max_bytes = self.storage_max_bytes.max(sample.storage_used_bytes);
         self.network_rx_bytes = self
             .network_rx_bytes
-            .saturating_add(sample.network_rx_bytes_per_second.saturating_mul(10));
+            .saturating_add(sample.network_rx_bytes_per_second.saturating_mul(interval));
         self.network_tx_bytes = self
             .network_tx_bytes
-            .saturating_add(sample.network_tx_bytes_per_second.saturating_mul(10));
+            .saturating_add(sample.network_tx_bytes_per_second.saturating_mul(interval));
     }
 
     pub fn add_report(&mut self, report: &MachineReport) {
+        self.add_report_with_interval(report, 10);
+    }
+
+    pub fn add_report_with_interval(&mut self, report: &MachineReport, fallback_seconds: u64) {
+        let inferred_seconds = if report.samples.is_empty() {
+            fallback_seconds.clamp(1, 300)
+        } else {
+            (60 / u64::try_from(report.samples.len()).unwrap_or(1)).clamp(1, 60)
+        };
+        let interval_seconds = if report.samples.len() > 1 {
+            inferred_seconds
+        } else {
+            fallback_seconds.clamp(1, 300)
+        };
         for sample in &report.samples {
-            self.add_sample(sample);
+            self.add_sample_with_interval(sample, interval_seconds);
         }
     }
 

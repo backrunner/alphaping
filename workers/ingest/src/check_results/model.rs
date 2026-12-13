@@ -1,6 +1,8 @@
 use alphaping_protocol::v1::{ProbeResult, ProbeState};
 use serde::{Deserialize, Serialize};
 
+use crate::MAX_PROBE_EXECUTION_MS;
+
 #[derive(Clone, Debug)]
 pub struct AssignedCheck {
     pub id: String,
@@ -106,6 +108,10 @@ pub fn matches_assignment(result: &ProbeResult, config: &AssignedCheck, agent_id
         && result.config_revision == config.assignment_revision
         && slot_seconds.rem_euclid(i64::from(config.interval_seconds))
             == i64::from(config.phase_seconds)
+        && result.observed_at_ms
+            <= result
+                .nominal_slot_ms
+                .saturating_add(i64::from(config.interval_seconds) * 1_000 + MAX_PROBE_EXECUTION_MS)
 }
 
 pub fn compile_batch(
@@ -283,6 +289,25 @@ mod tests {
             critical: true,
             maintenance_until: None,
         }
+    }
+
+    #[test]
+    fn a_probe_can_resume_partway_through_its_scheduled_interval() {
+        let mut assignment = config();
+        assignment.interval_seconds = 3600;
+        let mut result = ProbeResult {
+            check_pk: assignment.check_pk,
+            service_pk: assignment.service_pk,
+            workspace_pk: assignment.workspace_pk,
+            config_revision: assignment.assignment_revision,
+            executor_agent_id: "agent".into(),
+            nominal_slot_ms: 0,
+            observed_at_ms: 1_800_000,
+            ..ProbeResult::default()
+        };
+        assert!(matches_assignment(&result, &assignment, "agent"));
+        result.observed_at_ms = 3_723_001;
+        assert!(!matches_assignment(&result, &assignment, "agent"));
     }
 
     #[test]

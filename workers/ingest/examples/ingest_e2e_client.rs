@@ -15,7 +15,8 @@ use alphaping_protocol::{
     v1::{
         AckStatus, AgentCommandResult, AgentCommandResultStatus, AgentCommandType,
         ContainerCatalogEntry, ContainerInventory, ContainerMetric, ContainerPort,
-        EncryptedEnvelope, EnrollmentResponse, MachineReport, MetricSample, RuntimeSnapshot,
+        EncryptedEnvelope, EnrollmentResponse, MachineReport, MetricSample, ProbeResult,
+        ProbeState, RuntimeSnapshot,
     },
 };
 use reqwest::{Client, StatusCode};
@@ -280,7 +281,7 @@ async fn verify_config_delivery(
         .try_into()
         .map_err(|_| invalid_data("stored E2E nonce prefix length changed"))?;
     let codec = EnvelopeCodec::new(
-        session.agent_id.into_bytes(),
+        session.agent_id.as_bytes().to_vec(),
         session.key_epoch,
         root_key,
         nonce_prefix,
@@ -289,11 +290,29 @@ async fn verify_config_delivery(
         decompress_message(&hex::decode(&session.compressed_payload_hex)?)?;
     report.report_id = vec![0x8d; 16];
     report.nominal_minute_ms -= 120_000;
+    report.agent_version = "obsolete-agent-marker".to_owned();
+    report.probe_results.push(ProbeResult {
+        execution_id: vec![0x71; 32],
+        check_id: "018f5f7e-7d28-7e12-a521-123456789abc".into(),
+        check_pk: 101,
+        service_pk: 102,
+        workspace_pk: report.workspace_pk,
+        executor_agent_id: session.agent_id,
+        config_revision: report.applied_config_revision,
+        nominal_slot_ms: report.nominal_minute_ms - 3_600_000,
+        observed_at_ms: report.nominal_minute_ms + 120_300,
+        state: ProbeState::Down as i32,
+        ..ProbeResult::default()
+    });
     for sample in &mut report.samples {
         sample.observed_at_ms -= 120_000;
     }
     if let Some(inventory) = &mut report.container_inventory {
         inventory.observed_at_ms -= 120_000;
+        inventory.catalog_digest = vec![0x72; 32];
+        for entry in &mut inventory.catalog {
+            entry.name = "obsolete-catalog-marker".to_owned();
+        }
     }
     let payload = compress_message(&report)?;
     let endpoint = format!("{origin}/v1/reports");

@@ -10,6 +10,7 @@ struct BlockRow {
     result_1: Option<Vec<u8>>,
     result_2: Option<Vec<u8>>,
     result_3: Option<Vec<u8>>,
+    result_4: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,15 +52,19 @@ impl Rollup {
 
     fn add_stored(&mut self, stored: StoredRollupRow) {
         let total = stored.total_count as u64;
+        let healthy = stored.healthy_count as u64;
+        let degraded = stored.degraded_count as u64;
         self.total = self.total.saturating_add(total);
-        self.healthy = self.healthy.saturating_add(stored.healthy_count as u64);
-        self.degraded = self.degraded.saturating_add(stored.degraded_count as u64);
+        self.healthy = self.healthy.saturating_add(healthy);
+        self.degraded = self.degraded.saturating_add(degraded);
         self.down = self.down.saturating_add(stored.down_count as u64);
         if let Some(average) = stored.latency_avg_ms {
+            let measured = healthy.saturating_add(degraded);
+            let weight = if measured > 0 { measured } else { total };
             self.latency_total = self
                 .latency_total
-                .saturating_add((average as u64).saturating_mul(total));
-            self.latency_count = self.latency_count.saturating_add(total);
+                .saturating_add((average as u64).saturating_mul(weight));
+            self.latency_count = self.latency_count.saturating_add(weight);
         }
         if let Some(maximum) = stored.latency_max_ms {
             self.latency_max = Some(self.latency_max.unwrap_or(0).max(maximum as u32));
@@ -76,13 +81,16 @@ pub async fn closed_rollup_statements(
     db: &D1Database,
     batch: &ResultBatch,
 ) -> Result<Vec<D1PreparedStatement>, worker::Error> {
-    if minute_slot(batch.nominal_minute) != 4 {
+    let bucket = block_start(batch.nominal_minute);
+    let interval_ms = i64::from(batch.config.interval_seconds).max(60) * 1_000;
+    let next_nominal_ms = batch.nominal_minute.saturating_add(interval_ms);
+    if next_nominal_ms < bucket.saturating_add(300_000) {
         return Ok(Vec::new());
     }
-    let bucket = block_start(batch.nominal_minute);
+    let current_slot = minute_slot(batch.nominal_minute);
     let block = db
         .prepare(
-            "SELECT result_0, result_1, result_2, result_3
+            "SELECT result_0, result_1, result_2, result_3, result_4
              FROM check_result_blocks_5m
              WHERE workspace_pk = ? AND check_pk = ? AND block_start = ?",
         )
@@ -95,16 +103,22 @@ pub async fn closed_rollup_statements(
         .await?;
     let mut five = Rollup::default();
     if let Some(block) = block {
-        for payload in [
+        for (slot_index, payload) in [
             block.result_0,
             block.result_1,
             block.result_2,
             block.result_3,
+            block.result_4,
         ]
         .into_iter()
-        .flatten()
+        .enumerate()
         {
-            if let Ok(stored) = serde_json::from_slice::<StoredBatch>(&payload) {
+            if slot_index == current_slot {
+                continue;
+            }
+            if let Some(payload) = payload
+                && let Ok(stored) = serde_json::from_slice::<StoredBatch>(&payload)
+            {
                 five.add(stored.state, stored.latency_ms);
             }
         }
@@ -118,8 +132,8 @@ pub async fn closed_rollup_statements(
         &five,
     )?];
     statements.push(status_bucket_statement(db, batch, bucket, &five)?);
-    let minute_in_hour = batch.nominal_minute.rem_euclid(3_600_000) / 60_000;
-    if minute_in_hour == 59 {
+    let hour_start = batch.nominal_minute.div_euclid(3_600_000) * 3_600_000;
+    if next_nominal_ms >= hour_start.saturating_add(3_600_000) {
         statements.push(hourly_rollup_statement(db, batch, bucket, &five).await?);
     }
     Ok(statements)
@@ -249,7 +263,12 @@ fn status_bucket_statement(
              WHEN status_buckets.latency_max_ms IS NULL THEN excluded.latency_max_ms
              WHEN excluded.latency_max_ms IS NULL THEN status_buckets.latency_max_ms
              ELSE MAX(status_buckets.latency_max_ms, excluded.latency_max_ms) END,
-           summary_code = excluded.summary_code
+           summary_code = CASE
+             WHEN status_buckets.state = 'maintenance' OR excluded.state = 'maintenance' THEN 'maintenance_window'
+             WHEN status_buckets.state = 'down' OR excluded.state = 'down' THEN 'check_down'
+             WHEN status_buckets.state = 'degraded' OR excluded.state = 'degraded' THEN 'check_degraded'
+             WHEN status_buckets.state = 'healthy' OR excluded.state = 'healthy' THEN 'check_healthy'
+             ELSE 'check_unknown' END
          WHERE status_buckets.workspace_pk = excluded.workspace_pk",
     )
     .bind(&[

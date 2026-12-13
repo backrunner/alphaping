@@ -29,6 +29,7 @@ const MAX_CLOCK_SKEW_MS: i64 = 5 * 60_000;
 const KEY_ROTATION_INTERVAL_MS: i64 = 30 * 24 * 60 * 60_000;
 const KEY_VALIDITY_MS: i64 = 90 * 24 * 60 * 60_000;
 const KEY_OVERLAP_MS: i64 = 24 * 60 * 60_000;
+const AGENT_HEARTBEAT_INTERVAL_MS: i64 = 15 * 60_000;
 
 #[derive(Debug, Deserialize)]
 struct AgentKeyRow {
@@ -37,7 +38,11 @@ struct AgentKeyRow {
     machine_pk: f64,
     workspace_pk: f64,
     applied_config_revision: f64,
+    last_seen_at: Option<f64>,
+    agent_version: String,
     desired_config_revision: f64,
+    sampling_interval_seconds: f64,
+    offline_after_seconds: f64,
     maintenance_until: Option<f64>,
     wrapped_data_key: Vec<u8>,
     nonce_prefix: Vec<u8>,
@@ -63,6 +68,7 @@ struct SlotRow {
 
 #[derive(Debug, Deserialize)]
 struct LatestContainerRow {
+    observed_at: f64,
     container_inventory_json: Option<String>,
 }
 
@@ -116,7 +122,6 @@ impl From<ProbePersistenceError> for IngestError {
     fn from(error: ProbePersistenceError) -> Self {
         match error {
             ProbePersistenceError::Invalid => Self::BadRequest,
-            ProbePersistenceError::Conflict => Self::Conflict,
             ProbePersistenceError::Worker(error) => Self::Internal(error),
         }
     }
@@ -571,12 +576,79 @@ async fn handle_enrollment(mut request: Request, env: Env) -> Result<Response, I
                 .bind(&[number(now), text(&agent_id), text(&token.id), number(now)])?,
             control_db
                 .prepare(
+                    "UPDATE agent_keys SET revoked_at = COALESCE(revoked_at, ?)
+                     WHERE agent_id IN (
+                       SELECT a.id FROM agents a
+                       JOIN agent_enrollment_tokens t ON t.machine_id = a.machine_id
+                       WHERE t.id = ? AND t.used_by_agent_id = ?
+                         AND a.status = 'active' AND a.id <> ?
+                     )",
+                )
+                .bind(&[
+                    number(now),
+                    text(&token.id),
+                    text(&agent_id),
+                    text(&agent_id),
+                ])?,
+            control_db
+                .prepare(
+                    "UPDATE check_configs
+                     SET executor_agent_id = ?, assignment_revision = assignment_revision + 1,
+                         updated_at = ?
+                     WHERE executor_agent_id IN (
+                       SELECT a.id FROM agents a
+                       JOIN agent_enrollment_tokens t ON t.machine_id = a.machine_id
+                       WHERE t.id = ? AND t.used_by_agent_id = ?
+                         AND a.status = 'active' AND a.id <> ?
+                     )",
+                )
+                .bind(&[
+                    text(&agent_id),
+                    number(now),
+                    text(&token.id),
+                    text(&agent_id),
+                    text(&agent_id),
+                ])?,
+            control_db
+                .prepare(
+                    "UPDATE machines
+                     SET desired_config_revision = desired_config_revision + 1, updated_at = ?
+                     WHERE id IN (
+                       SELECT t.machine_id FROM agent_enrollment_tokens t
+                       JOIN agents a ON a.machine_id = t.machine_id
+                       WHERE t.id = ? AND t.used_by_agent_id = ?
+                         AND a.status = 'active' AND a.id <> ?
+                     )",
+                )
+                .bind(&[
+                    number(now),
+                    text(&token.id),
+                    text(&agent_id),
+                    text(&agent_id),
+                ])?,
+            control_db
+                .prepare(
+                    "UPDATE agents SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?)
+                     WHERE status = 'active' AND id <> ?
+                       AND machine_id IN (
+                         SELECT t.machine_id FROM agent_enrollment_tokens t
+                         WHERE t.id = ? AND t.used_by_agent_id = ?
+                       )",
+                )
+                .bind(&[
+                    number(now),
+                    text(&agent_id),
+                    text(&token.id),
+                    text(&agent_id),
+                ])?,
+            control_db
+                .prepare(
                     "INSERT INTO agents
                       (id, workspace_id, machine_id, identity_public_key, platform, arch,
                        agent_version, protocol_version, hostname, os_name, os_version,
                        kernel_version, status, applied_config_revision, created_at)
                      SELECT ?, t.workspace_id, t.machine_id, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                            'active', ?, ?
+                            'active', 0, ?
                      FROM agent_enrollment_tokens t
                      WHERE t.id = ? AND t.used_by_agent_id = ?",
                 )
@@ -591,7 +663,6 @@ async fn handle_enrollment(mut request: Request, env: Env) -> Result<Response, I
                     text(&enrollment.os_name),
                     text(&enrollment.os_version),
                     text(&enrollment.kernel_version),
-                    unsigned(token.config_revision as u64),
                     number(now),
                     text(&token.id),
                     text(&agent_id),
@@ -655,7 +726,8 @@ async fn load_agent_key(
     db.prepare(
         "SELECT m.id AS machine_id, w.id AS workspace_id,
                 m.telemetry_pk AS machine_pk, w.telemetry_pk AS workspace_pk,
-                a.applied_config_revision, m.desired_config_revision,
+                a.applied_config_revision, a.last_seen_at, a.agent_version, m.desired_config_revision,
+                m.sampling_interval_seconds, m.offline_after_seconds,
                 m.maintenance_until,
                 k.wrapped_data_key, k.nonce_prefix,
                 k.valid_from, k.valid_until, a.auth_cooldown_until,
@@ -980,6 +1052,7 @@ fn state_transition_statement(
     db: &D1Database,
     report: &MachineReport,
     state: MachineHealthState,
+    offline_after_seconds: u64,
     now: i64,
 ) -> Result<worker::D1PreparedStatement, IngestError> {
     let latest = report.samples.last().ok_or(IngestError::BadRequest)?;
@@ -988,25 +1061,31 @@ fn state_transition_statement(
         MachineHealthState::Degraded | MachineHealthState::Down => "resource_threshold",
         MachineHealthState::Maintenance => "maintenance_window",
     };
+    let live_cutoff = now.saturating_sub(
+        i64::try_from(offline_after_seconds.clamp(30, 86_400))
+            .unwrap_or(150)
+            .saturating_mul(1_000),
+    );
     Ok(db
         .prepare(
             "INSERT OR IGNORE INTO state_events
               (workspace_pk, resource_type, resource_pk, occurred_at, event_id,
                previous_state, current_state, reason_code)
-             SELECT workspace_pk, 1, machine_pk, ?, ?, state, ?,
-                    CASE WHEN state = 'offline' THEN 'agent_report_received' ELSE ? END
+             SELECT workspace_pk, 1, machine_pk, ?1, ?2, state, ?3,
+                    CASE WHEN state = 'offline' AND ?3 = 'healthy'
+                         THEN 'agent_report_received' ELSE ?4 END
              FROM machine_latest
-             WHERE workspace_pk = ? AND machine_pk = ? AND state != ? AND observed_at <= ?",
+             WHERE workspace_pk = ?5 AND machine_pk = ?6 AND state != ?3
+               AND observed_at <= ?1 AND ?1 >= ?7",
         )
         .bind(&[
-            number(now),
+            number(latest.observed_at_ms),
             blob(&report.report_id),
             text(state.as_str()),
             text(reason),
             unsigned(report.workspace_pk),
             unsigned(report.machine_pk),
-            text(state.as_str()),
-            number(latest.observed_at_ms),
+            number(live_cutoff),
         ])?)
 }
 
@@ -1049,6 +1128,7 @@ fn rollup_statement(
 async fn closed_rollups(
     db: &D1Database,
     report: &MachineReport,
+    sampling_interval_seconds: u64,
 ) -> Result<Vec<worker::D1PreparedStatement>, IngestError> {
     if report_slot(report.nominal_minute_ms) != 4 {
         return Ok(Vec::new());
@@ -1079,10 +1159,10 @@ async fn closed_rollups(
         {
             let stored: MachineReport =
                 decompress_message(&payload).map_err(|_| IngestError::BadRequest)?;
-            five.add_report(&stored);
+            five.add_report_with_interval(&stored, sampling_interval_seconds);
         }
     }
-    five.add_report(report);
+    five.add_report_with_interval(report, sampling_interval_seconds);
     let mut statements = vec![rollup_statement(
         db,
         "machine_rollups_5m",
@@ -1181,16 +1261,23 @@ async fn durable_ack(
     let previous_container_inventory = if !duplicate && report.container_inventory.is_some() {
         telemetry_db
             .prepare(
-                "SELECT container_inventory_json FROM machine_latest
+                "SELECT observed_at, container_inventory_json FROM machine_latest
                  WHERE workspace_pk = ? AND machine_pk = ?",
             )
             .bind(&[unsigned(report.workspace_pk), unsigned(report.machine_pk)])?
             .first::<LatestContainerRow>(None)
             .await?
-            .and_then(|row| row.container_inventory_json)
     } else {
         None
     };
+    if !duplicate
+        && let Some(inventory) = &report.container_inventory
+        && previous_container_inventory
+            .as_ref()
+            .is_none_or(|row| latest_sample.observed_at_ms >= row.observed_at as i64)
+    {
+        sync_container_catalog(control_db, agent_key, inventory, now).await?;
+    }
     let mut statements = Vec::new();
     if !duplicate {
         statements.push(block_statement(
@@ -1203,6 +1290,7 @@ async fn durable_ack(
             telemetry_db,
             report,
             machine_state,
+            agent_key.offline_after_seconds.max(0.0) as u64,
             now,
         )?);
         statements.push(latest_statement(
@@ -1211,43 +1299,51 @@ async fn durable_ack(
             report,
             machine_state,
             now,
-            previous_container_inventory.as_deref(),
+            previous_container_inventory
+                .as_ref()
+                .and_then(|row| row.container_inventory_json.as_deref()),
         )?);
-        statements.extend(closed_rollups(telemetry_db, report).await?);
+        statements.extend(
+            closed_rollups(
+                telemetry_db,
+                report,
+                agent_key.sampling_interval_seconds.max(1.0) as u64,
+            )
+            .await?,
+        );
     }
     if !statements.is_empty() {
         telemetry_db.batch(statements).await?;
     }
     limit_previous_key_overlap(control_db, agent_id, header.key_epoch, now).await?;
-    if report.applied_config_revision > agent_key.applied_config_revision as u64 {
+    let metadata_due_before = now.saturating_sub(AGENT_HEARTBEAT_INTERVAL_MS);
+    let version_changed = report.applied_config_revision
+        >= agent_key.applied_config_revision as u64
+        && !report.agent_version.is_empty()
+        && report.agent_version != agent_key.agent_version;
+    if report.applied_config_revision > agent_key.applied_config_revision as u64
+        || version_changed
+        || agent_key
+            .last_seen_at
+            .is_none_or(|last_seen| last_seen as i64 <= metadata_due_before)
+    {
         control_db
             .prepare(
-                "UPDATE agents SET applied_config_revision = ?, last_seen_at = ?,
-                   agent_version = CASE WHEN ? <> '' THEN ? ELSE agent_version END
-                 WHERE id = ? AND status = 'active' AND applied_config_revision < ?",
+                "UPDATE agents SET applied_config_revision = MAX(applied_config_revision, ?1),
+                   last_seen_at = MAX(COALESCE(last_seen_at, 0), ?2),
+                   agent_version = CASE WHEN ?3 <> '' AND applied_config_revision <= ?1
+                                        THEN ?3 ELSE agent_version END
+                 WHERE id = ?4 AND status = 'active'
+                   AND (applied_config_revision < ?1
+                        OR (?3 <> '' AND applied_config_revision <= ?1 AND agent_version <> ?3)
+                        OR last_seen_at IS NULL OR last_seen_at <= ?5)",
             )
             .bind(&[
                 unsigned(report.applied_config_revision),
                 number(now),
                 text(&report.agent_version),
-                text(&report.agent_version),
                 text(agent_id),
-                unsigned(report.applied_config_revision),
-            ])?
-            .run()
-            .await?;
-    } else {
-        control_db
-            .prepare(
-                "UPDATE agents SET last_seen_at = ?,
-                   agent_version = CASE WHEN ? <> '' THEN ? ELSE agent_version END
-                 WHERE id = ? AND status = 'active'",
-            )
-            .bind(&[
-                number(now),
-                text(&report.agent_version),
-                text(&report.agent_version),
-                text(agent_id),
+                number(metadata_due_before),
             ])?
             .run()
             .await?;
@@ -1409,9 +1505,7 @@ async fn handle_report(mut request: Request, env: Env) -> Result<Response, Inges
         now,
     )
     .map_err(|_| IngestError::BadRequest)?;
-    if report.applied_config_revision < agent_key.applied_config_revision as u64
-        || report.applied_config_revision > agent_key.desired_config_revision as u64
-    {
+    if report.applied_config_revision > agent_key.desired_config_revision as u64 {
         return Err(IngestError::BadRequest);
     }
     claim_replay(
@@ -1422,9 +1516,6 @@ async fn handle_report(mut request: Request, env: Env) -> Result<Response, Inges
         now,
     )
     .await?;
-    if let Some(inventory) = &report.container_inventory {
-        sync_container_catalog(&control_db, &agent_key, inventory, now).await?;
-    }
     let payload_hash = blake3::hash(&compressed_payload);
     let duplicate = classify_slot(&telemetry_db, &report, payload_hash.as_bytes()).await?;
     persist_probe_results(&control_db, &telemetry_db, agent_id, &report).await?;

@@ -11,7 +11,6 @@ use crate::check_result_model::{AssignedCheck, compile_batch, matches_assignment
 
 pub enum ProbePersistenceError {
     Invalid,
-    Conflict,
     Worker(worker::Error),
 }
 
@@ -76,9 +75,6 @@ pub async fn persist_probe_results(
         .all()
         .await?
         .results::<AssignmentRow>()?;
-    if rows.len() != check_ids.len() {
-        return Err(ProbePersistenceError::Invalid);
-    }
     let assignments = rows
         .into_iter()
         .map(|row| {
@@ -102,9 +98,14 @@ pub async fn persist_probe_results(
         .collect::<BTreeMap<_, _>>();
     let mut groups = BTreeMap::<(String, i64), Vec<ProbeResult>>::new();
     for result in &report.probe_results {
-        let config = assignments
-            .get(&result.check_id)
-            .ok_or(ProbePersistenceError::Invalid)?;
+        // A durable report may predate disabling, reassigning or editing a check.
+        // Keep acknowledging its machine telemetry while accepting only current assignments.
+        let Some(config) = assignments.get(&result.check_id) else {
+            continue;
+        };
+        if result.config_revision < config.assignment_revision {
+            continue;
+        }
         if !valid_result(result, config, agent_id) {
             return Err(ProbePersistenceError::Invalid);
         }

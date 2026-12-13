@@ -414,10 +414,16 @@ try {
       "--command",
       `UPDATE machines SET sampling_interval_seconds = 15, report_interval_seconds = 120,
          container_monitoring_enabled = 0, desired_config_revision = 2, updated_at = ${Date.now()}
-       WHERE id = '${machineId}'`,
+       WHERE id = '${machineId}';
+       UPDATE agents SET applied_config_revision = 2 WHERE machine_id = '${machineId}'`,
     ],
     "Agent collection config update",
     { quiet: true },
+  );
+  const [beforeBackfill] = query(
+    "CONTROL_DB",
+    `SELECT a.last_seen_at, a.agent_version, hex(m.container_catalog_digest) AS catalog_digest
+     FROM agents a JOIN machines m ON m.id = a.machine_id WHERE a.machine_id = '${machineId}'`,
   );
   run(
     process.execPath,
@@ -436,6 +442,21 @@ try {
     ],
     "Agent collection config protocol client",
   );
+  const [afterBackfill] = query(
+    "CONTROL_DB",
+    `SELECT a.last_seen_at, a.agent_version, a.applied_config_revision,
+            hex(m.container_catalog_digest) AS catalog_digest
+     FROM agents a JOIN machines m ON m.id = a.machine_id WHERE a.machine_id = '${machineId}'`,
+  );
+  if (
+    !Number.isSafeInteger(beforeBackfill?.last_seen_at) ||
+    afterBackfill?.last_seen_at !== beforeBackfill.last_seen_at ||
+    afterBackfill.agent_version !== beforeBackfill.agent_version ||
+    afterBackfill.applied_config_revision !== 2 ||
+    afterBackfill.catalog_digest !== beforeBackfill.catalog_digest
+  ) {
+    throw new Error("durable backfill changed the current config, heartbeat, or container catalog");
+  }
   const commandNow = Date.now();
   run(
     pnpm,

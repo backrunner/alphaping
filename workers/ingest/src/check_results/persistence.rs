@@ -27,7 +27,7 @@ pub async fn persist_batch(
     batch: &ResultBatch,
 ) -> Result<(), ProbePersistenceError> {
     let payload_hash = *blake3::hash(&batch.payload).as_bytes();
-    if classify_slot(db, batch, &payload_hash).await? {
+    if slot_is_committed(db, batch).await? {
         return Ok(());
     }
     let previous = db
@@ -54,10 +54,9 @@ pub async fn persist_batch(
     Ok(())
 }
 
-async fn classify_slot(
+async fn slot_is_committed(
     db: &D1Database,
     batch: &ResultBatch,
-    payload_hash: &[u8],
 ) -> Result<bool, ProbePersistenceError> {
     let slot = minute_slot(batch.nominal_minute);
     let query = format!(
@@ -74,11 +73,9 @@ async fn classify_slot(
         ])?
         .first::<SlotRow>(None)
         .await?;
-    match existing.and_then(|row| row.result_id.zip(row.payload_hash)) {
-        None => Ok(false),
-        Some((id, hash)) if id == batch.result_id && hash == payload_hash => Ok(true),
-        Some(_) => Err(ProbePersistenceError::Conflict),
-    }
+    // When a probe finishes late, a previous batch for its minute may exist.
+    // Preserve the committed slot and keep the parent report eligible for ACK.
+    Ok(existing.is_some_and(|row| row.result_id.is_some() && row.payload_hash.is_some()))
 }
 
 fn block_statement(
@@ -128,11 +125,13 @@ fn current_state_statements(
     let mut statements = vec![
         db.prepare(
             "INSERT INTO check_latest
-              (check_pk, workspace_pk, service_pk, observed_at, state, latency_ms, failure_code,
-               failure_summary, consecutive_failures, consecutive_successes, critical, result_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (check_pk, workspace_pk, service_pk, config_revision, observed_at, state, latency_ms,
+               failure_code, failure_summary, consecutive_failures, consecutive_successes, critical,
+               result_id)
+             VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(check_pk) DO UPDATE SET
                workspace_pk = excluded.workspace_pk, service_pk = excluded.service_pk,
+               config_revision = 0,
                observed_at = excluded.observed_at, state = excluded.state,
                latency_ms = excluded.latency_ms, failure_code = excluded.failure_code,
                failure_summary = excluded.failure_summary,

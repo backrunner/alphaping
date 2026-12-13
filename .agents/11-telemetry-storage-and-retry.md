@@ -60,6 +60,7 @@ CREATE TABLE telemetry_blocks_5m (
 - 每个 slot 是 canonical `ReportSlot` protobuf，包含 report ID/hash、observed/received time、minute summary 和 bounded zlib `ReportBatch`。
 - 单 report hard limit 64 KiB，整行最大 320 KiB，低于 D1 2 MB row limit。
 - 同一 slot 重试只能使用相同 report ID/hash；冲突进入 protocol error，不静默覆盖。
+- 补报仍可携带生成时的配置版本。入库只使用当前有效探针分配的结果，同一探针分钟以第一次已提交的结果批次为准，后续结果不影响机器遥测的确认。
 
 ### 3.2 `machine_latest`
 
@@ -134,6 +135,7 @@ GET /api/workspaces/:wid/services/:sid/status-buckets
 - Dashboard SSR/初次进入始终从 D1 latest 起步。
 - 只有机器详情 Overview tab 可见时才建立 Live Hub WebSocket；viewer ticket 最长 5 分钟，在 expiry 前 10 秒重连刷新。
 - Viewer 每 15 秒刷新 30 秒 demand TTL；有有效 demand 时 Agent 每 10 秒发包含 optional load/uptime 的当前 snapshot。
+- Agent 使用 WebSocket 协议 ping/pong 验证空闲连接。停播消息立即撤销 demand，活跃 demand 仍须在 TTL 内。
 - 浏览器只接受 observed time 比当前画面新且不超过 20 秒的帧。
 - WebSocket 断开或超过 20 秒无帧时，标记 live degraded 并切换到 30 秒 D1 polling；不因 live 断开将机器标记为 offline。
 
