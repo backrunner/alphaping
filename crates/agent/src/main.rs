@@ -83,7 +83,7 @@ async fn main() -> Result<()> {
         .first()
         .map(PathBuf::from)
         .context("usage: alphaping-agent <config.toml> | alphaping-agent enroll --endpoint URL --token TOKEN --config PATH")?;
-    runtime::run(&config_path, None).await
+    runtime::run(&config_path, None, || Ok(())).await
 }
 
 fn run_self_test(arguments: &[std::ffi::OsString]) -> Result<()> {

@@ -63,6 +63,8 @@ Linux installs under `/opt/alphaping/bin`, uses a hardened systemd unit, and gra
 
 ## 4. Runtime update flow
 
+Windows 更新助手在服务停止后切换二进制。Agent 完成配置和本地 spool 初始化后才报告 `Running`，更新助手据此确认启动。安装器启用服务崩溃与错误退出后的 SCM 恢复操作。
+
 - Automatic checks run every six hours plus 0-30 minutes of jitter and never block the 10-second sampler.
 - Stable and explicitly pinned versions are supported. Automatic rollout selection is deterministic per Agent/version.
 - A panel command may bypass rollout only. It cannot change the release origin, signature roles, hashes, expiry, platform, or command schema.

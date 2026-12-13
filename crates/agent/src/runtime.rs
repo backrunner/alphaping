@@ -10,7 +10,7 @@ use rand::RngExt;
 use tokio::{
     sync::{mpsc, watch},
     task::JoinSet,
-    time::{Instant, MissedTickBehavior, interval, interval_at},
+    time::{Instant, MissedTickBehavior, interval, interval_at, sleep_until},
 };
 use tracing::{error, info, warn};
 
@@ -39,10 +39,12 @@ struct RuntimeControl<'a> {
 const TRANSPORT_SEQUENCE_RESERVATION: u64 = 1_024;
 const BACKLOG_WAKE_BATCH: u32 = 4;
 const DELIVERY_CREATE_BATCH: u32 = 64;
+const MAX_MATERIALIZED_PENDING_DELIVERIES: u64 = 16;
 
 pub async fn run(
     config_path: &Path,
     mut service_shutdown: Option<watch::Receiver<bool>>,
+    on_ready: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     let mut config = AgentConfig::load(config_path)?;
     #[cfg(target_os = "macos")]
@@ -52,10 +54,12 @@ pub async fn run(
             "macOS System Keychain capability is unavailable; Agent credentials use the restricted config file"
         );
     }
+    let startup_now = unix_time_ms()?;
     let mut spool = Spool::open_existing(&config.spool_path)?;
     spool.configure_capacity(config.max_spool_bytes)?;
     spool.protect_probe_config(&config.identity_private_key()?)?;
     spool.reconcile_sequence_checkpoint(config.transport_sequence_checkpoint)?;
+    spool.reconcile_pending_windows_update(env!("CARGO_PKG_VERSION"), startup_now)?;
     let mut sampler = Sampler::new()?;
     let initial_probe_config = spool.load_probe_config()?;
     let (probe_monitor, mut probe_results) =
@@ -83,10 +87,14 @@ pub async fn run(
     sample_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut report_tick = interval(Duration::from_secs(config.report_interval_seconds));
     report_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut upload_tick = interval(Duration::from_secs(1));
-    upload_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut command_tick = interval(Duration::from_secs(1));
-    command_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut next_upload = queue_deadline(spool.next_delivery_at()?)?;
+    let mut upload_not_before = queue_deadline(
+        Some(spool.endpoint_next_attempt_at(startup_now)?).filter(|due| *due > startup_now),
+    )?
+    .unwrap_or_else(Instant::now);
+    let mut endpoint_failures = 0_u32;
+    let mut last_persisted_container_at = 0_i64;
+    let mut next_command = queue_deadline(spool.next_command_at()?)?;
     let update_jitter = rand::rng().random_range(0..=30 * 60);
     let mut automatic_update_tick = interval_at(
         Instant::now() + Duration::from_secs(6 * 60 * 60 + update_jitter),
@@ -98,6 +106,7 @@ pub async fn run(
     let mut uploads = JoinSet::new();
     let mut command_in_flight = false;
     let mut automatic_update_in_flight = false;
+    on_ready()?;
     info!("agent started");
 
     loop {
@@ -117,6 +126,14 @@ pub async fn run(
                 {
                     warn!(error = %error, "live snapshot was dropped");
                 }
+                if let Some(inventory) = container_monitor.as_ref().and_then(ContainerMonitor::snapshot)
+                    && inventory.observed_at_ms > last_persisted_container_at
+                {
+                    match spool.append_container_inventory(&inventory, now) {
+                        Ok(()) => last_persisted_container_at = inventory.observed_at_ms,
+                        Err(error) => error!(error = %error, "failed to persist container inventory"),
+                    }
+                }
                 match spool.enforce_capacity(config.max_spool_bytes, now) {
                     Ok(capacity) if capacity.compacted_samples > 0 || capacity.dropped_samples > 0 || capacity.evicted_deliveries > 0 => {
                         warn!(compacted_samples = capacity.compacted_samples, dropped_samples = capacity.dropped_samples,
@@ -130,39 +147,49 @@ pub async fn run(
             _ = report_tick.tick() => {
                 let now = unix_time_ms()?;
                 if let Some(inventory) = container_monitor.as_ref().and_then(ContainerMonitor::snapshot)
-                    && let Err(error) = spool.append_container_inventory(&inventory, now)
+                    && inventory.observed_at_ms > last_persisted_container_at
                 {
-                    error!(error = %error, "failed to persist container inventory");
+                    match spool.append_container_inventory(&inventory, now) {
+                        Ok(()) => last_persisted_container_at = inventory.observed_at_ms,
+                        Err(error) => error!(error = %error, "failed to persist container inventory"),
+                    }
                 }
                 match spool.redrive_quarantined(now) {
                     Ok(0) => {}
                     Ok(redriven) => info!(redriven, "quarantined durable reports rescheduled"),
                     Err(error) => warn!(error = %error, "quarantined report redrive failed"),
                 }
-                for _ in 0..DELIVERY_CREATE_BATCH {
-                    match spool.create_next_delivery(config.machine_pk, config.workspace_pk, now) {
-                        Ok(Some(_)) => continue,
-                        Ok(None) => break,
-                        Err(error) => {
-                            error!(error = %error, "failed to create durable report");
-                            break;
-                        }
-                    }
-                }
-            }
-            _ = upload_tick.tick(), if uploads.is_empty() => {
-                start_due_upload(
-                    &mut uploads,
+                materialize_deliveries(
                     &mut spool,
-                    &uploader,
-                    &mut config,
-                    config_path,
-                    unix_time_ms()?,
+                    config.machine_pk,
+                    config.workspace_pk,
+                    now,
+                    DELIVERY_CREATE_BATCH,
                 )?;
+                next_upload = queue_deadline(spool.next_delivery_at()?)?;
+            }
+            _ = wait_for_queue(next_upload.map(|due| due.max(upload_not_before))), if uploads.is_empty() => {
+                let now = unix_time_ms()?;
+                if spool.endpoint_next_attempt_at(now)? > now {
+                    upload_not_before = queue_deadline(Some(spool.endpoint_next_attempt_at(now)?))?
+                        .unwrap_or_else(|| Instant::now() + Duration::from_secs(1));
+                } else {
+                    start_due_upload(
+                        &mut uploads,
+                        &mut spool,
+                        &uploader,
+                        &mut config,
+                        config_path,
+                        now,
+                    )?;
+                    upload_not_before = Instant::now() + Duration::from_secs(1);
+                }
+                next_upload = queue_deadline(spool.next_delivery_at()?)?;
             }
             Some(completion) = uploads.join_next(), if !uploads.is_empty() => {
                 let completion = completion.context("durable upload task failed")?;
-                let schedule_changed = finish_upload(
+                let now = unix_time_ms()?;
+                let outcome = finish_upload(
                     completion,
                     &mut spool,
                     &mut uploader,
@@ -173,16 +200,29 @@ pub async fn run(
                         config: &mut config,
                         container_monitor: &mut container_monitor,
                     },
-                    unix_time_ms()?,
+                    &mut endpoint_failures,
+                    now,
                 )?;
-                if schedule_changed {
+                upload_not_before = outcome.next_upload_not_before;
+                if outcome.acknowledged {
+                    materialize_deliveries(
+                        &mut spool,
+                        config.machine_pk,
+                        config.workspace_pk,
+                        now,
+                        BACKLOG_WAKE_BATCH,
+                    )?;
+                }
+                next_upload = queue_deadline(spool.next_delivery_at()?)?;
+                next_command = queue_deadline(spool.next_command_at()?)?;
+                if outcome.schedule_changed {
                     sample_tick = interval(Duration::from_secs(config.sample_interval_seconds));
                     sample_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
                     report_tick = interval(Duration::from_secs(config.report_interval_seconds));
                     report_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 }
             }
-            _ = command_tick.tick(), if !command_in_flight && !automatic_update_in_flight => {
+            _ = wait_for_queue(next_command), if !command_in_flight && !automatic_update_in_flight => {
                 command_in_flight = start_due_command(
                     &mut spool,
                     container_monitor.as_ref(),
@@ -190,6 +230,7 @@ pub async fn run(
                     &command_result_tx,
                     unix_time_ms()?,
                 )?;
+                next_command = queue_deadline(spool.next_command_at()?)?;
             }
             Some(execution) = command_result_rx.recv() => {
                 command_in_flight = false;
@@ -203,6 +244,13 @@ pub async fn run(
                         attempt = execution.attempt_count,
                         "Agent command will be retried"
                     );
+                } else if cfg!(windows) && execution.restart_required {
+                    spool.record_pending_windows_update(
+                        &execution.command.id,
+                        &execution.result.installed_version,
+                    )?;
+                    info!("Windows Agent update staged; requesting service restart");
+                    return Ok(());
                 } else {
                     spool.complete_command(&execution.result)?;
                     if execution.restart_required {
@@ -210,6 +258,7 @@ pub async fn run(
                         return Ok(());
                     }
                 }
+                next_command = queue_deadline(spool.next_command_at()?)?;
             }
             _ = automatic_update_tick.tick(), if config.auto_update && updater.is_some() && !automatic_update_in_flight && !command_in_flight => {
                 if let Some(updater) = updater.clone() {
@@ -243,6 +292,21 @@ pub async fn run(
         }
     }
     Ok(())
+}
+
+fn queue_deadline(due_ms: Option<i64>) -> Result<Option<Instant>> {
+    let now_ms = unix_time_ms()?;
+    // Recheck far-away wall-clock deadlines if the system time moves.
+    Ok(due_ms.map(|due| {
+        Instant::now() + Duration::from_millis(due.saturating_sub(now_ms).clamp(0, 15_000) as u64)
+    }))
+}
+
+async fn wait_for_queue(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
 }
 
 struct UploadCompletion {
@@ -285,20 +349,52 @@ fn start_due_upload(
     Ok(())
 }
 
+fn materialize_deliveries(
+    spool: &mut Spool,
+    machine_pk: u64,
+    workspace_pk: u64,
+    now_ms: i64,
+    batch_limit: u32,
+) -> Result<()> {
+    let mut pending = spool.pending_delivery_count()?;
+    for _ in 0..batch_limit {
+        if pending >= MAX_MATERIALIZED_PENDING_DELIVERIES {
+            break;
+        }
+        match spool.create_next_delivery(machine_pk, workspace_pk, now_ms) {
+            Ok(Some(_)) => pending = pending.saturating_add(1),
+            Ok(None) => break,
+            Err(error) => {
+                error!(error = %error, "failed to create durable report");
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+struct FinishUploadOutcome {
+    schedule_changed: bool,
+    acknowledged: bool,
+    next_upload_not_before: Instant,
+}
+
 fn finish_upload(
     completion: UploadCompletion,
     spool: &mut Spool,
     uploader: &mut Uploader,
     control: &mut RuntimeControl<'_>,
+    endpoint_failures: &mut u32,
     now_ms: i64,
-) -> Result<bool> {
+) -> Result<FinishUploadOutcome> {
     let UploadCompletion {
         delivery,
         result,
         retry_delay,
     } = completion;
     let mut schedule_changed = false;
-    match result {
+    let mut acknowledged = false;
+    let next_upload_not_before = match result {
         Ok(acknowledgement) => {
             match apply_ack(
                 spool,
@@ -310,11 +406,15 @@ fn finish_upload(
             ) {
                 Ok(changed) => {
                     schedule_changed = changed;
+                    acknowledged = true;
+                    *endpoint_failures = 0;
+                    spool.set_endpoint_next_attempt_at(0)?;
                     let recovery_jitter_ms = rand::rng().random_range(0_i64..=5_000);
                     spool.wake_backlog(
                         now_ms.saturating_add(recovery_jitter_ms),
                         BACKLOG_WAKE_BATCH,
                     )?;
+                    Instant::now() + Duration::from_millis(250)
                 }
                 Err(error) => {
                     spool.reschedule_delivery(
@@ -323,16 +423,20 @@ fn finish_upload(
                         "local_config",
                     )?;
                     error!(error = %error, "failed to apply authenticated Agent response");
+                    Instant::now() + Duration::from_secs(1)
                 }
             }
         }
         Err(UploadError::PermanentStatus(status)) => {
+            *endpoint_failures = 0;
+            spool.set_endpoint_next_attempt_at(0)?;
             spool.quarantine_delivery(&delivery.report_id, "server_rejected_payload", now_ms)?;
             error!(
                 status,
                 nominal_minute_ms = delivery.nominal_minute_ms,
                 "durable report was quarantined after a permanent rejection"
             );
+            Instant::now() + Duration::from_secs(1)
         }
         Err(UploadError::Oversized) => {
             spool.quarantine_delivery(&delivery.report_id, "payload_too_large", now_ms)?;
@@ -340,17 +444,44 @@ fn finish_upload(
                 nominal_minute_ms = delivery.nominal_minute_ms,
                 "durable report exceeded the envelope limit and was quarantined"
             );
+            Instant::now() + Duration::from_secs(1)
+        }
+        Err(UploadError::Revoked) => {
+            let pause_ms = rand::rng().random_range(240_000_i64..=300_000);
+            let retry_at = now_ms.saturating_add(pause_ms);
+            *endpoint_failures = endpoint_failures.saturating_add(1);
+            spool.set_endpoint_next_attempt_at(retry_at)?;
+            spool.reschedule_delivery(&delivery.report_id, retry_at, "identity_revoked")?;
+            warn!(
+                retry_seconds = pause_ms / 1_000,
+                "server rejected Agent credentials; pausing durable uploads"
+            );
+            Instant::now() + Duration::from_millis(pause_ms as u64)
         }
         Err(error) => {
-            spool.reschedule_delivery(
-                &delivery.report_id,
-                now_ms.saturating_add(i64::try_from(retry_delay.as_millis()).unwrap_or(300_000)),
-                "upload_failed",
-            )?;
-            warn!(error = %error, retry_seconds = retry_delay.as_secs(), "durable report upload failed");
+            let random = rand::rng().random_range(0.0..=1.0);
+            let endpoint_delay = equal_jitter_delay(*endpoint_failures, random);
+            *endpoint_failures = endpoint_failures.saturating_add(1);
+            let endpoint_retry_at =
+                now_ms.saturating_add(i64::try_from(endpoint_delay.as_millis()).unwrap_or(300_000));
+            spool.set_endpoint_next_attempt_at(endpoint_retry_at)?;
+            let delivery_retry_at = now_ms
+                .saturating_add(i64::try_from(retry_delay.as_millis()).unwrap_or(300_000))
+                .max(endpoint_retry_at);
+            spool.reschedule_delivery(&delivery.report_id, delivery_retry_at, "upload_failed")?;
+            warn!(
+                error = %error,
+                retry_seconds = endpoint_delay.as_secs(),
+                "durable report upload failed"
+            );
+            Instant::now() + endpoint_delay
         }
-    }
-    Ok(schedule_changed)
+    };
+    Ok(FinishUploadOutcome {
+        schedule_changed,
+        acknowledged,
+        next_upload_not_before,
+    })
 }
 
 fn ensure_sequence_reservation(
@@ -408,9 +539,11 @@ fn apply_ack(
         updated.save(control.config_path)?;
         control.probe_monitor.apply_config(next.clone())?;
         if container_changed {
-            *control.container_monitor = updated
-                .container_monitoring_enabled
-                .then(ContainerMonitor::start);
+            if let Some(monitor) = control.container_monitor.as_ref() {
+                monitor.set_enabled(updated.container_monitoring_enabled);
+            } else if updated.container_monitoring_enabled {
+                *control.container_monitor = Some(ContainerMonitor::start());
+            }
         }
         spool.apply_probe_config(next, now_ms)?;
         *control.config = updated;
@@ -418,6 +551,7 @@ fn apply_ack(
     if let Some(proposal) = acknowledgement.key_rotation.as_ref() {
         let updated = rotated_agent_config(control.config, proposal, now_ms)?;
         updated.save(control.config_path)?;
+        spool.reset_transport_sequence()?;
         let replacement = Uploader::new(
             updated.endpoint.clone(),
             updated.agent_id.as_bytes().to_vec(),

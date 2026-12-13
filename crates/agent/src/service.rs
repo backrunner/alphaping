@@ -14,7 +14,7 @@ use windows_service::{
 
 use crate::runtime;
 
-const SERVICE_NAME: &str = "AlphaPingAgent";
+pub(crate) const SERVICE_NAME: &str = "AlphaPingAgent";
 static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
 define_windows_service!(service_entry, service_main);
 
@@ -46,11 +46,14 @@ fn run_service() -> Result<()> {
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
         _ => ServiceControlHandlerResult::NotImplemented,
     })?;
-    status.set_service_status(service_status(ServiceState::Running, true, true))?;
+    status.set_service_status(service_status(ServiceState::StartPending, false, true))?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let result = runtime.block_on(runtime::run(&config_path, Some(shutdown_rx)));
+    let result = runtime.block_on(runtime::run(&config_path, Some(shutdown_rx), || {
+        status.set_service_status(service_status(ServiceState::Running, true, true))?;
+        Ok(())
+    }));
     status.set_service_status(service_status(ServiceState::Stopped, false, result.is_ok()))?;
     result
 }
@@ -69,8 +72,12 @@ fn service_status(state: ServiceState, accepts_control: bool, succeeded: bool) -
         } else {
             ServiceExitCode::ServiceSpecific(1)
         },
-        checkpoint: 0,
-        wait_hint: Duration::ZERO,
+        checkpoint: u32::from(state == ServiceState::StartPending),
+        wait_hint: if state == ServiceState::StartPending {
+            Duration::from_secs(30)
+        } else {
+            Duration::ZERO
+        },
         process_id: None,
     }
 }

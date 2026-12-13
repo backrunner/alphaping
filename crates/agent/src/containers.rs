@@ -1,7 +1,7 @@
 use std::{
     sync::{Arc, RwLock, mpsc},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use alphaping_protocol::v1::{
@@ -10,65 +10,90 @@ use alphaping_protocol::v1::{
 use alphaping_runtime_adapters::{RuntimeCollector, RuntimeInventory};
 
 pub struct ContainerMonitor {
-    latest: Arc<RwLock<Option<ContainerInventory>>>,
-    control: Option<mpsc::SyncSender<MonitorCommand>>,
-    handle: Option<thread::JoinHandle<()>>,
+    state: Arc<RwLock<MonitorState>>,
+    control: mpsc::SyncSender<()>,
 }
 
-enum MonitorCommand {
-    Refresh,
+struct MonitorState {
+    enabled: bool,
+    generation: u64,
+    latest: Option<ContainerInventory>,
 }
 
 impl ContainerMonitor {
     pub fn start() -> Self {
-        let latest = Arc::new(RwLock::new(None));
-        let thread_latest = Arc::clone(&latest);
+        let state = Arc::new(RwLock::new(MonitorState {
+            enabled: true,
+            generation: 0,
+            latest: None,
+        }));
+        let thread_state = Arc::clone(&state);
         let (control, receiver) = mpsc::sync_channel(1);
-        let handle = thread::Builder::new()
+        // The collector owns no persistent state and exits when the sender drops.
+        // Never wait for container I/O on the telemetry or service shutdown path.
+        if let Err(error) = thread::Builder::new()
             .name("alphaping-containers".to_owned())
             .spawn(move || {
                 let mut collector = RuntimeCollector::new();
                 loop {
-                    let inventory = to_protocol(collector.collect(unix_time_ms()));
-                    if let Ok(mut current) = thread_latest.write() {
-                        *current = Some(inventory);
+                    let (enabled, generation) = match thread_state.read() {
+                        Ok(current) => (current.enabled, current.generation),
+                        Err(_) => break,
+                    };
+                    if !enabled {
+                        if receiver.recv().is_err() {
+                            break;
+                        }
+                        continue;
                     }
-                    match receiver.recv_timeout(Duration::from_secs(60)) {
-                        Ok(MonitorCommand::Refresh) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    let started = Instant::now();
+                    let inventory = to_protocol(collector.collect(unix_time_ms()));
+                    if let Ok(mut current) = thread_state.write()
+                        && current.generation == generation
+                    {
+                        current.latest = Some(inventory);
+                    }
+                    let wait = Duration::from_secs(60).saturating_sub(started.elapsed());
+                    match receiver.recv_timeout(wait) {
+                        Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
                         Err(mpsc::RecvTimeoutError::Disconnected) => {
                             break;
                         }
                     }
                 }
             })
-            .ok();
-        Self {
-            latest,
-            control: Some(control),
-            handle,
+        {
+            tracing::warn!(%error, "could not start the container collector");
         }
+        Self { state, control }
     }
 
     pub fn snapshot(&self) -> Option<ContainerInventory> {
-        self.latest.read().ok().and_then(|latest| latest.clone())
+        self.state
+            .read()
+            .ok()
+            .and_then(|state| state.latest.clone())
+    }
+
+    pub fn set_enabled(&self, enabled: bool) {
+        if let Ok(mut state) = self.state.write()
+            && state.enabled != enabled
+        {
+            state.enabled = enabled;
+            state.generation = state.generation.wrapping_add(1);
+            state.latest = None;
+            let _ = self.control.try_send(());
+        }
     }
 
     pub fn refresh(&self) -> bool {
-        self.control.as_ref().is_some_and(|control| {
-            matches!(
-                control.try_send(MonitorCommand::Refresh),
-                Ok(()) | Err(mpsc::TrySendError::Full(_))
-            )
+        self.state.read().is_ok_and(|state| {
+            state.enabled
+                && matches!(
+                    self.control.try_send(()),
+                    Ok(()) | Err(mpsc::TrySendError::Full(_))
+                )
         })
-    }
-}
-
-impl Drop for ContainerMonitor {
-    fn drop(&mut self) {
-        self.control.take();
-        if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
-        }
     }
 }
 

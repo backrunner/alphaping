@@ -96,12 +96,12 @@ impl Spool {
 
     fn from_connection(connection: Connection, path: PathBuf) -> Result<Self> {
         connection.execute_batch(
-            "PRAGMA auto_vacuum = INCREMENTAL;
+            "PRAGMA busy_timeout = 5000;
+             PRAGMA auto_vacuum = INCREMENTAL;
              PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;
              PRAGMA secure_delete = ON;
              PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;
              PRAGMA temp_store = MEMORY;
              PRAGMA wal_autocheckpoint = 1000;
              CREATE TABLE IF NOT EXISTS meta (
@@ -208,6 +208,10 @@ impl Spool {
             "INSERT OR IGNORE INTO meta (key, value) VALUES ('live_sequence', 0)",
             [],
         )?;
+        connection.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('endpoint_next_attempt_at', 0)",
+            [],
+        )?;
         let has_encrypted = connection
             .prepare("PRAGMA table_info(probe_config)")?
             .query_map([], |row| row.get::<_, String>(1))?
@@ -237,6 +241,27 @@ impl Spool {
         Ok(())
     }
 
+    pub fn reset_transport_sequence(&mut self) -> Result<()> {
+        self.set_transport_sequence(0)
+    }
+
+    pub fn endpoint_next_attempt_at(&self, now_ms: i64) -> Result<i64> {
+        let value: i64 = self.connection.query_row(
+            "SELECT value FROM meta WHERE key = 'endpoint_next_attempt_at'",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(value.clamp(0, now_ms.saturating_add(300_000)))
+    }
+
+    pub fn set_endpoint_next_attempt_at(&self, next_attempt_at_ms: i64) -> Result<()> {
+        self.connection.execute(
+            "UPDATE meta SET value = ? WHERE key = 'endpoint_next_attempt_at'",
+            [next_attempt_at_ms.max(0)],
+        )?;
+        Ok(())
+    }
+
     pub fn transport_sequence(&self) -> Result<u64> {
         let sequence: i64 = self.connection.query_row(
             "SELECT value FROM meta WHERE key = 'transport_sequence'",
@@ -262,6 +287,9 @@ impl Spool {
     }
 
     pub fn append_sample(&mut self, sample: &MetricSample, now_ms: i64) -> Result<bool> {
+        if sample.observed_at_ms <= 0 {
+            bail!("sample timestamp must be positive");
+        }
         let inserted = self.connection.execute(
             "INSERT OR IGNORE INTO samples (sample_bucket, observed_at, payload, created_at)
              VALUES (?, ?, ?, ?)",
@@ -280,6 +308,9 @@ impl Spool {
         inventory: &ContainerInventory,
         now_ms: i64,
     ) -> Result<()> {
+        if inventory.observed_at_ms <= 0 {
+            bail!("container inventory timestamp must be positive");
+        }
         let nominal_minute = inventory.observed_at_ms.div_euclid(60_000) * 60_000;
         self.connection.execute(
             "INSERT INTO container_snapshots (nominal_minute, observed_at, payload, created_at)
@@ -438,7 +469,7 @@ impl Spool {
         drop(command_statement);
 
         let report_id = Uuid::now_v7().into_bytes().to_vec();
-        let report = MachineReport {
+        let mut report = MachineReport {
             report_id: report_id.clone(),
             machine_pk,
             workspace_pk,
@@ -451,7 +482,18 @@ impl Spool {
             command_results,
             agent_version: env!("CARGO_PKG_VERSION").to_owned(),
         };
-        let payload = compress_message(&report)?;
+        let mut payload = compress_message(&report)?;
+        let max_compressed_payload = alphaping_protocol::MAX_ENVELOPE_BYTES.saturating_sub(256);
+        while payload.len() > max_compressed_payload && !report.probe_results.is_empty() {
+            let keep = if report.probe_results.len() > 1 {
+                report.probe_results.len() / 2
+            } else {
+                0
+            };
+            report.probe_results.truncate(keep);
+            probe_result_ids.truncate(keep);
+            payload = compress_message(&report)?;
+        }
         let payload_hash = blake3::hash(&payload);
         let transaction = self.connection.transaction()?;
         transaction.execute(
@@ -495,6 +537,16 @@ impl Spool {
         )?;
         transaction.commit()?;
         Ok(Some(report_id))
+    }
+
+    pub fn next_delivery_at(&self) -> Result<Option<i64>> {
+        self.connection
+            .query_row(
+                "SELECT MIN(next_attempt_at) FROM deliveries WHERE state = 'pending'",
+                [],
+                |row| row.get(0),
+            )
+            .context("failed to read the next delivery time")
     }
 
     pub fn due_delivery(&self, now_ms: i64) -> Result<Option<PendingDelivery>> {
@@ -643,12 +695,13 @@ impl Spool {
     }
 
     pub fn quarantine_delivery(
-        &self,
+        &mut self,
         report_id: &[u8],
         error_code: &str,
         now_ms: i64,
     ) -> Result<()> {
-        let changed = self.connection.execute(
+        let transaction = self.connection.transaction()?;
+        let changed = transaction.execute(
             "UPDATE deliveries SET state = 'quarantined', last_error_code = ?,
              next_attempt_at = ?
              WHERE report_id = ? AND state = 'pending'",
@@ -661,6 +714,11 @@ impl Spool {
         if changed != 1 {
             bail!("Agent delivery is no longer pending");
         }
+        transaction.execute(
+            "DELETE FROM delivery_command_results WHERE report_id = ?",
+            [report_id],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -754,6 +812,18 @@ impl Spool {
             .query_row("SELECT COUNT(*) FROM deliveries", [], |row| row.get(0))
             .context("failed to count deliveries")?;
         u64::try_from(count).context("invalid delivery count")
+    }
+
+    pub fn pending_delivery_count(&self) -> Result<u64> {
+        let count: i64 = self
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM deliveries WHERE state = 'pending'",
+                [],
+                |row| row.get(0),
+            )
+            .context("failed to count pending deliveries")?;
+        u64::try_from(count).context("invalid pending delivery count")
     }
 }
 

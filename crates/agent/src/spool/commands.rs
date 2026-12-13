@@ -16,6 +16,9 @@ pub struct PendingCommand {
 
 impl Spool {
     pub fn accept_commands(&mut self, commands: &[AgentCommand], now_ms: i64) -> Result<usize> {
+        if commands.is_empty() {
+            return Ok(0);
+        }
         if commands.len() > 8 {
             bail!("server returned too many Agent commands");
         }
@@ -40,6 +43,17 @@ impl Spool {
         }
         transaction.commit()?;
         Ok(accepted)
+    }
+
+    pub fn next_command_at(&self) -> Result<Option<i64>> {
+        self.connection
+            .query_row(
+                "SELECT MIN(next_attempt_at) FROM agent_commands
+                 WHERE state IN ('pending', 'running')",
+                [],
+                |row| row.get(0),
+            )
+            .context("failed to read the next Agent command time")
     }
 
     pub fn due_command(&self, now_ms: i64) -> Result<Option<PendingCommand>> {
@@ -100,6 +114,73 @@ impl Spool {
         )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    pub fn record_pending_windows_update(
+        &self,
+        command_id: &str,
+        target_version: &str,
+    ) -> Result<()> {
+        let encoded = format!("{command_id}\n{target_version}");
+        self.connection.execute(
+            "INSERT INTO meta_blobs (key, value) VALUES ('pending_windows_update', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [encoded.as_bytes()],
+        )?;
+        Ok(())
+    }
+
+    pub fn reconcile_pending_windows_update(
+        &mut self,
+        running_version: &str,
+        now_ms: i64,
+    ) -> Result<()> {
+        let raw = self
+            .connection
+            .query_row(
+                "SELECT value FROM meta_blobs WHERE key = 'pending_windows_update'",
+                [],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()?;
+        let Some(raw) = raw else {
+            return Ok(());
+        };
+        self.connection.execute(
+            "DELETE FROM meta_blobs WHERE key = 'pending_windows_update'",
+            [],
+        )?;
+        let text = String::from_utf8(raw).unwrap_or_default();
+        let Some((command_id, target_version)) = text.split_once('\n') else {
+            return Ok(());
+        };
+        let still_pending: Option<i64> = self
+            .connection
+            .query_row(
+                "SELECT 1 FROM agent_commands WHERE command_id = ? AND state IN ('pending', 'running')",
+                [command_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if still_pending.is_none() {
+            return Ok(());
+        }
+        let succeeded = running_version == target_version;
+        self.complete_command(&AgentCommandResult {
+            command_id: command_id.to_owned(),
+            status: if succeeded {
+                alphaping_protocol::v1::AgentCommandResultStatus::Succeeded as i32
+            } else {
+                alphaping_protocol::v1::AgentCommandResultStatus::Failed as i32
+            },
+            completed_at_ms: now_ms,
+            result_code: if succeeded {
+                "installed_restart_pending".to_owned()
+            } else {
+                "update_rolled_back".to_owned()
+            },
+            installed_version: running_version.to_owned(),
+        })
     }
 }
 

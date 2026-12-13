@@ -39,15 +39,14 @@ impl Spool {
 
     pub fn enforce_capacity(&mut self, max_bytes: u64, now_ms: i64) -> Result<CapacityOutcome> {
         let storage = self.storage_usage()?;
-        let parent = self.path.parent();
-        let free = parent
-            .map(fs2::available_space)
-            .transpose()?
-            .unwrap_or(u64::MAX);
-        let total = parent
-            .map(fs2::total_space)
-            .transpose()?
-            .unwrap_or(u64::MAX);
+        // Windows requires a directory for the filesystem query.
+        let parent = self
+            .path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty());
+        let filesystem = fs2::statvfs(parent.unwrap_or_else(|| std::path::Path::new(".")))?;
+        let free = filesystem.available_space();
+        let total = filesystem.total_space();
         let reserve = MIN_FREE_BYTES.max(total / 20);
         // Pressure thresholds must use the actual main-DB budget, after the WAL reserve.
         let budget = max_bytes.min(storage.page_limit_bytes).max(1);
@@ -147,6 +146,52 @@ impl Spool {
                  )",
                 [],
             )?;
+            if evicted == 0 && dropped == 0 {
+                let transaction = self.connection.transaction()?;
+                let candidate_deliveries = {
+                    let mut statement = transaction.prepare(
+                        "SELECT report_id FROM deliveries
+                         WHERE state = 'pending' AND attempt_count = 0
+                         ORDER BY nominal_minute LIMIT 16",
+                    )?;
+                    statement
+                        .query_map([], |row| row.get::<_, Vec<u8>>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?
+                };
+                for report_id in candidate_deliveries {
+                    let sample_ids = {
+                        let mut statement = transaction.prepare(
+                            "SELECT sample_id FROM delivery_samples WHERE report_id = ?",
+                        )?;
+                        statement
+                            .query_map([&report_id], |row| row.get::<_, i64>(0))?
+                            .collect::<rusqlite::Result<Vec<_>>>()?
+                    };
+                    transaction.execute(
+                        "DELETE FROM delivery_samples WHERE report_id = ?",
+                        [&report_id],
+                    )?;
+                    transaction.execute(
+                        "DELETE FROM delivery_command_results WHERE report_id = ?",
+                        [&report_id],
+                    )?;
+                    evicted += transaction
+                        .execute("DELETE FROM deliveries WHERE report_id = ?", [&report_id])?;
+                    for sample_id in sample_ids {
+                        dropped +=
+                            transaction.execute("DELETE FROM samples WHERE id = ?", [sample_id])?;
+                    }
+                }
+                transaction.execute(
+                    "DELETE FROM container_snapshots WHERE nominal_minute < ?",
+                    [now_ms.saturating_sub(7 * DAY_MS)],
+                )?;
+                transaction.execute(
+                    "DELETE FROM probe_results WHERE nominal_minute < ?",
+                    [now_ms.saturating_sub(7 * DAY_MS)],
+                )?;
+                transaction.commit()?;
+            }
         }
         if dropped > 0 {
             let hour = now_ms.div_euclid(HOUR_MS) * HOUR_MS;

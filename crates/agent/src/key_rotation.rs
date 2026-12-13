@@ -62,6 +62,7 @@ pub fn rotated_agent_config(
     updated.key_epoch = rotation.key_epoch;
     updated.data_key_hex = hex::encode(rotation.data_key);
     updated.nonce_prefix_hex = hex::encode(rotation.nonce_prefix);
+    updated.transport_sequence_checkpoint = 0;
     Ok(updated)
 }
 
@@ -151,6 +152,6 @@ mod tests {
             current.identity_private_key_hex
         );
         assert_eq!(updated.spool_path, current.spool_path);
-        assert_eq!(updated.transport_sequence_checkpoint, 41);
+        assert_eq!(updated.transport_sequence_checkpoint, 0);
     }
 }

@@ -1009,3 +1009,122 @@ fn spool_files_have_private_permissions_and_reject_symlinks() {
     symlink(&path, &link).expect("symlink");
     assert!(Spool::open_existing(&link).is_err());
 }
+
+#[test]
+fn quarantining_delivery_releases_command_results_for_the_next_delivery() {
+    use alphaping_protocol::{
+        decompress_message,
+        v1::{
+            AgentCommand, AgentCommandResult, AgentCommandResultStatus, AgentCommandType,
+            MachineReport,
+        },
+    };
+
+    let directory = tempdir().expect("temp directory");
+    let mut spool = Spool::open(directory.path().join("spool.db")).expect("open spool");
+    let command_id = "018f5f7e-7d28-7e12-a521-123456789abc";
+    spool
+        .accept_commands(
+            &[AgentCommand {
+                id: command_id.to_owned(),
+                r#type: AgentCommandType::CheckUpdate as i32,
+                not_before_ms: 60_000,
+                expires_at_ms: 600_000,
+                attempt_limit: 3,
+                payload_schema_version: 1,
+                requested_version: String::new(),
+                bypass_rollout: false,
+            }],
+            60_000,
+        )
+        .expect("accept command");
+    spool
+        .complete_command(&AgentCommandResult {
+            command_id: command_id.to_owned(),
+            status: AgentCommandResultStatus::Succeeded as i32,
+            completed_at_ms: 65_000,
+            result_code: "up_to_date".to_owned(),
+            installed_version: "0.1.0".to_owned(),
+        })
+        .expect("complete command");
+    spool
+        .append_sample(&sample(60_000), 120_000)
+        .expect("first sample");
+    let first = spool
+        .create_next_delivery(7, 2, 120_000)
+        .expect("create first delivery")
+        .expect("first delivery");
+    spool
+        .quarantine_delivery(&first, "server_rejected_payload", 120_000)
+        .expect("quarantine first delivery");
+
+    spool
+        .append_sample(&sample(120_000), 180_000)
+        .expect("second sample");
+    spool
+        .create_next_delivery(7, 2, 180_000)
+        .expect("create second delivery")
+        .expect("second delivery");
+    let due = spool
+        .due_delivery(180_000)
+        .expect("read second delivery")
+        .expect("second delivery due");
+    let decoded: MachineReport = decompress_message(&due.payload).expect("decode second report");
+    assert_eq!(decoded.command_results.len(), 1);
+    assert_eq!(decoded.command_results[0].command_id, command_id);
+}
+
+#[test]
+fn rejects_non_positive_telemetry_timestamps_and_reconciles_windows_updates() {
+    use alphaping_protocol::{
+        decompress_message,
+        v1::{AgentCommand, AgentCommandResultStatus, AgentCommandType, MachineReport},
+    };
+
+    let directory = tempdir().expect("temp directory");
+    let mut spool = Spool::open(directory.path().join("spool.db")).expect("open spool");
+    assert!(spool.append_sample(&sample(0), 60_000).is_err());
+    assert!(spool.append_sample(&sample(-5_000), 60_000).is_err());
+
+    let command_id = "018f5f7e-7d28-7e12-a521-abcdef012345";
+    spool
+        .accept_commands(
+            &[AgentCommand {
+                id: command_id.to_owned(),
+                r#type: AgentCommandType::InstallVersion as i32,
+                not_before_ms: 60_000,
+                expires_at_ms: 600_000,
+                attempt_limit: 3,
+                payload_schema_version: 1,
+                requested_version: "0.2.0".to_owned(),
+                bypass_rollout: true,
+            }],
+            60_000,
+        )
+        .expect("accept update command");
+    spool
+        .mark_command_attempt(command_id, 120_000)
+        .expect("mark running");
+    spool
+        .record_pending_windows_update(command_id, "0.2.0")
+        .expect("record pending windows update");
+    spool
+        .reconcile_pending_windows_update("0.1.0", 90_000)
+        .expect("reconcile rollback");
+
+    spool
+        .append_sample(&sample(60_000), 120_000)
+        .expect("sample");
+    spool
+        .create_next_delivery(7, 2, 120_000)
+        .expect("delivery")
+        .expect("exists");
+    let due = spool.due_delivery(120_000).expect("due").expect("pending");
+    let decoded: MachineReport = decompress_message(&due.payload).expect("decode");
+    assert_eq!(decoded.command_results.len(), 1);
+    assert_eq!(
+        decoded.command_results[0].status,
+        AgentCommandResultStatus::Failed as i32
+    );
+    assert_eq!(decoded.command_results[0].result_code, "update_rolled_back");
+}
