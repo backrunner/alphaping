@@ -11,7 +11,9 @@ targets = [
 ]
 
 [advisories]
-ignore = []
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "Unmaintained advisory for workers-rs' required chrono dependency. Ingest uses JavaScript Date for timestamps and does not call the chrono conversions." },
+]
 
 [licenses]
 allow = [
