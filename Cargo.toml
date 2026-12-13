@@ -17,43 +17,43 @@ repository = "https://github.com/BackRunner/alphaping"
 
 [workspace.dependencies]
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 base64 = "0.23.1"
-blake3 = "1.8.7"
-bytes = "1.12.1"
+blake3 = "1.8.9"
+bytes = "1.12.2"
 ed25519-dalek = "3.0.0"
 fs2 = "0.4.3"
 futures-util = "0.3.34"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 hmac = "0.13.0"
 hex = "0.4.3"
 hkdf = "0.13.0"
-jsonpath-rust = "1.0.12"
+jsonpath-rust = "1.0.13"
 miniz_oxide = "0.9.1"
-prost = "0.14.4"
-prost-build = "0.14.4"
+prost = "0.14.6"
+prost-build = "0.14.6"
 protoc-bin-vendored = "3.3.0"
-rand = "0.10.3"
-regex = "1.13.1"
+rand = "0.10.5"
+regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls-no-provider", "stream"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 semver = "1.0.28"
-sha2 = "0.11.1"
-sysinfo = "0.39.6"
+sha2 = "0.11.3"
+sysinfo = { version = "0.40.5", default-features = false, features = ["disk", "network", "system"] }
 surge-ping = "0.9.1"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
-toml = "1.1.5"
+toml = "1.2.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["fmt"] }
-uuid = { version = "1.28.0", features = ["serde", "v7"] }
-webpki-roots = "1.0.10"
-worker = { version = "0.8.7", features = ["d1"] }
+uuid = { version = "1.29.3", features = ["serde", "v7"] }
+webpki-roots = "1.0.12"
+worker = { version = "0.9.0", features = ["d1"] }
 
 [profile.release]
 codegen-units = 1
@@ -62,7 +62,7 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
-# wasm-bindgen 0.2.129 needs target_features to generate reference-type catch wrappers.
+# wasm-bindgen 0.2.130 needs target_features to generate reference-type catch wrappers.
 # Keep native Agent stripping, while preserving Wasm custom sections until binding generation.
 [profile.release.package.alphaping-ingest]
 strip = "debuginfo"

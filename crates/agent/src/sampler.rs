@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use alphaping_protocol::v1::MetricSample;
+use anyhow::{Context, Result};
 use sysinfo::{Disks, Networks, System};
 
 pub struct Sampler {
@@ -14,17 +15,18 @@ pub struct Sampler {
 const DISK_LIST_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Sampler {
-    pub fn new() -> Self {
-        let mut system = System::new();
+    pub fn new() -> Result<Self> {
+        let mut system = System::new().context("failed to initialize system sampler")?;
         system.refresh_cpu_usage();
         system.refresh_memory();
-        Self {
+        Ok(Self {
             system,
-            disks: Disks::new_with_refreshed_list(),
-            networks: Networks::new_with_refreshed_list(),
+            disks: Disks::new_with_refreshed_list().context("failed to initialize disk sampler")?,
+            networks: Networks::new_with_refreshed_list()
+                .context("failed to initialize network sampler")?,
             last_disk_list_refresh: Instant::now(),
             last_network_refresh: Instant::now(),
-        }
+        })
     }
 
     pub fn sample(&mut self, observed_at_ms: i64) -> MetricSample {
@@ -64,9 +66,11 @@ impl Sampler {
                     )
                 });
         let elapsed_seconds = elapsed.as_secs_f64().max(0.001);
-        let load_1m_milli = (System::load_average().one.max(0.0) * 1_000.0)
-            .round()
-            .min(f64::from(u32::MAX)) as u32;
+        let load_1m_milli = System::load_average().ok().map(|load| {
+            (load.one.max(0.0) * 1_000.0)
+                .round()
+                .min(f64::from(u32::MAX)) as u32
+        });
 
         MetricSample {
             observed_at_ms,
@@ -79,14 +83,8 @@ impl Sampler {
             network_tx_bytes_per_second: (tx_delta as f64 / elapsed_seconds).round() as u64,
             network_rx_bytes_total: rx_total,
             network_tx_bytes_total: tx_total,
-            load_1m_milli: Some(load_1m_milli),
-            uptime_seconds: Some(System::uptime()),
+            load_1m_milli,
+            uptime_seconds: System::uptime().ok(),
         }
-    }
-}
-
-impl Default for Sampler {
-    fn default() -> Self {
-        Self::new()
     }
 }

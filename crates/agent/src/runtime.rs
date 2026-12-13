@@ -56,7 +56,7 @@ pub async fn run(
     spool.configure_capacity(config.max_spool_bytes)?;
     spool.protect_probe_config(&config.identity_private_key()?)?;
     spool.reconcile_sequence_checkpoint(config.transport_sequence_checkpoint)?;
-    let mut sampler = Sampler::new();
+    let mut sampler = Sampler::new()?;
     let initial_probe_config = spool.load_probe_config()?;
     let (probe_monitor, mut probe_results) =
         ProbeMonitor::start(config.agent_id.clone(), initial_probe_config)?;
