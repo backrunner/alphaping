@@ -208,7 +208,8 @@ function validatedCursor(
 ): number | null {
   try {
     const last = decodeHistoryCursor(value, resolution);
-    if (last !== null && (last < from - 300_000 || last >= to)) {
+    const tolerance = resolution === "1h" ? 3_600_000 : 300_000;
+    if (last !== null && (last < from - tolerance || last >= to)) {
       throw new ServiceHistoryRangeError();
     }
     return last;

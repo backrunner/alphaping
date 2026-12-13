@@ -14,6 +14,7 @@ import {
 import { queryEachInBatches, queryInBatches } from "./d1-query-batches.js";
 import { loadLatestIncidentUpdates } from "./incident-updates.js";
 import { parseContainerInventory } from "./machines.js";
+import { resolveServiceState } from "./service-models.js";
 
 const PUBLIC_INCIDENT_UPDATES_PER_INCIDENT_LIMIT = 20;
 const PUBLIC_INCIDENT_UPDATES_GLOBAL_LIMIT = 200;
@@ -187,6 +188,7 @@ async function loadPublicMachineProjection(
     await controlDb
       .prepare(
         `SELECT m.id, m.public_slug, m.telemetry_pk, m.name, m.description, m.offline_after_seconds,
+              m.maintenance_until, m.container_monitoring_enabled,
                 p.projection_profile
          FROM dashboard_resources dr
          JOIN machines m ON m.id = dr.resource_id AND m.workspace_id = ? AND m.deleted_at IS NULL
@@ -201,7 +203,9 @@ async function loadPublicMachineProjection(
       .all<PublicMachineRow>()
   ).results;
   const machinePks = machines.map((machine) => machine.telemetry_pk);
-  const machineIds = machines.map((machine) => machine.id);
+  const containerMachineIds = machines
+    .filter((machine) => machine.container_monitoring_enabled !== 0)
+    .map((machine) => machine.id);
   const [latestMachines, publicContainerRows] = await Promise.all([
     queryInBatches<PublicMachineLatestRow, number>(telemetryDb, machinePks, (batch) =>
       telemetryDb
@@ -215,7 +219,7 @@ async function loadPublicMachineProjection(
         )
         .bind(workspace.telemetry_pk, ...batch),
     ),
-    queryInBatches<PublicContainerQueryRow, string>(controlDb, machineIds, (batch) =>
+    queryInBatches<PublicContainerQueryRow, string>(controlDb, containerMachineIds, (batch) =>
       controlDb
         .prepare(
           `SELECT c.id, c.machine_id, p.projection_profile,
@@ -241,11 +245,16 @@ async function loadPublicMachineProjection(
   const latestByMachine = new Map(latestMachines.map((latest) => [latest.machine_pk, latest]));
   const publicMachines = machines.map((machine) => {
     const latest = latestByMachine.get(machine.telemetry_pk);
+    const containersEnabled = machine.container_monitoring_enabled !== 0;
     return projectPublicStatusMachine({
       machine,
       latest,
-      inventory: parseContainerInventory(latest?.container_inventory_json ?? null),
-      publicContainers: publicContainers.filter((container) => container.machine_id === machine.id),
+      inventory: containersEnabled
+        ? parseContainerInventory(latest?.container_inventory_json ?? null)
+        : null,
+      publicContainers: containersEnabled
+        ? publicContainers.filter((container) => container.machine_id === machine.id)
+        : [],
       now,
     });
   });
@@ -310,6 +319,7 @@ export async function loadPublicMachineStatusPage(
       `SELECT w.id AS workspace_id, w.name AS workspace_name, w.slug AS workspace_slug,
               w.telemetry_pk AS workspace_pk, d.name AS dashboard_name, d.appearance_json,
               m.id, m.public_slug, m.telemetry_pk, m.name, m.description, m.offline_after_seconds,
+              m.maintenance_until, m.container_monitoring_enabled,
               p.projection_profile
        FROM workspaces w
        JOIN dashboards d ON d.id = w.default_dashboard_id
@@ -326,6 +336,7 @@ export async function loadPublicMachineStatusPage(
     .first<PublicMachineContextRow>();
   if (!machine) throw new PublicStatusNotFoundError();
 
+  const containersEnabled = machine.container_monitoring_enabled !== 0;
   const [latest, publicContainers] = await Promise.all([
     telemetryDb
       .prepare(
@@ -337,22 +348,26 @@ export async function loadPublicMachineStatusPage(
       )
       .bind(machine.workspace_pk, machine.telemetry_pk)
       .first<PublicMachineLatestRow>(),
-    controlDb
-      .prepare(
-        `SELECT c.id, c.machine_id, p.projection_profile
-         FROM containers c JOIN resource_public_policies p
-           ON p.workspace_id = c.workspace_id AND p.resource_type = 'container'
-          AND p.resource_id = c.id AND p.effect = 'allow'
-         WHERE c.workspace_id = ? AND c.machine_id = ? AND c.deleted_at IS NULL
-         ORDER BY c.name, c.id LIMIT 100`,
-      )
-      .bind(machine.workspace_id, machine.id)
-      .all<PublicContainerRow>(),
+    containersEnabled
+      ? controlDb
+          .prepare(
+            `SELECT c.id, c.machine_id, p.projection_profile
+             FROM containers c JOIN resource_public_policies p
+               ON p.workspace_id = c.workspace_id AND p.resource_type = 'container'
+              AND p.resource_id = c.id AND p.effect = 'allow'
+             WHERE c.workspace_id = ? AND c.machine_id = ? AND c.deleted_at IS NULL
+             ORDER BY c.name, c.id LIMIT 100`,
+          )
+          .bind(machine.workspace_id, machine.id)
+          .all<PublicContainerRow>()
+      : Promise.resolve({ results: [] as PublicContainerRow[] }),
   ]);
   const projected = projectPublicStatusMachine({
     machine,
     latest: latest ?? undefined,
-    inventory: parseContainerInventory(latest?.container_inventory_json ?? null),
+    inventory: containersEnabled
+      ? parseContainerInventory(latest?.container_inventory_json ?? null)
+      : null,
     publicContainers: publicContainers.results,
     now,
   });
@@ -378,7 +393,8 @@ export async function loadPublicServiceStatusPage(
     .prepare(
       `SELECT w.id AS workspace_id, w.name AS workspace_name, w.slug AS workspace_slug,
               w.telemetry_pk AS workspace_pk, d.name AS dashboard_name, d.appearance_json,
-              s.id, s.telemetry_pk, s.name, s.slug, s.description, p.projection_profile
+              s.id, s.telemetry_pk, s.name, s.slug, s.description, s.maintenance_until,
+              p.projection_profile
        FROM workspaces w
        JOIN dashboards d ON d.id = w.default_dashboard_id
        JOIN dashboard_resources dr ON dr.dashboard_id = d.id AND dr.resource_type = 'service'
@@ -509,7 +525,8 @@ export async function loadPublicStatusPage(
   const services = (
     await controlDb
       .prepare(
-        `SELECT s.id, s.telemetry_pk, s.name, s.slug, s.description, p.projection_profile
+        `SELECT s.id, s.telemetry_pk, s.name, s.slug, s.description, s.maintenance_until,
+                p.projection_profile
      FROM dashboard_resources dr
      JOIN services s ON s.id = dr.resource_id AND s.workspace_id = ? AND s.deleted_at IS NULL
      JOIN resource_public_policies p
@@ -711,7 +728,9 @@ export async function loadPublicStatusPage(
     updatedAt,
     overallState: summarizePublicStatusState([
       ...publicMachines.map((machine) => machine.state),
-      ...services.map((service) => latestByService.get(service.telemetry_pk)?.state ?? "unknown"),
+      ...services.map((service) =>
+        resolveServiceState(service, latestByService.get(service.telemetry_pk), now),
+      ),
     ]),
     servicePagination: servicePage.pagination,
   };

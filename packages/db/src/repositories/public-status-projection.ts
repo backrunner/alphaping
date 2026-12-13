@@ -1,7 +1,11 @@
 import type { MachineState } from "@alphaping/contracts";
 
-import type { MachineContainerInventory } from "./machine-models.js";
-import type { MonitorState, ServiceTimelineBucket } from "./service-models.js";
+import { resolveMachineState, type MachineContainerInventory } from "./machine-models.js";
+import {
+  resolveServiceState,
+  type MonitorState,
+  type ServiceTimelineBucket,
+} from "./service-models.js";
 
 export interface PublicMachineRow {
   id: string;
@@ -10,6 +14,8 @@ export interface PublicMachineRow {
   name: string;
   description: string;
   offline_after_seconds: number;
+  maintenance_until: number | null;
+  container_monitoring_enabled?: number;
   projection_profile: "summary" | "detailed";
 }
 
@@ -62,6 +68,7 @@ export interface PublicServiceRow {
   name: string;
   slug: string | null;
   description: string;
+  maintenance_until?: number | null;
   projection_profile: "summary" | "detailed";
 }
 
@@ -98,19 +105,6 @@ function normalizeState(value: string): MonitorState {
   return "unknown";
 }
 
-function normalizeMachineState(value: string): MachineState {
-  if (
-    value === "healthy" ||
-    value === "degraded" ||
-    value === "down" ||
-    value === "offline" ||
-    value === "maintenance"
-  ) {
-    return value;
-  }
-  return "unknown";
-}
-
 export function projectPublicStatusMachine(input: {
   machine: PublicMachineRow;
   latest: PublicMachineLatestRow | undefined;
@@ -119,21 +113,18 @@ export function projectPublicStatusMachine(input: {
   now: number;
 }): PublicStatusMachine {
   const detailed = input.machine.projection_profile === "detailed";
-  const stale = input.latest
-    ? input.now - input.latest.received_at > input.machine.offline_after_seconds * 1_000
-    : false;
+  const containersEnabled = input.machine.container_monitoring_enabled !== 0;
   const containerById = new Map(
-    (input.inventory?.containers ?? []).map((container) => [container.id, container]),
+    (containersEnabled ? (input.inventory?.containers ?? []) : []).map((container) => [
+      container.id,
+      container,
+    ]),
   );
   return {
     slug: input.machine.public_slug,
     name: input.machine.name,
     description: detailed ? input.machine.description : "",
-    state: input.latest
-      ? stale
-        ? "offline"
-        : normalizeMachineState(input.latest.state)
-      : "unknown",
+    state: resolveMachineState(input.machine, input.latest, input.now),
     observedAt: input.latest?.observed_at ?? null,
     cpuPermille: detailed ? (input.latest?.cpu_permille ?? null) : null,
     memoryUsedBytes: detailed ? (input.latest?.memory_used_bytes ?? null) : null,
@@ -227,7 +218,7 @@ export function projectPublicStatusService(input: {
     name: input.service.name,
     slug: input.service.slug ?? input.service.id,
     description: input.service.projection_profile === "detailed" ? input.service.description : "",
-    state: input.latest ? normalizeState(input.latest.state) : "unknown",
+    state: resolveServiceState(input.service, input.latest, input.now),
     lastCheckedAt: input.lastCheckedAt,
     lastTransitionAt: input.latest?.last_transition_at ?? null,
     availability24hPermille:

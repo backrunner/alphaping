@@ -1,5 +1,11 @@
+import { queryInBatches } from "./d1-query-batches.js";
+
 const JOB_BATCH = 50;
 export const SERVICE_STATE_SYNC_GUARD_MS = 15 * 60_000;
+
+function placeholders(length: number): string {
+  return Array.from({ length }, () => "?").join(", ");
+}
 
 export type ServiceStateSyncReason =
   "check_configuration" | "maintenance_window" | "maintenance_window_ended";
@@ -219,57 +225,100 @@ export async function applyServiceStateSyncJob(
     }
   }
 
-  const [checks, previous] = await Promise.all([
-    telemetryDb
-      .prepare("SELECT state, critical FROM check_latest WHERE workspace_pk = ? AND service_pk = ?")
-      .bind(job.workspacePk, job.servicePk)
-      .all<CheckStateRow>(),
-    telemetryDb
-      .prepare("SELECT state FROM service_latest WHERE workspace_pk = ? AND service_pk = ?")
-      .bind(job.workspacePk, job.servicePk)
-      .first<{ state: string }>(),
-  ]);
-  const nextState = serviceState(checks.results, desired.maintenance_until, now);
-  if (previous?.state === nextState) {
-    return { maintenanceUntil: desired.maintenance_until };
+  const checkConfigs = await controlDb
+    .prepare("SELECT telemetry_pk FROM check_configs WHERE workspace_id = ? AND service_id = ?")
+    .bind(job.workspaceId, job.serviceId)
+    .all<{ telemetry_pk: number }>();
+  const checkPks = checkConfigs.results.map((row) => row.telemetry_pk);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const [checks, previous] = await Promise.all([
+      checkPks.length === 0
+        ? Promise.resolve([] as CheckStateRow[])
+        : queryInBatches<CheckStateRow, number>(telemetryDb, checkPks, (batch) =>
+            telemetryDb
+              .prepare(
+                `SELECT state, critical FROM check_latest
+                 WHERE workspace_pk = ? AND service_pk = ?
+                   AND check_pk IN (${placeholders(batch.length)})`,
+              )
+              .bind(job.workspacePk, job.servicePk, ...batch),
+          ),
+      telemetryDb
+        .prepare("SELECT state FROM service_latest WHERE workspace_pk = ? AND service_pk = ?")
+        .bind(job.workspacePk, job.servicePk)
+        .first<{ state: string }>(),
+    ]);
+    const nextState = serviceState(checks, desired.maintenance_until, now);
+    if (previous?.state === nextState) {
+      return { maintenanceUntil: desired.maintenance_until };
+    }
+    const previousState = previous?.state ?? "unknown";
+    const reasonCode =
+      nextState === "maintenance"
+        ? "maintenance_window"
+        : job.reasonCode === "maintenance_window"
+          ? "maintenance_window_ended"
+          : job.reasonCode;
+    const id = await eventId(job, previousState, nextState);
+    const serviceUpsert =
+      previous === null
+        ? telemetryDb
+            .prepare(
+              `INSERT INTO service_latest
+                (service_pk, workspace_pk, state, status_since, reason_code, last_transition_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(service_pk) DO NOTHING`,
+            )
+            .bind(job.servicePk, job.workspacePk, nextState, now, reasonCode, now, now)
+        : telemetryDb
+            .prepare(
+              `INSERT INTO service_latest
+                (service_pk, workspace_pk, state, status_since, reason_code, last_transition_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(service_pk) DO UPDATE SET
+                 workspace_pk = excluded.workspace_pk,
+                 state = excluded.state,
+                 status_since = excluded.status_since,
+                 reason_code = excluded.reason_code,
+                 last_transition_at = excluded.last_transition_at,
+                 updated_at = excluded.updated_at
+               WHERE service_latest.workspace_pk = excluded.workspace_pk
+                 AND service_latest.state = ?`,
+            )
+            .bind(
+              job.servicePk,
+              job.workspacePk,
+              nextState,
+              now,
+              reasonCode,
+              now,
+              now,
+              previous.state,
+            );
+    const results = await telemetryDb.batch([
+      serviceUpsert,
+      telemetryDb
+        .prepare(
+          `INSERT OR IGNORE INTO state_events
+            (workspace_pk, resource_type, resource_pk, occurred_at, event_id,
+             previous_state, current_state, reason_code)
+           SELECT ?, 2, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
+        )
+        .bind(job.workspacePk, job.servicePk, now, id, previousState, nextState, reasonCode),
+    ]);
+    if (results[0]?.meta.changes === 1) {
+      return { maintenanceUntil: desired.maintenance_until };
+    }
+    const existingOwner = await telemetryDb
+      .prepare("SELECT workspace_pk FROM service_latest WHERE service_pk = ?")
+      .bind(job.servicePk)
+      .first<{ workspace_pk: number }>();
+    if (existingOwner !== null && existingOwner.workspace_pk !== job.workspacePk) {
+      throw new Error("service_state_sync_telemetry_identity_changed");
+    }
   }
-  const previousState = previous?.state ?? "unknown";
-  const reasonCode =
-    nextState === "maintenance"
-      ? "maintenance_window"
-      : job.reasonCode === "maintenance_window"
-        ? "maintenance_window_ended"
-        : job.reasonCode;
-  const id = await eventId(job, previousState, nextState);
-  const results = await telemetryDb.batch([
-    telemetryDb
-      .prepare(
-        `INSERT INTO service_latest
-          (service_pk, workspace_pk, state, status_since, reason_code, last_transition_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(service_pk) DO UPDATE SET
-           workspace_pk = excluded.workspace_pk,
-           state = excluded.state,
-           status_since = excluded.status_since,
-           reason_code = excluded.reason_code,
-           last_transition_at = excluded.last_transition_at,
-           updated_at = excluded.updated_at
-         WHERE service_latest.workspace_pk = excluded.workspace_pk`,
-      )
-      .bind(job.servicePk, job.workspacePk, nextState, now, reasonCode, now, now),
-    telemetryDb
-      .prepare(
-        `INSERT OR IGNORE INTO state_events
-          (workspace_pk, resource_type, resource_pk, occurred_at, event_id,
-           previous_state, current_state, reason_code)
-         SELECT ?, 2, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
-      )
-      .bind(job.workspacePk, job.servicePk, now, id, previousState, nextState, reasonCode),
-  ]);
-  if (results[0]?.meta.changes !== 1) {
-    throw new Error("service_state_sync_telemetry_identity_changed");
-  }
-  return { maintenanceUntil: desired.maintenance_until };
+  throw new Error("service_state_sync_conflict");
 }
 
 function rowToJob(row: ServiceStateSyncJobRow): ServiceStateSyncJob {

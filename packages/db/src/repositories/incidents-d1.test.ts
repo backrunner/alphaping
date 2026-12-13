@@ -215,6 +215,32 @@ describe("incident center collection bounds", () => {
       incidents: [{ id: "incident-101", canManage: true }],
     });
 
+    await database.batch([
+      database.prepare(
+        `DELETE FROM resource_grants
+         WHERE subject_user_id = 'member-1' AND resource_id = 'service-200'`,
+      ),
+      database.prepare(`UPDATE services SET deleted_at = ? WHERE id = 'service-200'`).bind(now),
+    ]);
+    await expect(
+      loadIncidentCenter(database, "operations", "member-1", now),
+    ).resolves.toMatchObject({
+      incidents: [{ id: "incident-101", canManage: true }],
+    });
+
+    await database.batch([
+      database.prepare(`UPDATE services SET deleted_at = ? WHERE id = 'service-201'`).bind(now),
+      database.prepare(
+        `INSERT INTO resource_grants VALUES
+          ('workspace-1', 'member-1', 'incident', 'incident-101', 'view', 'allow')`,
+      ),
+    ]);
+    await expect(
+      loadIncidentCenter(database, "operations", "member-1", now),
+    ).resolves.toMatchObject({
+      incidents: [{ id: "incident-101", canManage: false }],
+    });
+
     await database
       .prepare(
         `INSERT INTO resource_grants VALUES

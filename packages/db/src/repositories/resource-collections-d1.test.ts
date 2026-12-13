@@ -2,8 +2,12 @@ import { Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { loadDashboardSnapshot } from "./dashboard.js";
-import { loadMachineCollection } from "./machines.js";
-import { loadServiceCollection, loadServiceDetail } from "./services.js";
+import { loadMachineCollection, loadMachineDetail } from "./machines.js";
+import {
+  formatAssertionExpectedInput,
+  loadServiceCollection,
+  loadServiceDetail,
+} from "./services.js";
 
 let miniflare: Miniflare;
 let controlDb: D1Database;
@@ -311,5 +315,104 @@ describe("authorized resource collection bounds", () => {
     expect(secondPage.checks[0]?.id).toBe("check-51");
     expect(secondPage.checks[0]?.editConfiguration?.assertions).toHaveLength(1);
     expect(secondPage.checkPagination.page).toBe(2);
+  });
+
+  it("preserves JSONPath equals literals losslessly and clears expired service maintenance and disabled container inventory", async () => {
+    for (const literal of ["null", '"123"', "123", "true", '"true"']) {
+      expect(formatAssertionExpectedInput("jsonpath", "equals", literal)).toBe(literal);
+    }
+    expect(formatAssertionExpectedInput("body", "contains", '"ready"')).toBe("ready");
+
+    await controlDb.batch([
+      controlDb.prepare(
+        `CREATE TABLE agent_commands (
+          id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, type TEXT NOT NULL, state TEXT NOT NULL,
+          result_code TEXT, created_at INTEGER NOT NULL, completed_at INTEGER
+        )`,
+      ),
+      controlDb.prepare(`UPDATE services SET maintenance_until = 1000 WHERE id = 'service-501'`),
+    ]);
+    await telemetryDb.batch([
+      telemetryDb.prepare(
+        `INSERT INTO service_latest VALUES (1501, 1, 'maintenance', 500, 'maintenance_window', 500)`,
+      ),
+      telemetryDb.prepare(
+        `ALTER TABLE machine_latest ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'agent-1'`,
+      ),
+      telemetryDb
+        .prepare(
+          `INSERT INTO machine_latest
+            (machine_pk, observed_at, received_at, state, cpu_permille, memory_used_bytes,
+             memory_total_bytes, storage_used_bytes, storage_total_bytes, network_rx_bps,
+             network_tx_bps, network_rx_total, network_tx_total, load_1m_milli, uptime_seconds,
+             container_inventory_json, agent_id)
+           VALUES (501, 1000, 1000, 'healthy', 100, 100, 1000, 100, 1000, 0, 0, 0, 0, 0, 10, ?, 'agent-1')`,
+        )
+        .bind(
+          JSON.stringify({
+            observedAt: 1000,
+            runtimes: [
+              {
+                kind: "docker",
+                instance: "default",
+                availability: "error",
+                version: "",
+                detailCode: "stale_runtime_error",
+              },
+            ],
+            containers: [
+              {
+                id: "0123456789abcdef0123456789abcdef",
+                runtime: "docker",
+                runtimeInstance: "default",
+                name: "stale",
+                image: "example/stale:1",
+                state: "running",
+                health: "healthy",
+                startedAt: 100,
+                restartCount: 0,
+                cpuPermille: 10,
+                memoryUsedBytes: 10,
+                memoryLimitBytes: 100,
+                networkRxBps: 0,
+                networkTxBps: 0,
+                ports: [],
+              },
+            ],
+          }),
+        ),
+    ]);
+
+    const activeMaintenance = await loadServiceDetail(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      "service-501",
+      500,
+    );
+    expect(activeMaintenance.service.state).toBe("maintenance");
+
+    const expiredMaintenance = await loadServiceDetail(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      "service-501",
+      2_000,
+    );
+    expect(expiredMaintenance.service.state).toBe("unknown");
+
+    const machineDetail = await loadMachineDetail(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      "machine-501",
+      1_500,
+    );
+    expect(machineDetail.machine.containersEnabled).toBe(false);
+    expect(machineDetail.containerInventory).toBeNull();
+    expect(machineDetail.lastError).toBeNull();
   });
 });

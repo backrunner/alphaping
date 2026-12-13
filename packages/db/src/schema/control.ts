@@ -184,13 +184,16 @@ export const machines = sqliteTable(
     workspaceId: text("workspace_id").notNull(),
     publicSlug: text("public_slug").notNull(),
     name: text("name").notNull(),
+    description: text("description").notNull().default(""),
     expectedHost: text("expected_host"),
+    labelsJson: text("labels_json").notNull().default("{}"),
     samplingIntervalSeconds: integer("sampling_interval_seconds").notNull().default(10),
     reportIntervalSeconds: integer("report_interval_seconds").notNull().default(60),
     offlineAfterSeconds: integer("offline_after_seconds").notNull().default(150),
     containerMonitoringEnabled: integer("container_monitoring_enabled", { mode: "boolean" })
       .notNull()
       .default(false),
+    maintenanceUntil: integer("maintenance_until"),
     desiredConfigRevision: integer("desired_config_revision").notNull().default(1),
     containerCatalogDigest: blob("container_catalog_digest", { mode: "buffer" }),
     createdAt: integer("created_at").notNull(),

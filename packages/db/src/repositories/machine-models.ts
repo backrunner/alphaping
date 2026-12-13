@@ -1,6 +1,26 @@
 import type { WorkspaceRole } from "@alphaping/authz";
+import type { MachineState } from "@alphaping/contracts";
 
 import type { DashboardMachine } from "./dashboard.js";
+
+export function resolveMachineState(
+  machine: { maintenance_until: number | null; offline_after_seconds: number },
+  latest: { state: string; received_at: number } | null | undefined,
+  now: number,
+): MachineState {
+  if (machine.maintenance_until !== null && machine.maintenance_until > now) return "maintenance";
+  if (!latest) return "unknown";
+  if (now - latest.received_at >= machine.offline_after_seconds * 1_000) return "offline";
+  if (
+    latest.state === "healthy" ||
+    latest.state === "degraded" ||
+    latest.state === "down" ||
+    latest.state === "offline"
+  ) {
+    return latest.state;
+  }
+  return "unknown";
+}
 
 export interface MachineCollection {
   workspace: { id: string; name: string; slug: string; role: WorkspaceRole };

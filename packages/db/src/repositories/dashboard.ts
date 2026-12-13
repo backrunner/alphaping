@@ -1,7 +1,9 @@
 import type { WorkspaceRole } from "@alphaping/authz";
 
 import { queryInBatches } from "./d1-query-batches.js";
+import { resolveMachineState } from "./machine-models.js";
 import { incidentViewCondition, resourceCapabilityCondition } from "./resource-access-query.js";
+import { resolveServiceState } from "./service-models.js";
 
 interface WorkspaceRow {
   id: string;
@@ -17,6 +19,7 @@ interface MachineRow {
   name: string;
   labels_json: string;
   offline_after_seconds: number;
+  maintenance_until: number | null;
   container_monitoring_enabled: number;
   agent_version: string | null;
   platform: string | null;
@@ -173,7 +176,7 @@ export async function loadDashboardSnapshot(
   const serviceAuthorization = resourceCapabilityCondition(access, "service", "service.id", "view");
   const machineRows = await controlDb
     .prepare(
-      `SELECT m.id, m.telemetry_pk, m.name, m.labels_json, m.offline_after_seconds,
+      `SELECT m.id, m.telemetry_pk, m.name, m.labels_json, m.offline_after_seconds, m.maintenance_until,
               m.container_monitoring_enabled, a.agent_version, a.platform, a.arch
        FROM machines m LEFT JOIN agents a ON a.machine_id = m.id AND a.status = 'active'
        WHERE m.workspace_id = ? AND m.deleted_at IS NULL
@@ -210,8 +213,7 @@ export async function loadDashboardSnapshot(
   const latestByMachine = new Map(latestMachines.map((latest) => [latest.machine_pk, latest]));
   const machines: readonly DashboardMachine[] = allowedMachines.map((machine) => {
     const latest = latestByMachine.get(machine.telemetry_pk);
-    const stale = latest ? now - latest.received_at > machine.offline_after_seconds * 1_000 : false;
-    const state = !latest ? "unknown" : stale ? "offline" : normalizeMachineState(latest.state);
+    const state = resolveMachineState(machine, latest, now);
     return {
       id: machine.id,
       name: machine.name,
@@ -308,7 +310,7 @@ export async function loadDashboardSnapshot(
     const current = serviceChecks
       .map((checkPk) => latestByCheck.get(checkPk))
       .filter((latest): latest is CheckLatestRow => latest !== undefined);
-    const fallbackState: DashboardService["state"] = current.some(
+    const fallbackState: Exclude<DashboardService["state"], "maintenance"> = current.some(
       (latest) => latest.state === "down" && criticalByCheck.get(latest.check_pk),
     )
       ? "down"
@@ -317,10 +319,13 @@ export async function loadDashboardSnapshot(
         : current.some((latest) => latest.state === "healthy")
           ? "healthy"
           : "unknown";
-    const state: DashboardService["state"] =
-      service.maintenance_until !== null && service.maintenance_until > now
-        ? "maintenance"
-        : (latestByService.get(service.telemetry_pk) ?? fallbackState);
+    const latestState = latestByService.get(service.telemetry_pk);
+    const state = resolveServiceState(
+      service,
+      latestState === undefined ? undefined : { state: latestState },
+      now,
+      fallbackState,
+    );
     return {
       id: service.id,
       name: service.name,
@@ -412,17 +417,4 @@ function machineStatePriority(state: DashboardMachine["state"]): number {
 
 function serviceStatePriority(state: DashboardService["state"]): number {
   return { down: 0, degraded: 1, unknown: 2, maintenance: 3, healthy: 4 }[state];
-}
-
-function normalizeMachineState(state: string): DashboardMachine["state"] {
-  if (
-    state === "healthy" ||
-    state === "degraded" ||
-    state === "down" ||
-    state === "offline" ||
-    state === "maintenance"
-  ) {
-    return state;
-  }
-  return "unknown";
 }

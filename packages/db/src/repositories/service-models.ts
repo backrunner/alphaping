@@ -2,6 +2,27 @@ import type { WorkspaceRole } from "@alphaping/authz";
 
 export type MonitorState = "healthy" | "degraded" | "down" | "maintenance" | "unknown";
 
+export function resolveServiceState(
+  service: { maintenance_until?: number | null },
+  latest: { state: string } | null | undefined,
+  now: number,
+  fallbackState: Exclude<MonitorState, "maintenance"> = "unknown",
+): MonitorState {
+  if (service.maintenance_until !== undefined && service.maintenance_until !== null) {
+    if (service.maintenance_until > now) return "maintenance";
+  }
+  if (
+    latest &&
+    (latest.state === "healthy" || latest.state === "degraded" || latest.state === "down")
+  ) {
+    return latest.state;
+  }
+  if (service.maintenance_until === undefined && latest?.state === "maintenance") {
+    return "maintenance";
+  }
+  return fallbackState;
+}
+
 export interface WorkspaceRow {
   id: string;
   name: string;

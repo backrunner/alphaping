@@ -1,21 +1,24 @@
 import { queryInBatches } from "./d1-query-batches.js";
 import { resourceCapabilityCondition } from "./resource-access-query.js";
-import type {
-  CheckLatestRow,
-  CheckRow,
-  EventRow,
-  MonitorState,
-  ServiceCollection,
-  ServiceCheckEditConfiguration,
-  ServiceDetail,
-  ServiceLatestRow,
-  ServiceRow,
-  ServiceSummary,
-  ServiceTimelineBucket,
-  StatusBucketRow,
-  WorkspaceAccess,
-  WorkspaceRow,
+import {
+  resolveServiceState,
+  type CheckLatestRow,
+  type CheckRow,
+  type EventRow,
+  type MonitorState,
+  type ServiceCollection,
+  type ServiceCheckEditConfiguration,
+  type ServiceDetail,
+  type ServiceLatestRow,
+  type ServiceRow,
+  type ServiceSummary,
+  type ServiceTimelineBucket,
+  type StatusBucketRow,
+  type WorkspaceAccess,
+  type WorkspaceRow,
 } from "./service-models.js";
+
+export { resolveServiceState } from "./service-models.js";
 
 export type {
   MonitorState,
@@ -219,9 +222,17 @@ function decodeUtf8Base64(value: unknown): string {
   }
 }
 
-function expectedInput(value: string): string {
+export function formatAssertionExpectedInput(
+  source: CheckAssertionRow["source"],
+  operator: CheckAssertionRow["operator"],
+  value: string,
+): string {
+  if (operator === "exists") return "";
   try {
     const parsed = JSON.parse(value) as unknown;
+    if (source === "jsonpath" && operator === "equals") {
+      return JSON.stringify(parsed);
+    }
     return typeof parsed === "string" ? parsed : parsed === null ? "" : JSON.stringify(parsed);
   } catch {
     return "";
@@ -270,7 +281,11 @@ function editConfiguration(
           source: assertion.source,
           operator: assertion.operator,
           selector: assertion.selector ?? "",
-          expected: expectedInput(assertion.expected_json),
+          expected: formatAssertionExpectedInput(
+            assertion.source,
+            assertion.operator,
+            assertion.expected_json,
+          ),
           severity: assertion.severity,
         })),
       secretHeaderNames: Object.entries(secretHeaders)
@@ -414,7 +429,7 @@ function summarizeService(
   const latestService = telemetry.services.find((row) => row.service_pk === service.telemetry_pk);
   const checkPks = new Set(checks.map((check) => check.telemetry_pk));
   const latestChecks = telemetry.checks.filter((check) => checkPks.has(check.check_pk));
-  const fallbackState: MonitorState = latestChecks.some(
+  const fallbackState: Exclude<MonitorState, "maintenance"> = latestChecks.some(
     (check) => check.critical === 1 && check.state === "down",
   )
     ? "down"
@@ -441,7 +456,7 @@ function summarizeService(
     name: service.name,
     slug: service.slug ?? service.id,
     description: service.description,
-    state: latestService ? normalizeState(latestService.state) : fallbackState,
+    state: resolveServiceState(service, latestService, now, fallbackState),
     checkCount: checks.length,
     lastCheckedAt: latestChecks.reduce<number | null>(
       (latest, check) => Math.max(latest ?? 0, check.observed_at),

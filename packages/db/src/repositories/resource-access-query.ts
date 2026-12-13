@@ -140,11 +140,17 @@ export function incidentManageCondition(
         OR (
           EXISTS (
             SELECT 1 FROM incident_resources affected
+            JOIN services active_affected
+              ON active_affected.id = affected.resource_id
+                AND active_affected.workspace_id = ? AND active_affected.deleted_at IS NULL
             WHERE affected.incident_id = ${incidentIdExpression}
               AND affected.resource_type = 'service'
           )
           AND NOT EXISTS (
             SELECT 1 FROM incident_resources blocked_affected
+            JOIN services active_blocked
+              ON active_blocked.id = blocked_affected.resource_id
+                AND active_blocked.workspace_id = ? AND active_blocked.deleted_at IS NULL
             WHERE blocked_affected.incident_id = ${incidentIdExpression}
               AND blocked_affected.resource_type = 'service'
               AND NOT ((${inheritedAllow.sql}) AND (${inheritedDeny.sql}))
@@ -155,6 +161,8 @@ export function incidentManageCondition(
       ...activeRole.binds,
       ...directDeny.binds,
       ...directAllow.binds,
+      access.workspaceId,
+      access.workspaceId,
       ...inheritedAllow.binds,
       ...inheritedDeny.binds,
     ],

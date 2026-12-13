@@ -7,12 +7,13 @@ import {
 
 import { queryInBatches } from "./d1-query-batches.js";
 import type { DashboardMachine } from "./dashboard.js";
-import type {
-  MachineCollection,
-  MachineContainer,
-  MachineContainerInventory,
-  MachineDetail,
-  MachineRuntimeStatus,
+import {
+  resolveMachineState,
+  type MachineCollection,
+  type MachineContainer,
+  type MachineContainerInventory,
+  type MachineDetail,
+  type MachineRuntimeStatus,
 } from "./machine-models.js";
 import { loadMachineProbeTasks } from "./machine-probes.js";
 import { resourceCapabilityCondition } from "./resource-access-query.js";
@@ -246,17 +247,17 @@ async function loadLatestRows(
 async function loadLatestDetailRow(
   telemetryDb: D1Database,
   machinePk: number,
-): Promise<MachineLatestRow | null> {
+): Promise<(MachineLatestRow & { agent_id: string }) | null> {
   return telemetryDb
     .prepare(
-      `SELECT machine_pk, observed_at, received_at, state, cpu_permille,
+      `SELECT machine_pk, agent_id, observed_at, received_at, state, cpu_permille,
               memory_used_bytes, memory_total_bytes, storage_used_bytes, storage_total_bytes,
               network_rx_bps, network_tx_bps, network_rx_total, network_tx_total,
               load_1m_milli, uptime_seconds, container_inventory_json
        FROM machine_latest WHERE machine_pk = ?`,
     )
     .bind(machinePk)
-    .first<MachineLatestRow>();
+    .first<MachineLatestRow & { agent_id: string }>();
 }
 
 const runtimeKinds = new Set<MachineRuntimeStatus["kind"]>([
@@ -412,30 +413,16 @@ export function parseContainerInventory(value: string | null): MachineContainerI
   return { observedAt, runtimes, containers };
 }
 
-function normalizeState(state: string): DashboardMachine["state"] {
-  if (
-    state === "healthy" ||
-    state === "degraded" ||
-    state === "down" ||
-    state === "offline" ||
-    state === "maintenance"
-  ) {
-    return state;
-  }
-  return "unknown";
-}
-
 function toDashboardMachine(
   machine: MachineRow,
   latest: MachineLatestRow | undefined,
   now: number,
 ): DashboardMachine {
-  const stale = latest ? now - latest.received_at > machine.offline_after_seconds * 1_000 : false;
   return {
     id: machine.id,
     name: machine.name,
     labels: parseLabels(machine.labels_json),
-    state: !latest ? "unknown" : stale ? "offline" : normalizeState(latest.state),
+    state: resolveMachineState(machine, latest, now),
     observedAt: latest?.observed_at ?? null,
     cpuPermille: latest?.cpu_permille ?? 0,
     memoryUsedBytes: latest?.memory_used_bytes ?? 0,
@@ -596,7 +583,10 @@ export async function loadMachineDetail(
     machineId,
   );
   const latestRow = await loadLatestDetailRow(telemetryDb, machine.telemetry_pk);
-  const inventory = parseContainerInventory(latestRow?.container_inventory_json ?? null);
+  const inventory =
+    machine.container_monitoring_enabled === 0
+      ? null
+      : parseContainerInventory(latestRow?.container_inventory_json ?? null);
   const grants = await loadMachineGrants(
     controlDb,
     access,
@@ -669,7 +659,10 @@ export async function loadMachineDetail(
           kernelVersion: nonempty(machine.agent_kernel_version),
           appliedConfigRevision: machine.applied_config_revision ?? 0,
           enrolledAt: machine.agent_created_at ?? machine.created_at,
-          lastSeenAt: machine.agent_last_seen_at,
+          lastSeenAt:
+            latestRow && latestRow.agent_id === machine.agent_id
+              ? Math.max(latestRow.received_at, machine.agent_last_seen_at ?? 0)
+              : machine.agent_last_seen_at,
         }
       : null,
     lastError: resolveLastMachineError(commandRows.results, inventory),

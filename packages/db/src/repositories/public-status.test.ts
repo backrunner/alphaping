@@ -157,6 +157,7 @@ describe("public status projection", () => {
         name: "Edge node",
         description: "Public edge capacity",
         offline_after_seconds: 150,
+        maintenance_until: null,
         projection_profile: "detailed",
       },
       latest: {
@@ -226,5 +227,90 @@ describe("public status projection", () => {
     ]) {
       expect(JSON.stringify(projected).toLowerCase()).not.toContain(sensitive.toLowerCase());
     }
+  });
+
+  it("enforces service maintenance windows and hides containers when container monitoring is disabled", () => {
+    const baseService = {
+      id: "service-1",
+      telemetry_pk: 7,
+      name: "Public API",
+      slug: "public-api",
+      description: "Customer API",
+      projection_profile: "summary" as const,
+    };
+    expect(
+      projectPublicStatusService({
+        service: { ...baseService, maintenance_until: 5_000 },
+        latest: { service_pk: 7, state: "down", last_transition_at: 100 },
+        lastCheckedAt: 200,
+        buckets: [],
+        now: 2_000,
+      }).state,
+    ).toBe("maintenance");
+    expect(
+      projectPublicStatusService({
+        service: { ...baseService, maintenance_until: 1_500 },
+        latest: { service_pk: 7, state: "maintenance", last_transition_at: 100 },
+        lastCheckedAt: 200,
+        buckets: [],
+        now: 2_000,
+      }).state,
+    ).toBe("unknown");
+    expect(
+      projectPublicStatusService({
+        service: { ...baseService, maintenance_until: null },
+        latest: { service_pk: 7, state: "maintenance", last_transition_at: 100 },
+        lastCheckedAt: 200,
+        buckets: [],
+        now: 2_000,
+      }).state,
+    ).toBe("unknown");
+
+    const disabledContainers = projectPublicStatusMachine({
+      machine: {
+        id: "machine-1",
+        public_slug: "edge-1",
+        telemetry_pk: 9,
+        name: "Edge node",
+        description: "",
+        offline_after_seconds: 150,
+        maintenance_until: null,
+        container_monitoring_enabled: 0,
+        projection_profile: "detailed",
+      },
+      latest: undefined,
+      inventory: {
+        observedAt: 1_000,
+        runtimes: [],
+        containers: [
+          {
+            id: "0123456789abcdef0123456789abcdef",
+            runtime: "docker",
+            runtimeInstance: "default",
+            name: "stale-web",
+            image: "example/web:1",
+            state: "running",
+            health: "healthy",
+            startedAt: 100,
+            restartCount: 0,
+            cpuPermille: 20,
+            memoryUsedBytes: 256,
+            memoryLimitBytes: 512,
+            networkRxBps: 10,
+            networkTxBps: 5,
+            ports: [],
+          },
+        ],
+      },
+      publicContainers: [
+        {
+          id: "0123456789abcdef0123456789abcdef",
+          machine_id: "machine-1",
+          projection_profile: "detailed",
+        },
+      ],
+      now: 2_000,
+    });
+    expect(disabledContainers.containers).toEqual([]);
   });
 });

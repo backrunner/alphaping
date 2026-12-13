@@ -360,4 +360,95 @@ describe("service state synchronization", () => {
         .first(),
     ).resolves.toEqual({ last_attempted_at: 3_000 });
   });
+
+  it("scopes check_latest reads to configured check primary keys and skips check_latest when empty", async () => {
+    await telemetryDb.prepare("INSERT INTO check_latest VALUES (999, 1, 10, 'down', 1, 1)").run();
+    const job = createServiceStateSyncJob({
+      workspaceId: "workspace-1",
+      workspacePk: 1,
+      serviceId: "service-1",
+      servicePk: 10,
+      checkId: "check-a",
+      checkPk: 101,
+      reasonCode: "check_configuration",
+      updatedAt: 1_000,
+    });
+    await applyServiceStateSyncJob(controlDb, telemetryDb, job, 2_000);
+    await expect(
+      telemetryDb.prepare("SELECT state FROM service_latest WHERE service_pk = 10").first(),
+    ).resolves.toEqual({ state: "healthy" });
+
+    await controlDb
+      .prepare("INSERT INTO services VALUES ('service-empty', 'workspace-1', 30, NULL, NULL)")
+      .run();
+    const emptyQueries: string[] = [];
+    const trackedTelemetry = new Proxy(telemetryDb, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (sql: string) => {
+            emptyQueries.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const emptyJob = createServiceStateSyncJob({
+      workspaceId: "workspace-1",
+      workspacePk: 1,
+      serviceId: "service-empty",
+      servicePk: 30,
+      checkId: null,
+      checkPk: null,
+      reasonCode: "check_configuration",
+      updatedAt: 1_000,
+    });
+    await applyServiceStateSyncJob(controlDb, trackedTelemetry, emptyJob, 2_000);
+    expect(emptyQueries.some((sql) => sql.includes("FROM check_latest"))).toBe(false);
+    await expect(
+      telemetryDb.prepare("SELECT state FROM service_latest WHERE service_pk = 30").first(),
+    ).resolves.toEqual({ state: "unknown" });
+  });
+
+  it("retries atomic service_latest CAS without clobbering a concurrent check transition", async () => {
+    let injectedRace = false;
+    const racingTelemetryDb = new Proxy(telemetryDb, {
+      get(target, property) {
+        if (property !== "batch") {
+          const value = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return async <T>(statements: D1PreparedStatement[]) => {
+          if (!injectedRace) {
+            injectedRace = true;
+            await target.batch([
+              target.prepare("UPDATE check_latest SET state = 'degraded' WHERE check_pk = 102"),
+              target.prepare(
+                "UPDATE service_latest SET state = 'degraded', reason_code = 'latency' WHERE service_pk = 10",
+              ),
+            ]);
+          }
+          return target.batch<T>(statements);
+        };
+      },
+    });
+    const job = createServiceStateSyncJob({
+      workspaceId: "workspace-1",
+      workspacePk: 1,
+      serviceId: "service-1",
+      servicePk: 10,
+      checkId: "check-a",
+      checkPk: 101,
+      reasonCode: "check_configuration",
+      updatedAt: 1_000,
+    });
+
+    await applyServiceStateSyncJob(controlDb, racingTelemetryDb, job, 2_000);
+    await expect(
+      telemetryDb
+        .prepare("SELECT state, reason_code FROM service_latest WHERE service_pk = 10")
+        .first(),
+    ).resolves.toEqual({ state: "degraded", reason_code: "latency" });
+  });
 });
