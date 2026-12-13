@@ -8,6 +8,7 @@ const supportedTargets = new Set([
   "windows-x86_64",
   "windows-aarch64",
 ]);
+const maxVersionLength = 64;
 const versionPattern = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
 const sha256Pattern = /^[0-9a-f]{64}$/;
 
@@ -31,6 +32,8 @@ export function agentReleaseResponse(targetName: string, manifestJson: string): 
   const target = manifest[targetName];
   if (
     !target ||
+    typeof target.version !== "string" ||
+    target.version.length > maxVersionLength ||
     !versionPattern.test(target.version) ||
     !Number.isSafeInteger(target.length) ||
     target.length < 1 ||

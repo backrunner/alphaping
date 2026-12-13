@@ -29,4 +29,20 @@ describe("Agent release manifest", () => {
     expect(response.status).toBe(200);
     await expect(response.text()).resolves.toContain("1.2.3 1024");
   });
+
+  it("rejects release manifests whose semantic version exceeds 64 characters", () => {
+    const overlongVersion = `1.2.3-${"a".repeat(59)}`;
+    expect(overlongVersion).toHaveLength(65);
+    expect(() =>
+      requestManifest(
+        JSON.stringify({
+          "linux-x86_64": {
+            version: overlongVersion,
+            length: 1024,
+            sha256: "a".repeat(64),
+          },
+        }),
+      ),
+    ).toThrowError(expect.objectContaining({ status: 503 }));
+  });
 });

@@ -14,6 +14,7 @@ interface AgentRow {
   id: string;
 }
 
+const MAX_VERSION_LENGTH = 64;
 const VERSION_PATTERN = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export async function queueAgentCommand(
@@ -41,7 +42,10 @@ export async function queueAgentCommand(
   if (!agent) throw error(409, "Machine does not have an active Agent");
 
   const version = input.version?.trim() ?? "";
-  if (input.type === "install_version" && !VERSION_PATTERN.test(version)) {
+  if (
+    input.type === "install_version" &&
+    (version.length > MAX_VERSION_LENGTH || !VERSION_PATTERN.test(version))
+  ) {
     throw error(400, "Version must be an exact semantic version");
   }
   if (input.type !== "install_version" && version) {

@@ -81,4 +81,24 @@ describe("Agent administration authorization", () => {
     );
     expect(prepare).not.toHaveBeenCalled();
   });
+
+  it("rejects install_version commands whose semantic version exceeds 64 characters", async () => {
+    monitoring.requireAdmin.mockImplementationOnce(() => undefined as never);
+    const adminDb: D1Database = Object.assign(Object.create(null), {
+      prepare: vi.fn(() => ({
+        bind: () => ({
+          first: async () => ({ id: "agent-1" }),
+        }),
+      })),
+    });
+    const overlongVersion = `1.2.3-${"a".repeat(59)}`;
+    expect(overlongVersion).toHaveLength(65);
+
+    await expect(
+      queueAgentCommand(adminDb, "operations", "admin-1", "machine-1", {
+        type: "install_version",
+        version: overlongVersion,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });
