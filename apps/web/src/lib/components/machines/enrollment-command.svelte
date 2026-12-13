@@ -107,16 +107,16 @@
       spellcheck="false"
       rows={8}></textarea>
     <div class="script-meta">
-      <a href={`${installOrigin}${scriptPath}`} target="_blank" rel="noreferrer"
-        ><ExternalLink size={12} />View script</a
-      >
+      <a href={`${installOrigin}${scriptPath}`} target="_blank" rel="noreferrer">
+        <ExternalLink size={12} />View script
+      </a>
       <span title={checksums[installMode]}>SHA-256 {checksums[installMode]}</span>
       <a href={manageHref}><KeyRound size={12} />Manage token</a>
     </div>
   </div>
-  <Button variant="secondary" onclick={copyInstallCommand}
-    ><Copy size={14} />{copied ? "Copied" : "Copy"}</Button
-  >
+  <Button variant="secondary" onclick={copyInstallCommand}>
+    <Copy size={14} />{copied ? "Copied" : "Copy"}
+  </Button>
 </section>
 
 <style>

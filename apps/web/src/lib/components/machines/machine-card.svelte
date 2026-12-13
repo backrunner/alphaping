@@ -50,27 +50,27 @@
       <Cpu size={14} />
       <span>CPU</span>
       <strong>{hasTelemetry ? formatPercent(machine.cpuPermille) : "—"}</strong>
-      <span class="machine__bar" aria-hidden="true"
-        ><span style={`width: ${cpuPercent}%`}></span></span
-      >
+      <span class="machine__bar" aria-hidden="true">
+        <span style={`width: ${cpuPercent}%`}></span>
+      </span>
     </div>
     <div class="machine__metric">
       <MemoryStick size={14} />
       <span>Memory</span>
       <strong>{hasTelemetry ? formatBytes(machine.memoryUsedBytes) : "—"}</strong>
       <small>/ {hasTelemetry ? formatBytes(machine.memoryTotalBytes) : "—"}</small>
-      <span class="machine__bar" aria-hidden="true"
-        ><span style={`width: ${memoryPercent}%`}></span></span
-      >
+      <span class="machine__bar" aria-hidden="true">
+        <span style={`width: ${memoryPercent}%`}></span>
+      </span>
     </div>
     <div class="machine__metric">
       <HardDrive size={14} />
       <span>Storage</span>
       <strong>{hasTelemetry ? formatBytes(machine.storageUsedBytes) : "—"}</strong>
       <small>/ {hasTelemetry ? formatBytes(machine.storageTotalBytes) : "—"}</small>
-      <span class="machine__bar" aria-hidden="true"
-        ><span style={`width: ${storagePercent}%`}></span></span
-      >
+      <span class="machine__bar" aria-hidden="true">
+        <span style={`width: ${storagePercent}%`}></span>
+      </span>
     </div>
   </div>
 

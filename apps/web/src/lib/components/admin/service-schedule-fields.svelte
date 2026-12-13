@@ -5,55 +5,55 @@
 <details>
   <summary>Schedule and confirmation</summary>
   <div>
-    <label
-      ><span>Interval, seconds</span><input
+    <label>
+      <span>Interval, seconds</span><input
         type="number"
         name="intervalSeconds"
         min={executor === "cloudflare" ? 60 : 5}
         max="86400"
         value="60"
         required
-      /></label
-    ><label
-      ><span>Timeout, ms</span><input
+      />
+    </label><label>
+      <span>Timeout, ms</span><input
         type="number"
         name="timeoutMs"
         min="100"
         max="30000"
         value="5000"
         required
-      /></label
-    ><label
-      ><span>Retries</span><input
+      />
+    </label><label>
+      <span>Retries</span><input
         type="number"
         name="retryCount"
         min="0"
         max="3"
         value="0"
         required
-      /></label
-    ><label
-      ><span>Failure count</span><input
+      />
+    </label><label>
+      <span>Failure count</span><input
         type="number"
         name="failureConfirmations"
         min="1"
         max="20"
         value="3"
         required
-      /></label
-    ><label
-      ><span>Recovery count</span><input
+      />
+    </label><label>
+      <span>Recovery count</span><input
         type="number"
         name="recoveryConfirmations"
         min="1"
         max="20"
         value="2"
         required
-      /></label
-    >
-    <label class="inline-check"
-      ><input type="checkbox" name="critical" checked /><span>Critical check</span></label
-    >
+      />
+    </label>
+    <label class="inline-check">
+      <input type="checkbox" name="critical" checked /><span>Critical check</span>
+    </label>
     <input type="hidden" name="critical" value="off" />
   </div>
 </details>

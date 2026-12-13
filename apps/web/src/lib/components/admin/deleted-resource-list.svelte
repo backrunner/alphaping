@@ -40,9 +40,9 @@
         <div class="row">
           <span>{resource.type}</span>
           <strong>{resource.name}</strong>
-          <time datetime={new Date(resource.deletedAt).toISOString()}
-            >Deleted {formatUtc(resource.deletedAt)}</time
-          >
+          <time datetime={new Date(resource.deletedAt).toISOString()}>
+            Deleted {formatUtc(resource.deletedAt)}
+          </time>
           <form method="POST" action="?/restoreResource">
             <input type="hidden" name="resourceType" value={resource.type} />
             <input type="hidden" name="resourceId" value={resource.id} />

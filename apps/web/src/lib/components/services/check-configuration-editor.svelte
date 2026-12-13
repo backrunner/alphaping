@@ -67,164 +67,179 @@
         <p class="message" role="status">Target configuration replaced.</p>
       {/if}
 
-      <label class="wide"
-        ><span>Check name</span><input
+      <label class="wide">
+        <span>Check name</span><input
           name="checkName"
           value={check.name}
           required
           minlength="2"
           maxlength="80"
-        /></label
-      >
+        />
+      </label>
 
       {#if check.kind === "http"}
         <div class="fields target-row">
-          <label
-            ><span>Method</span><select name="method">
+          <label>
+            <span>Method</span><select name="method">
               {#each ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as method}
                 <option value={method} selected={config.method === method}>{method}</option>
               {/each}
-            </select></label
-          >
+            </select>
+          </label>
           <label><span>URL</span><input type="url" name="url" value={config.url} required /></label>
         </div>
         <div class="fields three">
-          <label
-            ><span>Expected status</span><input
+          <label>
+            <span>Expected status</span><input
               name="expectedStatuses"
               value={config.expectedStatuses}
               required
-            /></label
-          >
-          <label
-            ><span>Warn after, ms</span><input
+            />
+          </label>
+          <label>
+            <span>Warn after, ms</span><input
               type="number"
               name="degradedAfterMs"
               min="0"
               max="30000"
               value={config.degradedAfterMs ?? ""}
-            /></label
-          >
-          <label
-            ><span>Down after, ms</span><input
+            />
+          </label>
+          <label>
+            <span>Down after, ms</span><input
               type="number"
               name="downAfterMs"
               min="0"
               max="30000"
               value={config.downAfterMs ?? ""}
-            /></label
-          >
+            />
+          </label>
         </div>
         <div class="fields two">
-          <label
-            ><span>Public request headers</span><textarea name="requestHeaders" rows="3"
+          <label>
+            <span>Public request headers</span><textarea name="requestHeaders" rows="3"
               >{config.requestHeaders}</textarea
-            ></label
-          >
-          <label
-            ><span>Replacement secret headers</span><textarea name="secretRequestHeaders" rows="3"
-            ></textarea>{#if config.secretHeaderNames.length > 0}<small
-                >Stored: {config.secretHeaderNames.join(", ")}</small
-              >{/if}</label
-          >
+            >
+          </label>
+          <label>
+            <span>Replacement secret headers</span><textarea name="secretRequestHeaders" rows="3"
+            ></textarea>{#if config.secretHeaderNames.length > 0}<small>
+                Stored: {config.secretHeaderNames.join(", ")}
+              </small>{/if}
+          </label>
         </div>
         <div class="secret-field">
-          <label
-            ><span>Request body</span><textarea name="requestBody" rows="3" maxlength="16384"
+          <label>
+            <span>Request body</span><textarea name="requestBody" rows="3" maxlength="16384"
               >{config.requestBody}</textarea
-            ></label
-          ><label class="inline-check"
-            ><input type="checkbox" name="requestBodyIsSecret" />Store replacement as secret{config.hasSecretBody
+            >
+          </label><label class="inline-check">
+            <input type="checkbox" name="requestBodyIsSecret" />Store replacement as secret{config.hasSecretBody
               ? "; stored secret preserved"
-              : ""}</label
-          >
+              : ""}
+          </label>
         </div>
-        <div class="fields three">
-          <label
-            ><span>Redirect limit</span><input
+        <div
+          class="fields"
+          class:three={check.executorKind === "agent"}
+          class:two={check.executorKind !== "agent"}
+        >
+          <label>
+            <span>Redirect limit</span><input
               type="number"
               name="maxRedirects"
               min="0"
               max="3"
               value={config.maxRedirects}
-            /></label
-          >
-          <label
-            ><span>Response limit</span><select name="maxResponseBytes">
+            />
+          </label>
+          <label>
+            <span>Response limit</span><select name="maxResponseBytes">
               {#each [16_384, 65_536, 262_144] as size}
-                <option value={size} selected={config.maxResponseBytes === size}
-                  >{size / 1024} KiB</option
-                >
+                <option value={size} selected={config.maxResponseBytes === size}>
+                  {size / 1024} KiB
+                </option>
               {/each}
-            </select></label
-          >
-          <label class="inline-check"
-            ><input type="checkbox" name="tlsVerify" checked={config.tlsVerify} /><span
-              >Verify TLS</span
-            ></label
-          >
-          <input type="hidden" name="tlsVerify" value="off" />
+            </select>
+          </label>
+          {#if check.executorKind === "agent"}
+            <label class="inline-check">
+              <input type="checkbox" name="tlsVerify" checked={config.tlsVerify} /><span>
+                Verify TLS
+              </span>
+            </label>
+            <input type="hidden" name="tlsVerify" value="off" />
+          {:else}
+            <input type="hidden" name="tlsVerify" value="on" />
+          {/if}
         </div>
       {:else}
         <div class="fields two">
-          <label
-            ><span>Hostname or IP</span><input
+          <label>
+            <span>Hostname or IP</span><input
               name="hostname"
               value={config.hostname}
               maxlength="253"
               required
-            /></label
-          >
-          {#if check.kind === "tcp"}<label
-              ><span>Port</span><input
+            />
+          </label>
+          {#if check.kind === "tcp"}<label>
+              <span>Port</span><input
                 type="number"
                 name="port"
                 min="1"
                 max="65535"
                 value={config.port ?? 443}
                 required
-              /></label
-            >{:else}<input type="hidden" name="port" value="" />{/if}
+              />
+            </label>{:else}<input type="hidden" name="port" value="" />{/if}
         </div>
         {#if check.kind === "tcp"}
-          <label class="wide"
-            ><span>TLS SNI</span><input
-              name="serverName"
-              value={config.serverName}
-              maxlength="253"
-            /></label
-          >
+          {#if check.executorKind === "agent"}
+            <label class="wide">
+              <span>TLS SNI</span><input
+                name="serverName"
+                value={config.serverName}
+                maxlength="253"
+              />
+            </label>
+          {:else}
+            <input type="hidden" name="serverName" value="" />
+          {/if}
           <div class="fields two">
             <div class="secret-field">
-              <label
-                ><span>Send payload</span><textarea name="tcpPayload" rows="2" maxlength="4096"
+              <label>
+                <span>Send payload</span><textarea name="tcpPayload" rows="2" maxlength="4096"
                   >{config.tcpPayload}</textarea
-                ></label
-              ><label class="inline-check"
-                ><input type="checkbox" name="tcpPayloadIsSecret" />Store replacement as secret{config.hasSecretTcpPayload
+                >
+              </label><label class="inline-check">
+                <input type="checkbox" name="tcpPayloadIsSecret" />Store replacement as secret{config.hasSecretTcpPayload
                   ? "; stored secret preserved"
-                  : ""}</label
-              >
+                  : ""}
+              </label>
             </div>
-            <label
-              ><span>Expected response prefix</span><textarea
+            <label>
+              <span>Expected response prefix</span><textarea
                 name="tcpResponsePrefix"
                 rows="2"
                 maxlength="4096">{config.tcpResponsePrefix}</textarea
-              ></label
-            >
+              >
+            </label>
           </div>
           <div class="binary-row">
-            <label class="inline-check"
-              ><input type="checkbox" name="useTls" checked={config.useTls} /><span>Use TLS</span
-              ></label
-            >
-            <label class="inline-check"
-              ><input type="checkbox" name="tlsVerify" checked={config.tlsVerify} /><span
-                >Verify TLS</span
-              ></label
-            >
-            <input type="hidden" name="tlsVerify" value="off" />
+            <label class="inline-check">
+              <input type="checkbox" name="useTls" checked={config.useTls} /><span>Use TLS</span>
+            </label>
+            {#if check.executorKind === "agent"}
+              <label class="inline-check">
+                <input type="checkbox" name="tlsVerify" checked={config.tlsVerify} /><span>
+                  Verify TLS
+                </span>
+              </label>
+              <input type="hidden" name="tlsVerify" value="off" />
+            {:else}
+              <input type="hidden" name="tlsVerify" value="on" />
+            {/if}
           </div>
         {:else}
           <input type="hidden" name="serverName" value="" />
@@ -232,24 +247,24 @@
           <input type="hidden" name="tcpPayload" value="" />
           <input type="hidden" name="tcpResponsePrefix" value="" />
           <div class="fields two">
-            <label
-              ><span>Warn after, ms</span><input
+            <label>
+              <span>Warn after, ms</span><input
                 type="number"
                 name="degradedAfterMs"
                 min="0"
                 max="30000"
                 value={config.degradedAfterMs ?? ""}
-              /></label
-            >
-            <label
-              ><span>Down after, ms</span><input
+              />
+            </label>
+            <label>
+              <span>Down after, ms</span><input
                 type="number"
                 name="downAfterMs"
                 min="0"
                 max="30000"
                 value={config.downAfterMs ?? ""}
-              /></label
-            >
+              />
+            </label>
           </div>
         {/if}
         <input type="hidden" name="requestHeaders" value="" />
@@ -262,55 +277,55 @@
         <div class="assertions">
           <div class="assertion-header">
             <strong>Response assertions ({assertions.length}/20)</strong>
-            <button type="button" onclick={addAssertion} disabled={assertions.length >= 20}
-              >Add assertion</button
-            >
+            <button type="button" onclick={addAssertion} disabled={assertions.length >= 20}>
+              Add assertion
+            </button>
           </div>
           {#each assertions as assertion (assertion.id)}
             <div class="assertion">
               <div class="fields two">
-                <label
-                  ><span>Source</span><select name="assertionSource" bind:value={assertion.source}>
-                    <option value="header">Response header</option><option value="jsonpath"
-                      >JSONPath</option
-                    ><option value="body">Response body</option>
-                  </select></label
-                >
-                <label
-                  ><span>Operator</span><select
+                <label>
+                  <span>Source</span><select name="assertionSource" bind:value={assertion.source}>
+                    <option value="header">Response header</option><option value="jsonpath">
+                      JSONPath
+                    </option><option value="body">Response body</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Operator</span><select
                     name="assertionOperator"
                     bind:value={assertion.operator}
                   >
                     {#each ["exists", "equals", "contains", "matches", "type", "greater_than", "less_than"] as operator}
                       <option value={operator}>{operator.replaceAll("_", " ")}</option>
                     {/each}
-                  </select></label
-                >
+                  </select>
+                </label>
               </div>
               <div class="fields two">
-                <label
-                  ><span>Selector</span><input
+                <label>
+                  <span>Selector</span><input
                     name="assertionSelector"
                     value={assertion.selector}
                     required={assertion.source !== "body"}
-                  /></label
-                >
-                <label
-                  ><span>Expected value</span><input
+                  />
+                </label>
+                <label>
+                  <span>Expected value</span><input
                     name="assertionExpected"
                     value={assertion.expected}
-                  /></label
-                >
+                  />
+                </label>
               </div>
               <div class="assertion-footer">
-                <label
-                  ><span>Failure state</span><select
+                <label>
+                  <span>Failure state</span><select
                     name="assertionSeverity"
                     bind:value={assertion.severity}
                   >
                     <option value="down">Fault</option><option value="degraded">Degraded</option>
-                  </select></label
-                >
+                  </select>
+                </label>
                 <button type="button" onclick={() => removeAssertion(assertion.id)}>Remove</button>
               </div>
             </div>
@@ -319,10 +334,9 @@
       {/if}
 
       <footer>
-        <label class="inline-check replace-secrets"
-          ><input type="checkbox" name="replaceSecrets" /><span>Replace all stored secrets</span
-          ></label
-        >
+        <label class="inline-check replace-secrets">
+          <input type="checkbox" name="replaceSecrets" /><span>Replace all stored secrets</span>
+        </label>
         <Button type="submit" variant="secondary"><Save size={12} />Replace target</Button>
       </footer>
     </form>

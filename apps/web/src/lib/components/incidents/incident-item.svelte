@@ -25,18 +25,20 @@
   </div>
   <p>{incident.summary}</p>
   <div class="affected">
-    {#each incident.affectedServices as service}<span>{service.name} · {service.impact}</span
-      >{/each}
+    {#each incident.affectedServices as service}<span>
+        {service.name} · {service.impact}
+      </span>{/each}
   </div>
   {#if incident.canManage}
     <form method="POST" action="?/update">
       <input type="hidden" name="incidentId" value={incident.id} />
-      <select name="state" value={incident.state} aria-label="Incident state"
-        ><option value="investigating">Investigating</option><option value="identified"
-          >Identified</option
-        ><option value="monitoring">Monitoring</option><option value="resolved">Resolved</option
-        ></select
-      >
+      <select name="state" value={incident.state} aria-label="Incident state">
+        <option value="investigating">Investigating</option><option value="identified">
+          Identified
+        </option><option value="monitoring">Monitoring</option><option value="resolved">
+          Resolved
+        </option>
+      </select>
       <input
         name="body"
         required
@@ -44,9 +46,9 @@
         aria-label="Progress update"
         placeholder="Add progress update"
       />
-      <Button type="submit" class="icon-submit" aria-label="Publish progress update"
-        ><Send size={13} /></Button
-      >
+      <Button type="submit" class="icon-submit" aria-label="Publish progress update">
+        <Send size={13} />
+      </Button>
     </form>
   {/if}
   <ol>

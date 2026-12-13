@@ -515,7 +515,15 @@ function pauseNextBatch(db: D1Database): {
 }
 
 async function seedAgentChecks(count: number, configBytes: number): Promise<void> {
-  const statements: D1PreparedStatement[] = [];
+  const statements: D1PreparedStatement[] = [
+    database.prepare(
+      `INSERT OR IGNORE INTO services
+        (id, telemetry_pk, workspace_id, name, slug, description, status_rule_json,
+         maintenance_until, created_at, updated_at, deleted_at)
+       VALUES ('seed-service', 999, 'workspace-1', 'Seed service', 'seed-service', '', '{}',
+               NULL, 1, 1, NULL)`,
+    ),
+  ];
   for (let index = 0; index < count; index += 1) {
     statements.push(
       database
@@ -1040,6 +1048,15 @@ describe("Agent check configuration revision", () => {
         "SELECT desired_config_revision AS revision FROM machines WHERE id = 'machine-1'",
       ),
     ).resolves.toEqual({ revision: 2 });
+  });
+
+  it("ignores checks belonging to soft-deleted services when computing Agent capacity", async () => {
+    await seedAgentChecks(32, 2_048);
+    await database.prepare("UPDATE services SET deleted_at = 100 WHERE id = 'seed-service'").run();
+
+    await expect(
+      createServiceMonitor(database, "operations", "user-1", "unused", input),
+    ).resolves.toMatchObject({ serviceId: expect.any(String) });
   });
 });
 

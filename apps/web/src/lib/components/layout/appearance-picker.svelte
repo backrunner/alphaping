@@ -71,12 +71,12 @@
                 : appearance.palette) === palette}
               onclick={() => appearance.set("palette", palette)}
             >
-              <span
-                >{#if (appearance.palette === "site" ? appearance.defaults.palette : appearance.palette) === palette}<Check
+              <span>
+                {#if (appearance.palette === "site" ? appearance.defaults.palette : appearance.palette) === palette}<Check
                     size={16}
                     strokeWidth={2.5}
-                  />{/if}</span
-              >
+                  />{/if}
+              </span>
               <small>{names[palette]}</small>
             </button>
           {/each}
@@ -91,18 +91,15 @@
               class:active={appearance.density === value}
               aria-pressed={appearance.density === value}
               onclick={() => appearance.set("density", value)}
-              >{value === "site"
-                ? "Site"
-                : value === "comfortable"
-                  ? "Comfortable"
-                  : "Compact"}</button
             >
+              {value === "site" ? "Site" : value === "comfortable" ? "Comfortable" : "Compact"}
+            </button>
           {/each}
         </div>
       </fieldset>
-      <button class="reset" type="button" onclick={() => appearance.reset()}
-        ><RotateCcw size={14} />Use site defaults</button
-      >
+      <button class="reset" type="button" onclick={() => appearance.reset()}>
+        <RotateCcw size={14} />Use site defaults
+      </button>
     </Popover.Content>
   </Popover.Root>
 {/if}

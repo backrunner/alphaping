@@ -32,9 +32,9 @@
       <li>
         <span class="marker"><TriangleAlert size={13} /></span>
         <div>
-          <strong>{eventTitle(event.previousState, event.currentState)}</strong><small
-            >{event.reasonCode}</small
-          >
+          <strong>{eventTitle(event.previousState, event.currentState)}</strong><small>
+            {event.reasonCode}
+          </small>
         </div>
         <time>{formatTimestamp(event.occurredAt)}</time>
       </li>

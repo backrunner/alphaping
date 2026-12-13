@@ -89,97 +89,93 @@
         </label>
 
         {#if selectedProvider === "resend"}
-          <label
-            ><span>API key</span><input
+          <label>
+            <span>API key</span><input
               name="apiKey"
               type="password"
               required
               autocomplete="new-password"
-            /></label
-          >
-          <label
-            ><span>Sender</span><input
+            />
+          </label>
+          <label>
+            <span>Sender</span><input
               name="from"
               required
               placeholder="AlphaPing <alerts@example.com>"
-            /></label
-          >
-          <label
-            ><span>Recipients</span><textarea
+            />
+          </label>
+          <label>
+            <span>Recipients</span><textarea
               name="recipients"
               required
               rows="3"
-              placeholder="ops@example.com"></textarea></label
-          >
+              placeholder="ops@example.com"></textarea>
+          </label>
           <label><span>Reply-to</span><input name="replyTo" type="email" /></label>
         {:else if selectedProvider === "smtp"}
-          <label
-            ><span>HTTPS relay URL</span><input
+          <label>
+            <span>HTTPS relay URL</span><input
               name="relayUrl"
               type="url"
               required
               placeholder="https://relay.example.com/send"
-            /></label
-          >
-          <label
-            ><span>Relay token</span><input
+            />
+          </label>
+          <label>
+            <span>Relay token</span><input
               name="relayToken"
               type="password"
               autocomplete="new-password"
-            /></label
-          >
-          <label
-            ><span>Sender</span><input
-              name="from"
-              required
-              placeholder="alerts@example.com"
-            /></label
-          >
-          <label
-            ><span>Recipients</span><textarea
+            />
+          </label>
+          <label>
+            <span>Sender</span><input name="from" required placeholder="alerts@example.com" />
+          </label>
+          <label>
+            <span>Recipients</span><textarea
               name="recipients"
               required
               rows="3"
-              placeholder="ops@example.com"></textarea></label
-          >
+              placeholder="ops@example.com"></textarea>
+          </label>
         {:else if selectedProvider === "discord" || selectedProvider === "slack"}
-          <label
-            ><span>Webhook URL</span><input
+          <label>
+            <span>Webhook URL</span><input
               name="webhookUrl"
               type="password"
               required
               autocomplete="new-password"
-            /></label
-          >
+            />
+          </label>
         {:else if selectedProvider === "telegram"}
-          <label
-            ><span>Bot token</span><input
+          <label>
+            <span>Bot token</span><input
               name="botToken"
               type="password"
               required
               autocomplete="new-password"
-            /></label
-          >
+            />
+          </label>
           <label><span>Chat ID</span><input name="chatId" required /></label>
         {:else}
-          <label
-            ><span>Device key</span><input
+          <label>
+            <span>Device key</span><input
               name="deviceKey"
               type="password"
               required
               autocomplete="new-password"
-            /></label
-          >
-          <label
-            ><span>Endpoint</span><input
+            />
+          </label>
+          <label>
+            <span>Endpoint</span><input
               name="endpoint"
               type="url"
               placeholder="https://api.day.app"
-            /></label
-          >
-          <label
-            ><span>Group</span><input name="group" maxlength="80" placeholder="AlphaPing" /></label
-          >
+            />
+          </label>
+          <label>
+            <span>Group</span><input name="group" maxlength="80" placeholder="AlphaPing" />
+          </label>
         {/if}
         <Button type="submit"><BellRing size={15} />Add channel</Button>
       </form>
@@ -200,10 +196,9 @@
                 <span class="provider-icon"><Icon size={17} /></span>
                 <div>
                   <strong>{channel.name}</strong>
-                  <span
-                    >{providerOptions.find((entry) => entry.value === channel.provider)
-                      ?.label}</span
-                  >
+                  <span>
+                    {providerOptions.find((entry) => entry.value === channel.provider)?.label}
+                  </span>
                 </div>
                 <span class:active={channel.enabled} class="state-dot">
                   {channel.enabled ? "Active" : "Paused"}
@@ -318,9 +313,9 @@
             <div role="cell">
               <strong>{rule.resourceName}</strong><span>{rule.resourceType}</span>
             </div>
-            <span class={`dimension dimension--${rule.dimension}`} role="cell"
-              >{rule.dimension}</span
-            >
+            <span class={`dimension dimension--${rule.dimension}`} role="cell">
+              {rule.dimension}
+            </span>
             <span class="rule-channel" role="cell">{rule.channelName}</span>
             <div class="rule-action" role="cell">
               <form method="POST" action="?/deleteRule">

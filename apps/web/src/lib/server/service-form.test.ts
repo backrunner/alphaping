@@ -60,4 +60,23 @@ describe("service check form parsing", () => {
     const parsed = parseServiceCheckForm(new FormData());
     expect(parsed).toMatchObject({ critical: true, tlsVerify: true });
   });
+
+  it("trims whitespace optional numeric and status inputs instead of coercing spaces to 0", () => {
+    const form = new FormData();
+    form.set("degradedAfterMs", "   ");
+    form.set("downAfterMs", "   ");
+    form.set("port", "   ");
+    form.set("maxRedirects", "   ");
+    form.set("expectedStatuses", " 200, 204 ");
+    const parsed = parseServiceCheckForm(form);
+    expect(parsed.degradedAfterMs).toBeNull();
+    expect(parsed.downAfterMs).toBeNull();
+    expect(parsed.port).toBeNull();
+    expect(parsed.maxRedirects).toBe(3);
+    expect(parsed.expectedStatuses).toBe("200, 204");
+
+    const blankStatuses = new FormData();
+    blankStatuses.set("expectedStatuses", "   ");
+    expect(parseServiceCheckForm(blankStatuses).expectedStatuses).toBe("");
+  });
 });

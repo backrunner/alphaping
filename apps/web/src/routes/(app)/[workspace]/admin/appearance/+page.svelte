@@ -77,8 +77,8 @@
     >
       <fieldset>
         <legend>Site identity</legend>
-        <label
-          >Logo image address<input
+        <label>
+          Logo image address<input
             name="logoUrl"
             inputmode="url"
             maxlength="512"
@@ -88,11 +88,11 @@
             aria-describedby="logo-help logo-feedback"
             aria-invalid={logoValidation ? true : undefined}
             bind:value={draft.logoUrl}
-          /><small id="logo-help"
-            >Use a public HTTPS image or a path on this site, such as /logo.svg. Leave blank for
-            AlphaPing.</small
-          ></label
-        >
+          /><small id="logo-help">
+            Use a public HTTPS image or a path on this site, such as /logo.svg. Leave blank for
+            AlphaPing.
+          </small>
+        </label>
         <div class="logo-feedback" id="logo-feedback" aria-live="polite">
           {#if logoValidation}<p class="error">{logoValidation}</p>
           {:else if draft.logoUrl && failedLogoUrl === draft.logoUrl}<p>
@@ -104,68 +104,72 @@
             type="button"
             onclick={() => {
               draft.logoUrl = "";
-            }}>Use default logo</button
-          >{/if}
-        <label
-          >Site title<input
+            }}
+          >
+            Use default logo
+          </button>{/if}
+        <label>
+          Site title<input
             name="title"
             maxlength="80"
             placeholder={data.shell.workspace.name}
             bind:value={draft.title}
-          /><small>Leave blank to use the workspace name.</small></label
-        >
-        <label
-          >Introduction<textarea
+          /><small>Leave blank to use the workspace name.</small>
+        </label>
+        <label>
+          Introduction<textarea
             name="description"
             rows="3"
             maxlength="240"
             placeholder="A little about the infrastructure you're sharing."
-            bind:value={draft.description}></textarea><small class="character-count"
-            >{draft.description.length}/240 characters</small
-          ></label
-        >
+            bind:value={draft.description}></textarea><small class="character-count">
+            {draft.description.length}/240 characters
+          </small>
+        </label>
       </fieldset>
       <fieldset>
         <legend>Colors</legend>
         <div class="palettes">
           {#each appearancePalettes as palette}
-            <label class:chosen={draft.palette === palette}
-              ><input type="radio" name="palette" value={palette} bind:group={draft.palette} /><span
+            <label class:chosen={draft.palette === palette}>
+              <input type="radio" name="palette" value={palette} bind:group={draft.palette} /><span
                 class="swatch"
                 style:--swatch={colors[palette]}
-                >{#if draft.palette === palette}<Check size={18} />{/if}</span
-              ><strong>{names[palette]}</strong></label
-            >
+              >
+                {#if draft.palette === palette}<Check size={18} />{/if}
+              </span><strong>{names[palette]}</strong>
+            </label>
           {/each}
         </div>
       </fieldset>
       <fieldset>
         <legend>Display defaults</legend>
         <div class="two-fields">
-          <label
-            >Color mode<select name="mode" bind:value={draft.mode}
-              ><option value="system">Follow device</option><option value="light">Light</option
-              ><option value="dark">Dark</option></select
-            ></label
-          >
-          <label
-            >Layout<select name="density" bind:value={draft.density}
-              ><option value="comfortable">Comfortable</option><option value="compact"
-                >Compact</option
-              ></select
-            ></label
-          >
+          <label>
+            Color mode<select name="mode" bind:value={draft.mode}>
+              <option value="system">Follow device</option><option value="light">
+                Light
+              </option><option value="dark">Dark</option>
+            </select>
+          </label>
+          <label>
+            Layout<select name="density" bind:value={draft.density}>
+              <option value="comfortable">Comfortable</option><option value="compact">
+                Compact
+              </option>
+            </select>
+          </label>
         </div>
         <p class="hint">
           Visitors can personalize their own view without changing your site defaults.
         </p>
       </fieldset>
       <div class="form-footer">
-        <Button type="submit" disabled={saving}
-          ><Save size={15} />{saving ? "Saving…" : "Save appearance"}</Button
-        ><a href={`/status/${data.shell.workspace.slug}`} target="_blank" rel="noreferrer"
-          >View public page<ArrowUpRight size={14} /></a
-        >
+        <Button type="submit" disabled={saving}>
+          <Save size={15} />{saving ? "Saving…" : "Save appearance"}
+        </Button><a href={`/status/${data.shell.workspace.slug}`} target="_blank" rel="noreferrer">
+          View public page<ArrowUpRight size={14} />
+        </a>
       </div>
     </form>
     <aside aria-label="Appearance preview">

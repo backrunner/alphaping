@@ -25,6 +25,7 @@
   let loadState = $state<"idle" | "loading" | "loaded" | "error">("idle");
   let points = $state<readonly MachineHistoryPoint[]>([]);
   let errorMessage = $state("");
+  let historyOpen = $state(false);
   let request: ReturnType<typeof createRequestScope> | null = null;
   let resourceEndpoint = "";
 
@@ -32,10 +33,17 @@
     const currentEndpoint = endpoint;
     untrack(() => {
       if (resourceEndpoint !== currentEndpoint) {
+        const changed = resourceEndpoint !== "";
         resourceEndpoint = currentEndpoint;
+        request?.cancel();
+        request = null;
         points = [];
         errorMessage = "";
         loadState = "idle";
+        if (changed) {
+          historyOpen = false;
+          selectedMetric = null;
+        }
       }
     });
     return () => {
@@ -43,7 +51,6 @@
       request = null;
     };
   });
-  let historyOpen = $state(false);
 
   $effect(() => {
     if (selectedMetric !== null) {
@@ -169,8 +176,10 @@
           class:active={range.id === selectedRange.id}
           aria-pressed={range.id === selectedRange.id}
           disabled={loadState === "loading"}
-          onclick={() => selectRange(range)}>{range.label}</button
+          onclick={() => selectRange(range)}
         >
+          {range.label}
+        </button>
       {/each}
     </div>
 

@@ -27,149 +27,152 @@
 </script>
 
 <div class="fields two">
-  <label
-    ><span>Executor</span><select name="executorKind" bind:value={executor}
-      ><option value="cloudflare" disabled={kind === "icmp"}>Cloudflare</option><option
-        value="agent">Agent</option
-      ></select
-    ></label
-  >
-  {#if executor === "agent"}<label
-      ><span>Agent</span><select name="executorAgentId" required
-        ><option value="">Select machine</option>{#each agents as agent}<option value={agent.id}
-            >{agent.name}</option
-          >{/each}</select
-      >{#if pagination.hasPrevious || pagination.hasNext}<nav aria-label="Agent pages">
-          {#if pagination.hasPrevious}<a href={agentPageHref(pagination.page - 1)}
-              ><ChevronLeft size={12} />Previous</a
-            >{:else}<span></span>{/if}<strong>Page {pagination.page}</strong
-          >{#if pagination.hasNext}<a href={agentPageHref(pagination.page + 1)}
-              >Next<ChevronRight size={12} /></a
-            >{:else}<span></span>{/if}
-        </nav>{/if}</label
-    >{:else}<input type="hidden" name="executorAgentId" value="" />{/if}
+  <label>
+    <span>Executor</span><select name="executorKind" bind:value={executor}>
+      <option value="cloudflare" disabled={kind === "icmp"}>Cloudflare</option><option
+        value="agent"
+      >
+        Agent
+      </option>
+    </select>
+  </label>
+  {#if executor === "agent"}<label>
+      <span>Agent</span><select name="executorAgentId" required>
+        <option value="">Select machine</option>{#each agents as agent}<option value={agent.id}>
+            {agent.name}
+          </option>{/each}
+      </select>{#if pagination.hasPrevious || pagination.hasNext}<nav aria-label="Agent pages">
+          {#if pagination.hasPrevious}<a href={agentPageHref(pagination.page - 1)}>
+              <ChevronLeft size={12} />Previous
+            </a>{:else}<span></span>{/if}<strong>
+            Page {pagination.page}
+          </strong>{#if pagination.hasNext}<a href={agentPageHref(pagination.page + 1)}>
+              Next<ChevronRight size={12} />
+            </a>{:else}<span></span>{/if}
+        </nav>{/if}
+    </label>{:else}<input type="hidden" name="executorAgentId" value="" />{/if}
 </div>
 
 {#if kind === "http"}
   <div class="fields url-row">
-    <label
-      ><span>Method</span><select name="method"
-        ><option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option><option
-          >PATCH</option
-        ><option>DELETE</option></select
-      ></label
-    ><label
-      ><span>URL</span><input
+    <label>
+      <span>Method</span><select name="method">
+        <option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option><option>
+          PATCH
+        </option><option>DELETE</option>
+      </select>
+    </label><label>
+      <span>URL</span><input
         type="url"
         name="url"
         required
         placeholder="https://api.example.com/health"
-      /></label
-    >
+      />
+    </label>
   </div>
   <div class="fields three">
-    <label><span>Expected status</span><input name="expectedStatuses" value="200" required /></label
-    ><label
-      ><span>Warn after, ms</span><input
+    <label>
+      <span>Expected status</span><input name="expectedStatuses" value="200" required />
+    </label><label>
+      <span>Warn after, ms</span><input
         type="number"
         name="degradedAfterMs"
         min="0"
         max="30000"
         value="1500"
-      /></label
-    ><label
-      ><span>Down after, ms</span><input
+      />
+    </label><label>
+      <span>Down after, ms</span><input
         type="number"
         name="downAfterMs"
         min="0"
         max="30000"
         value="5000"
-      /></label
-    >
+      />
+    </label>
   </div>
-  <label
-    ><span>Redirect limit</span><input
+  <label>
+    <span>Redirect limit</span><input
       type="number"
       name="maxRedirects"
       min="0"
       max="3"
       value="3"
-    /><small>0 to 3 hops</small></label
-  >
+    /><small>0 to 3 hops</small>
+  </label>
 {:else}
   <div class="fields two">
-    <label
-      ><span>Hostname or IP</span><input
+    <label>
+      <span>Hostname or IP</span><input
         name="hostname"
         required
         maxlength="253"
         placeholder="edge.example.com"
-      /></label
-    >{#if kind === "tcp"}<label
-        ><span>Port</span><input
+      />
+    </label>{#if kind === "tcp"}<label>
+        <span>Port</span><input
           type="number"
           name="port"
           required
           min="1"
           max="65535"
           value="443"
-        /></label
-      >{:else}<input type="hidden" name="port" value="" />{/if}
+        />
+      </label>{:else}<input type="hidden" name="port" value="" />{/if}
   </div>
   {#if kind === "tcp" && executor === "agent"}
-    <label
-      ><span>TLS SNI</span><input
+    <label>
+      <span>TLS SNI</span><input
         name="serverName"
         maxlength="253"
         placeholder="service.example.com"
-      /></label
-    >
+      />
+    </label>
   {:else}<input type="hidden" name="serverName" value="" />{/if}
   {#if kind === "icmp"}<div class="fields two">
-      <label
-        ><span>Warn after, ms</span><input
+      <label>
+        <span>Warn after, ms</span><input
           type="number"
           name="degradedAfterMs"
           min="0"
           max="30000"
           value="150"
-        /></label
-      ><label
-        ><span>Down after, ms</span><input
+        />
+      </label><label>
+        <span>Down after, ms</span><input
           type="number"
           name="downAfterMs"
           min="0"
           max="30000"
           value="1000"
-        /></label
-      >
+        />
+      </label>
     </div>{/if}
 {/if}
 
 {#if kind === "tcp"}
-  <label class="inline-check"
-    ><input type="checkbox" name="useTls" checked /><span>Use TLS</span></label
-  >
+  <label class="inline-check">
+    <input type="checkbox" name="useTls" checked /><span>Use TLS</span>
+  </label>
   <div class="fields two">
     <div class="secret-field">
-      <label
-        ><span>Send payload</span><textarea name="tcpPayload" rows="2" maxlength="4096"
-        ></textarea></label
-      ><label class="inline-check"
-        ><input type="checkbox" name="tcpPayloadIsSecret" /> Store as secret</label
-      >
+      <label>
+        <span>Send payload</span><textarea name="tcpPayload" rows="2" maxlength="4096"></textarea>
+      </label><label class="inline-check">
+        <input type="checkbox" name="tcpPayloadIsSecret" /> Store as secret
+      </label>
     </div>
-    <label
-      ><span>Expected response prefix</span><textarea
+    <label>
+      <span>Expected response prefix</span><textarea
         name="tcpResponsePrefix"
         rows="2"
-        maxlength="4096"></textarea></label
-    >
+        maxlength="4096"></textarea>
+    </label>
   </div>
   {#if executor === "agent"}
-    <label class="inline-check"
-      ><input type="checkbox" name="tlsVerify" checked /><span>Verify TLS certificates</span></label
-    >
+    <label class="inline-check">
+      <input type="checkbox" name="tlsVerify" checked /><span>Verify TLS certificates</span>
+    </label>
     <input type="hidden" name="tlsVerify" value="off" />
   {:else}<input type="hidden" name="tlsVerify" value="on" />{/if}
 {/if}

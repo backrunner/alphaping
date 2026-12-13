@@ -21,18 +21,18 @@
       <p>Monitoring stops immediately. Administrators can restore it during the recovery window.</p>
     </div>
     <form method="POST" action="?/deleteWorkspace">
-      <label
-        ><span>Type {slug} to confirm</span><input
+      <label>
+        <span>Type {slug} to confirm</span><input
           name="confirmation"
           bind:value={confirmation}
           autocomplete="off"
           spellcheck="false"
           required
-        /></label
-      >
-      <Button type="submit" variant="secondary" disabled={confirmation !== slug}
-        ><Trash2 size={13} />Delete workspace</Button
-      >
+        />
+      </label>
+      <Button type="submit" variant="secondary" disabled={confirmation !== slug}>
+        <Trash2 size={13} />Delete workspace
+      </Button>
     </form>
   </div>
 </section>

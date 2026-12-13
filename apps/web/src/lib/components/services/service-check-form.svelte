@@ -40,31 +40,37 @@
           type="button"
           class:active={kind === "http"}
           aria-pressed={kind === "http"}
-          onclick={() => selectKind("http")}><Globe2 size={13} />HTTP</button
+          onclick={() => selectKind("http")}
         >
+          <Globe2 size={13} />HTTP
+        </button>
         <button
           type="button"
           class:active={kind === "tcp"}
           aria-pressed={kind === "tcp"}
-          onclick={() => selectKind("tcp")}><Server size={13} />TCP</button
+          onclick={() => selectKind("tcp")}
         >
+          <Server size={13} />TCP
+        </button>
         <button
           type="button"
           class:active={kind === "icmp"}
           aria-pressed={kind === "icmp"}
-          onclick={() => selectKind("icmp")}><RadioTower size={13} />ICMP</button
+          onclick={() => selectKind("icmp")}
         >
+          <RadioTower size={13} />ICMP
+        </button>
       </div>
       <input type="hidden" name="kind" value={kind} />
-      <label class="check-name"
-        ><span>Check name</span><input
+      <label class="check-name">
+        <span>Check name</span><input
           name="checkName"
           required
           minlength="2"
           maxlength="80"
           placeholder="Regional availability"
-        /></label
-      >
+        />
+      </label>
       <ServiceTargetFields
         {kind}
         bind:executor

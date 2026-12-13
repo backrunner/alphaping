@@ -2,6 +2,12 @@ import type { CreateServiceMonitorInput } from "./service-config-compiler.js";
 
 export type ServiceCheckFormInput = Omit<CreateServiceMonitorInput, "name" | "description">;
 
+function optionalNumberField(value: FormDataEntryValue | null): number | null {
+  if (value === null) return null;
+  const trimmed = String(value).trim();
+  return trimmed.length > 0 ? Number(trimmed) : null;
+}
+
 export function parseServiceCheckForm(form: FormData): ServiceCheckFormInput {
   const assertionSources = form
     .getAll("assertionSource")
@@ -11,6 +17,7 @@ export function parseServiceCheckForm(form: FormData): ServiceCheckFormInput {
   const assertionSelectors = form.getAll("assertionSelector").map(String);
   const assertionExpected = form.getAll("assertionExpected").map(String);
   const assertionSeverities = form.getAll("assertionSeverity").map(String);
+  const expectedStatusesEntry = form.get("expectedStatuses");
   return {
     kind: String(form.get("kind")) as ServiceCheckFormInput["kind"],
     executorKind: String(form.get("executorKind")) as ServiceCheckFormInput["executorKind"],
@@ -23,11 +30,11 @@ export function parseServiceCheckForm(form: FormData): ServiceCheckFormInput {
     recoveryConfirmations: Number(form.get("recoveryConfirmations")),
     url: String(form.get("url") ?? "").trim(),
     method: String(form.get("method") ?? "GET"),
-    expectedStatuses: String(form.get("expectedStatuses") ?? "200"),
-    maxRedirects: Number(form.get("maxRedirects") ?? 3),
+    expectedStatuses: expectedStatusesEntry === null ? "200" : String(expectedStatusesEntry).trim(),
+    maxRedirects: optionalNumberField(form.get("maxRedirects")) ?? 3,
     tlsVerify: form.get("tlsVerify") !== "off",
-    degradedAfterMs: form.get("degradedAfterMs") ? Number(form.get("degradedAfterMs")) : null,
-    downAfterMs: form.get("downAfterMs") ? Number(form.get("downAfterMs")) : null,
+    degradedAfterMs: optionalNumberField(form.get("degradedAfterMs")),
+    downAfterMs: optionalNumberField(form.get("downAfterMs")),
     maxResponseBytes: Number(form.get("maxResponseBytes")),
     requestHeaders: String(form.get("requestHeaders") ?? ""),
     secretRequestHeaders: String(form.get("secretRequestHeaders") ?? ""),
@@ -35,7 +42,7 @@ export function parseServiceCheckForm(form: FormData): ServiceCheckFormInput {
     requestBodyIsSecret: form.get("requestBodyIsSecret") === "on",
     hostname: String(form.get("hostname") ?? "").trim(),
     serverName: String(form.get("serverName") ?? "").trim(),
-    port: form.get("port") ? Number(form.get("port")) : null,
+    port: optionalNumberField(form.get("port")),
     useTls: form.get("useTls") === "on",
     tcpPayload: String(form.get("tcpPayload") ?? ""),
     tcpPayloadIsSecret: form.get("tcpPayloadIsSecret") === "on",

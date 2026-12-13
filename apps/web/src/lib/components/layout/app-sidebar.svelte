@@ -34,45 +34,57 @@
       id="workspace-navigation-close"
       class="close"
       aria-label="Close navigation"
-      onclick={onclose}><X size={16} /></button
+      onclick={onclose}
     >
+      <X size={16} />
+    </button>
   </div>
   <nav aria-label="Primary navigation">
-    <a class:active={isActive(rootPath, true)} href={rootPath} onclick={onclose}
-      ><CircleGauge size={16} />Overview</a
-    >
+    <a class:active={isActive(rootPath, true)} href={rootPath} onclick={onclose}>
+      <CircleGauge size={16} />Overview
+    </a>
     {#if shell.navigation.machines}
       <a
         class:active={isActive(`${rootPath}/machines`)}
         href={`${rootPath}/machines`}
-        onclick={onclose}><Server size={16} />Machines</a
+        onclick={onclose}
       >
+        <Server size={16} />Machines
+      </a>
     {/if}
     {#if shell.navigation.services}
       <a
         class:active={isActive(`${rootPath}/services`)}
         href={`${rootPath}/services`}
-        onclick={onclose}><Activity size={16} />Services</a
+        onclick={onclose}
       >
+        <Activity size={16} />Services
+      </a>
     {/if}
     <a
       class:active={isActive(`${rootPath}/incidents`)}
       href={`${rootPath}/incidents`}
-      onclick={onclose}><Bell size={16} />Incidents</a
+      onclick={onclose}
     >
+      <Bell size={16} />Incidents
+    </a>
   </nav>
   <nav class="sidebar__bottom" aria-label="Administration">
     {#if shell.navigation.developer}
       <a
         class:active={isActive(`${rootPath}/admin`) && !isActive(`${rootPath}/admin/notifications`)}
         href={`${rootPath}/admin`}
-        onclick={onclose}><MonitorCog size={16} />Admin</a
+        onclick={onclose}
       >
+        <MonitorCog size={16} />Admin
+      </a>
       <a
         class:active={isActive(`${rootPath}/admin/notifications`)}
         href={`${rootPath}/admin/notifications`}
-        onclick={onclose}><BellRing size={16} />Notifications</a
+        onclick={onclose}
       >
+        <BellRing size={16} />Notifications
+      </a>
     {/if}
     <form method="POST" action={`${rootPath}?/logout`}>
       <button><LogOut size={16} />Sign out</button>

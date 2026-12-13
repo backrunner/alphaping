@@ -11,6 +11,7 @@ import {
   softDeleteResource,
   updateMachineConfiguration,
 } from "#lib/server/resources.ts";
+import { parseLocalDateTimeInput } from "#lib/utils/format.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -142,16 +143,18 @@ export const actions: Actions = {
       return fail(401, { kind: "machineConfig", message: "Unauthorized" });
     const form = await request.formData();
     try {
-      const maintenanceValue = String(form.get("maintenanceUntil") ?? "");
+      const maintenanceValue = String(form.get("maintenanceUntil") ?? "").trim();
       const timezoneOffsetMinutes = Number(form.get("timezoneOffsetMinutes"));
       let maintenanceUntil: number | null = null;
       if (maintenanceValue) {
         if (!Number.isInteger(timezoneOffsetMinutes) || Math.abs(timezoneOffsetMinutes) > 840) {
           throw error(400, "Timezone offset is invalid");
         }
-        const localWallClock = Date.parse(`${maintenanceValue}:00Z`);
-        if (!Number.isFinite(localWallClock)) throw error(400, "Maintenance end time is invalid");
-        maintenanceUntil = localWallClock + timezoneOffsetMinutes * 60_000;
+        const parsed = parseLocalDateTimeInput(maintenanceValue, timezoneOffsetMinutes);
+        if (parsed === null || !Number.isFinite(parsed)) {
+          throw error(400, "Maintenance end time is invalid");
+        }
+        maintenanceUntil = parsed;
       }
       const updated = await updateMachineConfiguration(
         env.CONTROL_DB,

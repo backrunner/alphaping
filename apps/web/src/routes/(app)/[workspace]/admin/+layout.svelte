@@ -30,16 +30,18 @@
         <a
           class:active={page.url.pathname === section.href}
           aria-current={page.url.pathname === section.href ? "page" : undefined}
-          href={section.href}><section.icon size={15} />{section.label}</a
+          href={section.href}
         >
+          <section.icon size={15} />{section.label}
+        </a>
       {/each}
     </nav>
     <label class="section-picker">
       <span>Administration section</span>
       <select value={page.url.pathname} onchange={(event) => void goto(event.currentTarget.value)}>
-        {#each sections as section (section.href)}<option value={section.href}
-            >{section.label}</option
-          >{/each}
+        {#each sections as section (section.href)}<option value={section.href}>
+            {section.label}
+          </option>{/each}
       </select>
     </label>
     <div class="admin-shell__content">{@render children()}</div>

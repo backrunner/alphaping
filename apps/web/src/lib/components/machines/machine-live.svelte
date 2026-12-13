@@ -100,10 +100,10 @@
       const latest = parseMachineLiveFallback(await response.json());
       if (request.signal.aborted || generation !== lifecycle || fallbackRequest !== request) return;
       fallbackEtag = response.headers.get("etag");
-      if ((latest.observedAt ?? 0) >= newestObservedAt) {
+      if ((latest.observedAt ?? 0) > newestObservedAt) {
         newestObservedAt = latest.observedAt ?? newestObservedAt;
-        onFallback(latest);
       }
+      onFallback(latest);
     } catch {
       // The existing durable snapshot remains visible until a later poll succeeds.
     } finally {

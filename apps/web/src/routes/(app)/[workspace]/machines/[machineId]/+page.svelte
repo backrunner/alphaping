@@ -14,6 +14,10 @@
   import MachineProbes from "#lib/components/machines/machine-probes.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
+  import {
+    mergeMachineDurableFallback,
+    mergeMachineLiveSnapshot,
+  } from "#lib/state/machine-live.ts";
   import { formatRelativeTime } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
@@ -42,28 +46,16 @@
   ]);
 
   function applyLiveSnapshot(snapshot: LiveViewerSnapshot) {
-    if (snapshot.observedAt <= (currentLatest.observedAt ?? 0)) return;
-    currentLatest = {
-      ...currentLatest,
-      observedAt: snapshot.observedAt,
-      cpuPermille: snapshot.cpuPermille,
-      memoryUsedBytes: snapshot.memoryUsedBytes,
-      memoryTotalBytes: snapshot.memoryTotalBytes,
-      storageUsedBytes: snapshot.storageUsedBytes,
-      storageTotalBytes: snapshot.storageTotalBytes,
-      networkRxBps: snapshot.networkRxBps,
-      networkTxBps: snapshot.networkTxBps,
-      networkRxTotal: snapshot.networkRxTotal,
-      networkTxTotal: snapshot.networkTxTotal,
-      load1mMilli: snapshot.load1mMilli,
-      uptimeSeconds: snapshot.uptimeSeconds,
-    };
+    currentLatest = mergeMachineLiveSnapshot(
+      currentLatest,
+      snapshot,
+      data.machine.maintenanceUntil,
+    );
   }
 
   function applyDurableFallback(latest: DashboardMachine) {
-    if (latest.id !== data.machine.id || (latest.observedAt ?? 0) < (currentLatest.observedAt ?? 0))
-      return;
-    currentLatest = latest;
+    if (latest.id !== data.machine.id) return;
+    currentLatest = mergeMachineDurableFallback(currentLatest, latest);
   }
 </script>
 
@@ -96,7 +88,7 @@
       </div>
       <p>
         {data.agent ? `${data.agent.platform} · ${data.agent.arch}` : "Agent not enrolled"}
-        <span>Last report {formatRelativeTime(data.latest.observedAt)}</span>
+        <span>Last report {formatRelativeTime(currentLatest.observedAt)}</span>
       </p>
       <MachineLive
         active={activeTab === "overview" && data.agent !== null}

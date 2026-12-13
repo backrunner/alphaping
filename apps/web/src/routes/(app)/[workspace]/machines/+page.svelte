@@ -239,9 +239,9 @@
 
           <div class="filter-actions">
             <Button type="submit">Apply filters</Button>
-            {#if activeFilterCount > 0}<a href={filterHref("platform", "").split("?")[0]}
-                >Reset filters</a
-              >{/if}
+            {#if activeFilterCount > 0}<a href={filterHref("platform", "").split("?")[0]}>
+                Reset filters
+              </a>{/if}
           </div>
         </div>
       </form>
@@ -251,8 +251,10 @@
             <a
               class:active={status === option[0]}
               aria-current={status === option[0] ? "page" : undefined}
-              href={filterHref("status", option[0])}>{option[1]}</a
+              href={filterHref("status", option[0])}
             >
+              {option[1]}
+            </a>
           {/each}
         </nav>
         <span class="result-count">

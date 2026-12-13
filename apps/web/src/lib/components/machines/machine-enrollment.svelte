@@ -61,9 +61,9 @@
       <p>Tokens expire after 15 minutes and can be consumed only once.</p>
     </div>
     <form method="POST" action="?/regenerateEnrollment">
-      <Button type="submit" variant="secondary"
-        ><RefreshCw size={13} />{hasActiveToken ? "Replace token" : "Generate token"}</Button
-      >
+      <Button type="submit" variant="secondary">
+        <RefreshCw size={13} />{hasActiveToken ? "Replace token" : "Generate token"}
+      </Button>
     </form>
   </header>
 
@@ -75,13 +75,13 @@
 
   <div class="installers" aria-label="Installer scripts">
     <span>Installer scripts</span>
-    <a href={`${installOrigin}/install.sh`} target="_blank" rel="noreferrer"
-      ><ExternalLink size={12} />Shell</a
-    >
+    <a href={`${installOrigin}/install.sh`} target="_blank" rel="noreferrer">
+      <ExternalLink size={12} />Shell
+    </a>
     <code>SHA-256 {checksums.unix}</code>
-    <a href={`${installOrigin}/install.ps1`} target="_blank" rel="noreferrer"
-      ><ExternalLink size={12} />PowerShell</a
-    >
+    <a href={`${installOrigin}/install.ps1`} target="_blank" rel="noreferrer">
+      <ExternalLink size={12} />PowerShell
+    </a>
     <code>SHA-256 {checksums.windows}</code>
   </div>
 

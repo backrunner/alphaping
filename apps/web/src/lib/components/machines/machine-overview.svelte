@@ -51,39 +51,45 @@
 
 <div class="metric-strip" aria-label="Current machine metrics">
   <div>
-    <span
-      ><Cpu size={13} />CPU<button
+    <span>
+      <Cpu size={13} />CPU<button
         type="button"
         title="View CPU history"
         aria-label="View CPU history"
-        onclick={() => (selectedMetric = "cpu")}><ChartLine size={13} /></button
-      ></span
-    ><strong>{hasTelemetry ? formatPercent(latest.cpuPermille) : "—"}</strong>
+        onclick={() => (selectedMetric = "cpu")}
+      >
+        <ChartLine size={13} />
+      </button>
+    </span><strong>{hasTelemetry ? formatPercent(latest.cpuPermille) : "—"}</strong>
   </div>
   <div>
     <span><Activity size={13} />Load 1m</span><strong>{formatLoad(latest.load1mMilli)}</strong>
   </div>
   <div>
-    <span
-      ><MemoryStick size={13} />Memory<button
+    <span>
+      <MemoryStick size={13} />Memory<button
         type="button"
         title="View memory history"
         aria-label="View memory history"
-        onclick={() => (selectedMetric = "memory")}><ChartLine size={13} /></button
-      ></span
-    >
+        onclick={() => (selectedMetric = "memory")}
+      >
+        <ChartLine size={13} />
+      </button>
+    </span>
     <strong>{hasTelemetry ? formatBytes(latest.memoryUsedBytes) : "—"}</strong>
     <small>of {hasTelemetry ? formatBytes(latest.memoryTotalBytes) : "—"}</small>
   </div>
   <div>
-    <span
-      ><HardDrive size={13} />Storage<button
+    <span>
+      <HardDrive size={13} />Storage<button
         type="button"
         title="View storage history"
         aria-label="View storage history"
-        onclick={() => (selectedMetric = "storage")}><ChartLine size={13} /></button
-      ></span
-    >
+        onclick={() => (selectedMetric = "storage")}
+      >
+        <ChartLine size={13} />
+      </button>
+    </span>
     <strong>{hasTelemetry ? formatBytes(latest.storageUsedBytes) : "—"}</strong>
     <small>of {hasTelemetry ? formatBytes(latest.storageTotalBytes) : "—"}</small>
   </div>
@@ -91,14 +97,16 @@
     <span><Clock3 size={13} />Uptime</span><strong>{formatUptime(latest.uptimeSeconds)}</strong>
   </div>
   <div>
-    <span
-      ><ArrowDown size={13} />Download<button
+    <span>
+      <ArrowDown size={13} />Download<button
         type="button"
         title="View network history"
         aria-label="View network history"
-        onclick={() => (selectedMetric = "network")}><ChartLine size={13} /></button
-      ></span
-    >
+        onclick={() => (selectedMetric = "network")}
+      >
+        <ChartLine size={13} />
+      </button>
+    </span>
     <strong>{hasTelemetry ? formatRate(latest.networkRxBps) : "—"}</strong>
     <small>{hasTelemetry ? formatBytes(latest.networkRxTotal) : "—"} total</small>
   </div>

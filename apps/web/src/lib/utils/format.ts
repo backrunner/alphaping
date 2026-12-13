@@ -24,3 +24,30 @@ export function formatRelativeTime(timestamp: number | null): string {
   if (hours < 24) return `${hours}h ago`;
   return `${Math.floor(hours / 24)}d ago`;
 }
+
+export function formatLocalDateTimeInput(timestamp: number | null): string {
+  if (timestamp === null || !Number.isFinite(timestamp)) return "";
+  const offsetMinutes = new Date(timestamp).getTimezoneOffset();
+  return new Date(timestamp - offsetMinutes * 60_000).toISOString().slice(0, 16);
+}
+
+const LOCAL_DATETIME_INPUT_PATTERN = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2}))?$/;
+
+export function parseLocalDateTimeInput(
+  value: string,
+  timezoneOffsetMinutes: number,
+): number | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  const match = LOCAL_DATETIME_INPUT_PATTERN.exec(trimmed);
+  if (!match) return Number.NaN;
+  const isoUtc = `${match[1]}:${match[2] ?? "00"}Z`;
+  const localWallClock = Date.parse(isoUtc);
+  if (
+    !Number.isFinite(localWallClock) ||
+    new Date(localWallClock).toISOString().slice(0, 19) !== isoUtc.slice(0, 19)
+  ) {
+    return Number.NaN;
+  }
+  return localWallClock + timezoneOffsetMinutes * 60_000;
+}

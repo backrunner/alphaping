@@ -22,6 +22,7 @@
   let loadState = $state<"idle" | "loading" | "loaded" | "error">("idle");
   let points = $state<readonly CheckHistoryPoint[]>([]);
   let errorMessage = $state("");
+  let historyOpen = $state(false);
   let request: ReturnType<typeof createRequestScope> | null = null;
   let resourceEndpoint = "";
 
@@ -29,10 +30,14 @@
     const currentEndpoint = endpoint;
     untrack(() => {
       if (resourceEndpoint !== currentEndpoint) {
+        const changed = resourceEndpoint !== "";
         resourceEndpoint = currentEndpoint;
+        request?.cancel();
+        request = null;
         points = [];
         errorMessage = "";
         loadState = "idle";
+        if (changed) historyOpen = false;
       }
     });
     return () => {
@@ -201,7 +206,7 @@
   }
 </script>
 
-<details class="history" ontoggle={handleToggle}>
+<details class="history" bind:open={historyOpen} ontoggle={handleToggle}>
   <summary>
     <span><BarChart3 size={12} />History</span><small>Load on demand</small><ChevronDown
       class="chevron"
@@ -215,8 +220,10 @@
           class:active={range.id === selectedRange.id}
           aria-pressed={range.id === selectedRange.id}
           disabled={loadState === "loading"}
-          onclick={() => selectRange(range)}>{range.label}</button
+          onclick={() => selectRange(range)}
         >
+          {range.label}
+        </button>
       {/each}
     </div>
     {#if loadState === "loading"}
@@ -224,8 +231,10 @@
     {:else if loadState === "error"}
       <div class="state error" role="alert">
         <AlertCircle size={14} /><span>{errorMessage}</span><button
-          onclick={() => void loadHistory()}>Retry</button
+          onclick={() => void loadHistory()}
         >
+          Retry
+        </button>
       </div>
     {:else if loadState === "loaded" && points.length === 0}
       <div class="state">No history is available for this range.</div>
@@ -254,11 +263,11 @@
         <thead><tr><th>Time</th><th>Status</th><th>Latency</th></tr></thead>
         <tbody>
           {#each chartPoints as point (point.timestamp)}
-            <tr
-              ><td>{new Date(point.timestamp).toISOString()}</td><td>{point.state}</td><td
-                >{point.latencyMs === null ? "No data" : `${point.latencyMs} ms`}</td
-              ></tr
-            >
+            <tr>
+              <td>{new Date(point.timestamp).toISOString()}</td><td>{point.state}</td><td>
+                {point.latencyMs === null ? "No data" : `${point.latencyMs} ms`}
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>

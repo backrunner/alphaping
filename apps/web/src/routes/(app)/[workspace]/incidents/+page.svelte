@@ -7,6 +7,7 @@
   import IncidentItem from "#lib/components/incidents/incident-item.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
   import EmptyState from "#lib/components/ui/empty-state/empty-state.svelte";
+  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
   let incidentFormOpen = $state<boolean | null>(null);
@@ -22,11 +23,10 @@
       : data.incidents,
   );
 
-  const timezoneOffsetMinutes = new Date().getTimezoneOffset();
-  const localNow = new Date(Date.now() - timezoneOffsetMinutes * 60_000).toISOString().slice(0, 16);
-  const localTomorrow = new Date(Date.now() - timezoneOffsetMinutes * 60_000 + 24 * 60 * 60_000)
-    .toISOString()
-    .slice(0, 16);
+  const nowTimestamp = Date.now();
+  const timezoneOffsetMinutes = new Date(nowTimestamp).getTimezoneOffset();
+  const localNow = formatLocalDateTimeInput(nowTimestamp);
+  const localTomorrow = formatLocalDateTimeInput(nowTimestamp + 24 * 60 * 60_000);
   const incidentErrorProps = $derived(
     form?.kind === "incident" && "message" in form ? { error: form.message } : {},
   );
@@ -60,13 +60,17 @@
           variant="secondary"
           aria-controls="create-announcement-panel"
           aria-expanded={showCreateAnnouncement}
-          onclick={toggleAnnouncementForm}><Megaphone size={14} />Announcement</Button
-        >{/if}
+          onclick={toggleAnnouncementForm}
+        >
+          <Megaphone size={14} />Announcement
+        </Button>{/if}
       {#if data.canCreateIncident}<Button
           aria-controls="create-incident-panel"
           aria-expanded={showCreateIncident}
-          onclick={toggleIncidentForm}><Plus size={14} />New incident</Button
-        >{/if}
+          onclick={toggleIncidentForm}
+        >
+          <Plus size={14} />New incident
+        </Button>{/if}
     </div>
   </header>
 
@@ -101,16 +105,16 @@
       {#each data.announcements as announcement (announcement.id)}
         <article>
           <div>
-            <strong>{announcement.title}</strong><span
-              >{announcement.visibility} · {announcement.severity}</span
-            >
+            <strong>{announcement.title}</strong><span>
+              {announcement.visibility} · {announcement.severity}
+            </span>
           </div>
           <p>{announcement.body}</p>
-          <small
-            >{new Date(announcement.startsAt).toLocaleString()} → {new Date(
+          <small>
+            {new Date(announcement.startsAt).toLocaleString()} → {new Date(
               announcement.expiresAt,
-            ).toLocaleString()}</small
-          >
+            ).toLocaleString()}
+          </small>
         </article>
       {/each}
     </section>
@@ -124,9 +128,9 @@
       </div>
       <nav aria-label="Filter incidents">
         <a class:active={!activeOnly} href={`/${data.workspace.slug}/incidents`}>All</a>
-        <a class:active={activeOnly} href={`/${data.workspace.slug}/incidents?state=active`}
-          >Active</a
-        >
+        <a class:active={activeOnly} href={`/${data.workspace.slug}/incidents?state=active`}>
+          Active
+        </a>
       </nav>
     </header>
     {#if updateError}<p class="form-error" role="alert">{updateError}</p>{/if}

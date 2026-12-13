@@ -22,20 +22,20 @@
       <p>Workspace history windows</p>
     </div>
     <div class="estimate">
-      <strong
-        >{#if estimatedStorageCapped}&ge;
-        {/if}{estimatedStorageGb.toFixed(2)} GB</strong
-      ><span
-        >{estimatedStorageCapped
+      <strong>
+        {#if estimatedStorageCapped}&ge;
+        {/if}{estimatedStorageGb.toFixed(2)} GB
+      </strong><span>
+        {estimatedStorageCapped
           ? "minimum estimated telemetry storage"
-          : "estimated telemetry storage"}</span
-      >
+          : "estimated telemetry storage"}
+      </span>
     </div>
   </header>
   <form method="POST" action="?/retention">
     <div class="fields">
-      <label
-        ><span>Raw blocks</span>
+      <label>
+        <span>Raw blocks</span>
         <div>
           <input
             type="number"
@@ -45,10 +45,10 @@
             value={retention.rawDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>5-minute rollups</span>
+        </div>
+      </label>
+      <label>
+        <span>5-minute rollups</span>
         <div>
           <input
             type="number"
@@ -58,10 +58,10 @@
             value={retention.rollup5mDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>Hourly rollups</span>
+        </div>
+      </label>
+      <label>
+        <span>Hourly rollups</span>
         <div>
           <input
             type="number"
@@ -71,10 +71,10 @@
             value={retention.rollup1hDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>State events</span>
+        </div>
+      </label>
+      <label>
+        <span>State events</span>
         <div>
           <input
             type="number"
@@ -84,10 +84,10 @@
             value={retention.eventDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>Audit log</span>
+        </div>
+      </label>
+      <label>
+        <span>Audit log</span>
         <div>
           <input
             type="number"
@@ -97,10 +97,10 @@
             value={retention.auditLogDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>Expired announcements</span>
+        </div>
+      </label>
+      <label>
+        <span>Expired announcements</span>
         <div>
           <input
             type="number"
@@ -110,10 +110,10 @@
             value={retention.expiredAnnouncementGraceDays}
             required
           /><small>days</small>
-        </div></label
-      >
-      <label
-        ><span>Soft-delete grace</span>
+        </div>
+      </label>
+      <label>
+        <span>Soft-delete grace</span>
         <div>
           <input
             type="number"
@@ -123,13 +123,13 @@
             value={retention.softDeleteGraceDays}
             required
           /><small>days</small>
-        </div></label
-      >
+        </div>
+      </label>
     </div>
     <div class="form-footer">
-      <span>D1 write rate is unchanged by retention length.</span><Button type="submit"
-        ><Save size={14} />Save retention</Button
-      >
+      <span>D1 write rate is unchanged by retention length.</span><Button type="submit">
+        <Save size={14} />Save retention
+      </Button>
     </div>
   </form>
 </section>

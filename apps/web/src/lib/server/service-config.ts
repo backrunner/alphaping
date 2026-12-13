@@ -127,6 +127,10 @@ const AGENT_CAPACITY_CONDITION = `
     ? = 0 OR (
       (SELECT COUNT(*) FROM (
          SELECT 1 FROM check_configs capacity
+         JOIN services active_service
+           ON active_service.id = capacity.service_id
+             AND active_service.workspace_id = capacity.workspace_id
+             AND active_service.deleted_at IS NULL
          WHERE capacity.executor_agent_id = ? AND capacity.enabled = 1
            AND (? IS NULL OR capacity.id != ?)
          LIMIT ${MAX_AGENT_CHECKS}
@@ -134,6 +138,10 @@ const AGENT_CAPACITY_CONDITION = `
       AND
       (SELECT COALESCE(SUM(config_bytes), 0) FROM (
          SELECT capacity.config_bytes FROM check_configs capacity
+         JOIN services active_service
+           ON active_service.id = capacity.service_id
+             AND active_service.workspace_id = capacity.workspace_id
+             AND active_service.deleted_at IS NULL
          WHERE capacity.executor_agent_id = ? AND capacity.enabled = 1
            AND (? IS NULL OR capacity.id != ?)
          LIMIT ${MAX_AGENT_CHECKS}
@@ -237,8 +245,10 @@ async function assertAgentCapacity(db: D1Database, input: AgentCapacityInput): P
     .prepare(
       `SELECT COUNT(*) AS probe_count, COALESCE(SUM(config_bytes), 0) AS config_bytes
        FROM (
-         SELECT config_bytes FROM check_configs
-         WHERE executor_agent_id = ? AND enabled = 1 AND (? IS NULL OR id != ?)
+         SELECT c.config_bytes FROM check_configs c
+         JOIN services s
+           ON s.id = c.service_id AND s.workspace_id = c.workspace_id AND s.deleted_at IS NULL
+         WHERE c.executor_agent_id = ? AND c.enabled = 1 AND (? IS NULL OR c.id != ?)
          LIMIT ${MAX_AGENT_CHECKS}
        )`,
     )
@@ -318,11 +328,17 @@ export async function createServiceMonitor(
             `SELECT a.id, a.machine_id,
                     (SELECT COUNT(*) FROM (
                        SELECT 1 FROM check_configs c
+                       JOIN services s
+                         ON s.id = c.service_id AND s.workspace_id = c.workspace_id
+                           AND s.deleted_at IS NULL
                        WHERE c.executor_agent_id = a.id AND c.enabled = 1
                        LIMIT ${MAX_AGENT_CHECKS}
                      )) AS probe_count,
                     (SELECT COALESCE(SUM(config_bytes), 0) FROM (
                        SELECT c.config_bytes FROM check_configs c
+                       JOIN services s
+                         ON s.id = c.service_id AND s.workspace_id = c.workspace_id
+                           AND s.deleted_at IS NULL
                        WHERE c.executor_agent_id = a.id AND c.enabled = 1
                        LIMIT ${MAX_AGENT_CHECKS}
                      )) AS config_bytes
@@ -659,11 +675,17 @@ export async function addServiceCheck(
             `SELECT a.id, a.machine_id,
                     (SELECT COUNT(*) FROM (
                        SELECT 1 FROM check_configs c
+                       JOIN services s
+                         ON s.id = c.service_id AND s.workspace_id = c.workspace_id
+                           AND s.deleted_at IS NULL
                        WHERE c.executor_agent_id = a.id AND c.enabled = 1
                        LIMIT ${MAX_AGENT_CHECKS}
                      )) AS probe_count,
                     (SELECT COALESCE(SUM(config_bytes), 0) FROM (
                        SELECT c.config_bytes FROM check_configs c
+                       JOIN services s
+                         ON s.id = c.service_id AND s.workspace_id = c.workspace_id
+                           AND s.deleted_at IS NULL
                        WHERE c.executor_agent_id = a.id AND c.enabled = 1
                        LIMIT ${MAX_AGENT_CHECKS}
                      )) AS config_bytes

@@ -30,54 +30,54 @@
   <form method="POST" action="?/announcement">
     <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
     {#if error}<p class="form-error wide" role="alert">{error}</p>{/if}
-    <label
-      ><span>Title</span><input
+    <label>
+      <span>Title</span><input
         name="title"
         required
         maxlength="120"
         placeholder="Scheduled database maintenance"
-      /></label
-    >
-    <label
-      ><span>Visibility</span><select name="visibility"
-        ><option value="public">Public</option><option value="authenticated">Signed-in users</option
-        ><option value="private">Administrators</option></select
-      ></label
-    >
-    <label class="wide"
-      ><span>Message</span><textarea name="body" required maxlength="4000" rows="3"
-      ></textarea></label
-    >
-    <label
-      ><span>Severity</span><select name="severity"
-        ><option value="info">Information</option><option value="maintenance">Maintenance</option
-        ><option value="minor">Minor</option><option value="major">Major</option><option
-          value="critical">Critical</option
-        ></select
-      ></label
-    >
-    <label
-      ><span>Starts</span><input
-        type="datetime-local"
-        name="startsAt"
-        value={localNow}
-        required
-      /></label
-    >
-    <label
-      ><span>Expires</span><input
+      />
+    </label>
+    <label>
+      <span>Visibility</span><select name="visibility">
+        <option value="public">Public</option><option value="authenticated">
+          Signed-in users
+        </option><option value="private">Administrators</option>
+      </select>
+    </label>
+    <label class="wide">
+      <span>Message</span><textarea name="body" required maxlength="4000" rows="3"></textarea>
+    </label>
+    <label>
+      <span>Severity</span><select name="severity">
+        <option value="info">Information</option><option value="maintenance">
+          Maintenance
+        </option><option value="minor">Minor</option><option value="major">Major</option><option
+          value="critical"
+        >
+          Critical
+        </option>
+      </select>
+    </label>
+    <label>
+      <span>Starts</span><input type="datetime-local" name="startsAt" value={localNow} required />
+    </label>
+    <label>
+      <span>Expires</span><input
         type="datetime-local"
         name="expiresAt"
         value={localTomorrow}
         required
-      /></label
-    >
+      />
+    </label>
     <div class="wide actions">
       <Button type="submit">Publish announcement</Button><Button
         type="button"
         variant="secondary"
-        onclick={oncancel}>Cancel</Button
+        onclick={oncancel}
       >
+        Cancel
+      </Button>
     </div>
   </form>
 </section>

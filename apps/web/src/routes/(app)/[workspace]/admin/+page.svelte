@@ -38,72 +38,66 @@
         {#if form?.kind === "machine" && form.message}<p class="form-error" role="alert">
             {form.message}
           </p>{/if}
-        <label
-          ><span>Name</span><input
-            name="name"
-            required
-            maxlength="80"
-            placeholder="edge-01"
-          /></label
-        >
-        <label
-          ><span>Expected host or IP</span><input
+        <label>
+          <span>Name</span><input name="name" required maxlength="80" placeholder="edge-01" />
+        </label>
+        <label>
+          <span>Expected host or IP</span><input
             name="expectedHost"
             maxlength="253"
             placeholder="10.0.0.12"
-          /></label
-        >
-        <label
-          ><span>Description</span><textarea
+          />
+        </label>
+        <label>
+          <span>Description</span><textarea
             name="description"
             maxlength="500"
             rows="3"
-            placeholder="Singapore edge gateway"></textarea></label
-        >
-        <label
-          ><span>Labels</span><textarea
+            placeholder="Singapore edge gateway"></textarea>
+        </label>
+        <label>
+          <span>Labels</span><textarea
             name="labels"
             rows="3"
-            placeholder="region=ap-southeast-1&#10;role=gateway"></textarea><small
-            >One key=value label per line, up to 20.</small
-          ></label
-        >
+            placeholder="region=ap-southeast-1&#10;role=gateway"></textarea><small>
+            One key=value label per line, up to 20.
+          </small>
+        </label>
         <div class="intervals">
-          <label
-            ><span>Sample every</span><input
+          <label>
+            <span>Sample every</span><input
               type="number"
               name="samplingIntervalSeconds"
               min="1"
               max="300"
               value={data.defaultSamplingIntervalSeconds}
               required
-            /><small>seconds</small></label
-          >
-          <label
-            ><span>Report every</span><input
+            /><small>seconds</small>
+          </label>
+          <label>
+            <span>Report every</span><input
               type="number"
               name="reportIntervalSeconds"
               min="60"
               max="900"
               value="60"
               required
-            /><small>seconds</small></label
-          >
-          <label
-            ><span>Offline after</span><input
+            /><small>seconds</small>
+          </label>
+          <label>
+            <span>Offline after</span><input
               type="number"
               name="offlineAfterSeconds"
               min="60"
               max="86400"
               value="150"
               required
-            /><small>seconds</small></label
-          >
+            /><small>seconds</small>
+          </label>
         </div>
-        <label class="checkbox"
-          ><input type="checkbox" name="containersEnabled" /><span>Enable container monitoring</span
-          ></label
-        >
+        <label class="checkbox">
+          <input type="checkbox" name="containersEnabled" /><span>Enable container monitoring</span>
+        </label>
         <Button type="submit">Create machine</Button>
       </form>
     </section>

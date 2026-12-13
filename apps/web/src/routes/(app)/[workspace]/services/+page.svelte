@@ -113,8 +113,10 @@
           <a
             class:active={status === option[0]}
             aria-current={status === option[0] ? "page" : undefined}
-            href={filterHref("status", option[0])}>{option[1]}</a
+            href={filterHref("status", option[0])}
           >
+            {option[1]}
+          </a>
         {/each}
       </nav>
       <span>

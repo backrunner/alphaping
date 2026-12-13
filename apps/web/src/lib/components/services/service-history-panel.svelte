@@ -17,6 +17,7 @@
   let loadState = $state<"idle" | "loading" | "loaded" | "error">("idle");
   let points = $state<readonly ServiceHistoryPoint[]>([]);
   let errorMessage = $state("");
+  let historyOpen = $state(false);
   let request: ReturnType<typeof createRequestScope> | null = null;
   let resourceEndpoint = "";
 
@@ -24,10 +25,14 @@
     const currentEndpoint = endpoint;
     untrack(() => {
       if (resourceEndpoint !== currentEndpoint) {
+        const changed = resourceEndpoint !== "";
         resourceEndpoint = currentEndpoint;
+        request?.cancel();
+        request = null;
         points = [];
         errorMessage = "";
         loadState = "idle";
+        if (changed) historyOpen = false;
       }
     });
     return () => {
@@ -173,7 +178,7 @@
   }
 </script>
 
-<details ontoggle={handleToggle}>
+<details bind:open={historyOpen} ontoggle={handleToggle}>
   <summary>
     <span><BarChart3 size={15} />Service history</span>
     <small>Load on demand</small>
@@ -186,8 +191,10 @@
           class:active={range.id === selectedRange.id}
           aria-pressed={range.id === selectedRange.id}
           disabled={loadState === "loading"}
-          onclick={() => selectRange(range)}>{range.label}</button
+          onclick={() => selectRange(range)}
         >
+          {range.label}
+        </button>
       {/each}
     </div>
     {#if loadState === "loading"}
@@ -195,8 +202,10 @@
     {:else if loadState === "error"}
       <div class="state error" role="alert">
         <AlertCircle size={17} /><span>{errorMessage}</span><button
-          onclick={() => void loadHistory()}>Retry</button
+          onclick={() => void loadHistory()}
         >
+          Retry
+        </button>
       </div>
     {:else if loadState === "loaded" && points.length === 0}
       <div class="state">No history is available for this range.</div>
@@ -230,11 +239,11 @@
         <tbody>
           {#each points as point (point.bucketStart)}
             <tr>
-              <td>{new Date(point.bucketStart).toISOString()}</td><td>{point.state}</td><td
-                >{(point.availabilityPermille / 10).toFixed(1)}%</td
-              ><td
-                >{point.latencyAverageMs === null ? "No data" : `${point.latencyAverageMs} ms`}</td
-              >
+              <td>{new Date(point.bucketStart).toISOString()}</td><td>{point.state}</td><td>
+                {(point.availabilityPermille / 10).toFixed(1)}%
+              </td><td>
+                {point.latencyAverageMs === null ? "No data" : `${point.latencyAverageMs} ms`}
+              </td>
             </tr>
           {/each}
         </tbody>

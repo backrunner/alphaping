@@ -36,9 +36,9 @@
     <div><span>Problems</span><strong class:problem={problemCount > 0}>{problemCount}</strong></div>
     <p>
       Collected {formatRelativeTime(inventory.observedAt)}
-      <time datetime={new Date(inventory.observedAt).toISOString()}
-        >{new Date(inventory.observedAt).toLocaleString()}</time
-      >
+      <time datetime={new Date(inventory.observedAt).toISOString()}>
+        {new Date(inventory.observedAt).toLocaleString()}
+      </time>
     </p>
   </section>
 

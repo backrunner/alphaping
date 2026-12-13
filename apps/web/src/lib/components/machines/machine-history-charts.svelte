@@ -110,9 +110,9 @@
   </section>
   <section class:active={activeMetric === "network"}>
     <header>
-      <strong>{usesThroughput ? "Network throughput" : "Network volume"}</strong><span
-        >download + upload</span
-      >
+      <strong>{usesThroughput ? "Network throughput" : "Network volume"}</strong><span>
+        download + upload
+      </span>
     </header>
     <div class="bars bars--network" aria-hidden="true">
       {#each chartPoints as point (point.bucketStart)}

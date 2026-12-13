@@ -50,19 +50,19 @@
 
         <div class="metrics">
           <div>
-            <span>Latency</span><strong
-              >{task.latest?.latencyMs ?? "--"}{task.latest?.latencyMs !== null &&
+            <span>Latency</span><strong>
+              {task.latest?.latencyMs ?? "--"}{task.latest?.latencyMs !== null &&
               task.latest?.latencyMs !== undefined
                 ? " ms"
-                : ""}</strong
-            >
+                : ""}
+            </strong>
           </div>
           <div><span>Interval</span><strong>{task.intervalSeconds}s</strong></div>
           <div><span>Timeout</span><strong>{task.timeoutMs}ms</strong></div>
           <div>
-            <span>Last result</span><strong
-              >{formatRelativeTime(task.latest?.observedAt ?? null)}</strong
-            >
+            <span>Last result</span><strong>
+              {formatRelativeTime(task.latest?.observedAt ?? null)}
+            </strong>
           </div>
         </div>
 

@@ -20,9 +20,9 @@
       <p>Machine health, service status and recent activity</p>
     </div>
     {#if data.workspace.role === "admin"}
-      <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}
-        ><Plus size={14} />Add monitor</Button
-      >
+      <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}>
+        <Plus size={14} />Add monitor
+      </Button>
     {/if}
   </header>
 
@@ -121,9 +121,9 @@
         : "Your account does not currently have access to a machine or service."}
     >
       {#if data.workspace.role === "admin"}
-        <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}
-          ><Plus size={14} />Add first monitor</Button
-        >
+        <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}>
+          <Plus size={14} />Add first monitor
+        </Button>
       {/if}
     </EmptyState>
   {/if}

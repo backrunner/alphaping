@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import {
     ArrowLeft,
     CalendarClock,
@@ -17,118 +16,130 @@
   import ServiceSummary from "#lib/components/services/service-summary.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
+  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
+  let mounted = $state(false);
   let maintenanceUntil = $state("");
-  let timezoneOffsetMinutes = $state(0);
-
-  onMount(() => {
-    timezoneOffsetMinutes = new Date().getTimezoneOffset();
-    if (data.service.maintenanceUntil !== null) {
-      maintenanceUntil = new Date(data.service.maintenanceUntil - timezoneOffsetMinutes * 60_000)
-        .toISOString()
-        .slice(0, 16);
+  const timezoneOffsetMinutes = $derived.by(() => {
+    if (!mounted) return 0;
+    if (maintenanceUntil) {
+      const candidate = new Date(maintenanceUntil);
+      if (Number.isFinite(candidate.getTime())) return candidate.getTimezoneOffset();
     }
+    return new Date().getTimezoneOffset();
+  });
+
+  $effect(() => {
+    const target = data.service.maintenanceUntil;
+    mounted = true;
+    maintenanceUntil = formatLocalDateTimeInput(target);
   });
 </script>
 
 <svelte:head><title>{data.service.name} · {data.workspace.name}</title></svelte:head>
 
-<main>
-  <header class="page-header">
-    <div class="heading">
-      <a href={`/${data.workspace.slug}/services`}><ArrowLeft size={14} />Services</a>
-      <div class="title-row">
-        <h1>{data.service.name}</h1>
-        <StatusLabel status={data.service.state} />
+{#key `${data.workspace.id}:${data.service.id}`}
+  <main>
+    <header class="page-header">
+      <div class="heading">
+        <a href={`/${data.workspace.slug}/services`}><ArrowLeft size={14} />Services</a>
+        <div class="title-row">
+          <h1>{data.service.name}</h1>
+          <StatusLabel status={data.service.state} />
+        </div>
+        {#if data.service.description}<p>{data.service.description}</p>{/if}
       </div>
-      {#if data.service.description}<p>{data.service.description}</p>{/if}
-    </div>
 
-    <div class="header-actions">
-      {#if data.publicAccess}
-        <a
-          class="status-link"
-          href={`/status/${data.workspace.slug}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <ExternalLink size={14} />View status page
-        </a>
-      {/if}
-      {#if data.workspace.role === "admin"}
-        <form method="POST" action="?/visibility">
-          <input type="hidden" name="visibility" value={data.publicAccess ? "private" : "public"} />
-          <Button type="submit" variant="secondary">
-            {#if data.publicAccess}<LockKeyhole size={14} />Make private{:else}<Globe2
-                size={14}
-              />Publish{/if}
-          </Button>
+      <div class="header-actions">
+        {#if data.publicAccess}
+          <a
+            class="status-link"
+            href={`/status/${data.workspace.slug}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink size={14} />View status page
+          </a>
+        {/if}
+        {#if data.workspace.role === "admin"}
+          <form method="POST" action="?/visibility">
+            <input
+              type="hidden"
+              name="visibility"
+              value={data.publicAccess ? "private" : "public"}
+            />
+            <Button type="submit" variant="secondary">
+              {#if data.publicAccess}<LockKeyhole size={14} />Make private{:else}<Globe2
+                  size={14}
+                />Publish{/if}
+            </Button>
+          </form>
+        {/if}
+        {#if data.service.canManage}
+          <form
+            method="POST"
+            action="?/delete"
+            onsubmit={(event) => {
+              if (
+                !window.confirm(
+                  `Delete ${data.service.name}? It can be restored during the recovery window.`,
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <Button type="submit" variant="secondary"><Trash2 size={13} />Delete service</Button>
+          </form>
+        {/if}
+      </div>
+    </header>
+
+    {#if form?.message}<p class="form-message form-message--error" role="alert">
+        {form.message}
+      </p>{:else if form?.maintenanceUpdated}<p class="form-message" role="status">
+        Maintenance window updated.
+      </p>{/if}
+
+    {#if data.service.canManage}
+      <section class="maintenance">
+        <div><CalendarClock size={16} /><span>Maintenance window</span></div>
+        <form method="POST" action="?/maintenance">
+          <label>
+            <span>Suppress normal alerts until</span><input
+              type="datetime-local"
+              name="maintenanceUntil"
+              bind:value={maintenanceUntil}
+            />
+          </label>
+          <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
+          <Button type="submit" variant="secondary"><Save size={13} />Save</Button>
         </form>
-      {/if}
-      {#if data.service.canManage}
-        <form
-          method="POST"
-          action="?/delete"
-          onsubmit={(event) => {
-            if (
-              !window.confirm(
-                `Delete ${data.service.name}? It can be restored during the recovery window.`,
-              )
-            ) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <Button type="submit" variant="secondary"><Trash2 size={13} />Delete service</Button>
-        </form>
-      {/if}
-    </div>
-  </header>
+      </section>
+    {/if}
 
-  {#if form?.message}<p class="form-message form-message--error" role="alert">
-      {form.message}
-    </p>{:else if form?.maintenanceUpdated}<p class="form-message" role="status">
-      Maintenance window updated.
-    </p>{/if}
-
-  {#if data.service.canManage}
-    <section class="maintenance">
-      <div><CalendarClock size={16} /><span>Maintenance window</span></div>
-      <form method="POST" action="?/maintenance">
-        <label
-          ><span>Suppress normal alerts until</span><input
-            type="datetime-local"
-            name="maintenanceUntil"
-            bind:value={maintenanceUntil}
-          /></label
-        >
-        <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
-        <Button type="submit" variant="secondary"><Save size={13} />Save</Button>
-      </form>
-    </section>
-  {/if}
-
-  <ServiceSummary service={data.service} />
-  <ServiceHistoryPanel endpoint={`/${data.workspace.slug}/services/${data.service.id}/history`} />
-  <ServiceCheckList
-    checks={data.checks}
-    checkPagination={data.checkPagination}
-    activeCheckCount={data.service.checkCount}
-    canManage={data.service.canManage}
-    result={form ?? null}
-    historyBase={`/${data.workspace.slug}/services/${data.service.id}/checks`}
-    pageBase={`/${data.workspace.slug}/services/${data.service.id}`}
-  />
-  {#if data.service.canManage}
-    <ServiceCheckForm
-      agents={data.checkAgents.agents}
-      agentPagination={data.checkAgents.pagination}
+    <ServiceSummary service={data.service} />
+    <ServiceHistoryPanel endpoint={`/${data.workspace.slug}/services/${data.service.id}/history`} />
+    <ServiceCheckList
+      checks={data.checks}
+      checkPagination={data.checkPagination}
+      activeCheckCount={data.service.checkCount}
+      canManage={data.service.canManage}
       result={form ?? null}
+      historyBase={`/${data.workspace.slug}/services/${data.service.id}/checks`}
+      pageBase={`/${data.workspace.slug}/services/${data.service.id}`}
     />
-  {/if}
-  <ServiceEvents events={data.events} />
-</main>
+    {#if data.service.canManage}
+      <ServiceCheckForm
+        agents={data.checkAgents.agents}
+        agentPagination={data.checkAgents.pagination}
+        result={form ?? null}
+      />
+    {/if}
+    <ServiceEvents events={data.events} />
+  </main>
+{/key}
 
 <style>
   main {

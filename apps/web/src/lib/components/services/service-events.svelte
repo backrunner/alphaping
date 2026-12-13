@@ -20,9 +20,9 @@
       {#each events as event}<li>
           <span></span>
           <div>
-            <strong>{event.previousState} → {event.currentState}</strong><small
-              >{event.reasonCode} · {new Date(event.occurredAt).toLocaleString()}</small
-            >
+            <strong>{event.previousState} → {event.currentState}</strong><small>
+              {event.reasonCode} · {new Date(event.occurredAt).toLocaleString()}
+            </small>
           </div>
         </li>{/each}
     </ol>

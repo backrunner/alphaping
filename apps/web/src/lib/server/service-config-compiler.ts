@@ -139,8 +139,9 @@ function parseHeaderLines(value: string): Readonly<Record<string, string>> {
 function expectedStatuses(value: string): readonly number[] {
   const statuses = value
     .split(",")
-    .map((item) => Number(item.trim()))
-    .filter(Number.isFinite);
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .map(Number);
   if (
     statuses.length === 0 ||
     statuses.length > 20 ||

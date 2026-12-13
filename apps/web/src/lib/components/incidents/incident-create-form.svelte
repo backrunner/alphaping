@@ -26,58 +26,57 @@
   <form method="POST" action="?/incident">
     <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
     {#if error}<p class="form-error" role="alert">{error}</p>{/if}
-    <label
-      ><span>Title</span><input
+    <label>
+      <span>Title</span><input
         name="title"
         required
         maxlength="120"
         placeholder="API requests failing"
-      /></label
-    >
-    <label class="wide"
-      ><span>Initial update</span><textarea
+      />
+    </label>
+    <label class="wide">
+      <span>Initial update</span><textarea
         name="summary"
         required
         maxlength="2000"
         rows="3"
-        placeholder="We are investigating elevated errors."></textarea></label
-    >
-    <label
-      ><span>Severity</span><select name="severity"
-        ><option value="minor">Minor</option><option value="major">Major</option><option
-          value="critical">Critical</option
-        ></select
-      ></label
-    >
-    <label
-      ><span>Impact</span><select name="impact"
-        ><option value="degraded">Degraded</option><option value="down">Down</option></select
-      ></label
-    >
-    <label
-      ><span>Started</span><input
-        type="datetime-local"
-        name="startsAt"
-        value={localNow}
-        required
-      /></label
-    >
+        placeholder="We are investigating elevated errors."></textarea>
+    </label>
+    <label>
+      <span>Severity</span><select name="severity">
+        <option value="minor">Minor</option><option value="major">Major</option><option
+          value="critical"
+        >
+          Critical
+        </option>
+      </select>
+    </label>
+    <label>
+      <span>Impact</span><select name="impact">
+        <option value="degraded">Degraded</option><option value="down">Down</option>
+      </select>
+    </label>
+    <label>
+      <span>Started</span><input type="datetime-local" name="startsAt" value={localNow} required />
+    </label>
     <fieldset class="wide">
       <legend>Affected services</legend>
       <div class="service-options">
-        {#each services.filter((service) => service.canManage) as service}<label
-            ><input type="checkbox" name="serviceIds" value={service.id} /><span
-              >{service.name}</span
-            ></label
-          >{/each}
+        {#each services.filter((service) => service.canManage) as service}<label>
+            <input type="checkbox" name="serviceIds" value={service.id} /><span>
+              {service.name}
+            </span>
+          </label>{/each}
       </div>
     </fieldset>
     <div class="wide actions">
       <Button type="submit">Create incident</Button><Button
         type="button"
         variant="secondary"
-        onclick={oncancel}>Cancel</Button
+        onclick={oncancel}
       >
+        Cancel
+      </Button>
     </div>
   </form>
 </section>

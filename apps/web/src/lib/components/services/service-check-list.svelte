@@ -57,28 +57,29 @@
         <article class:disabled={!check.enabled}>
           <StatusLabel status={check.state} compact />
           <div class="main">
-            <strong
-              >{check.name}{#if check.critical}<ShieldAlert
+            <strong>
+              {check.name}{#if check.critical}<ShieldAlert
                   size={11}
                   aria-label="Critical check"
-                />{/if}</strong
-            ><code>{check.target}</code>
+                />{/if}
+            </strong><code>{check.target}</code>
           </div>
           <span class="type">{check.kind.toUpperCase()} · {check.executorKind}</span>
-          <span class="number"
-            >{check.latencyMs === null ? "No data" : `${check.latencyMs} ms`}</span
-          >
-          <span class="muted"
-            >{check.enabled ? formatRelativeTime(check.observedAt) : "Disabled"}</span
-          >
+          <span class="number">
+            {check.latencyMs === null ? "No data" : `${check.latencyMs} ms`}
+          </span>
+          <span class="muted">
+            {check.enabled ? formatRelativeTime(check.observedAt) : "Disabled"}
+          </span>
           <div class="detail">
-            <span><Radio size={12} />every {check.intervalSeconds}s</span><span
-              ><TimerReset size={12} />{check.failureConfirmations} fail / {check.recoveryConfirmations}
-              recover</span
-            ><span>{check.retryCount} retries</span><span>{check.assertionCount} assertions</span
-            >{#if check.failureCode}<span class="failure"
-                >{check.failureCode}{check.failureSummary ? ` · ${check.failureSummary}` : ""}</span
-              >{/if}
+            <span><Radio size={12} />every {check.intervalSeconds}s</span><span>
+              <TimerReset size={12} />{check.failureConfirmations} fail / {check.recoveryConfirmations}
+              recover
+            </span><span>{check.retryCount} retries</span><span>
+              {check.assertionCount} assertions
+            </span>{#if check.failureCode}<span class="failure">
+                {check.failureCode}{check.failureSummary ? ` · ${check.failureSummary}` : ""}
+              </span>{/if}
           </div>
           <CheckHistoryPanel endpoint={`${historyBase}/${encodeURIComponent(check.id)}/history`} />
           {#if canManage}
@@ -97,63 +98,65 @@
                   <p class="policy__message" role="status">Policy saved.</p>
                 {/if}
                 <div class="policy__fields">
-                  <label
-                    ><span>Interval, seconds</span><input
+                  <label>
+                    <span>Interval, seconds</span><input
                       type="number"
                       name="intervalSeconds"
                       min={check.executorKind === "cloudflare" ? 60 : 5}
                       max="86400"
                       value={check.intervalSeconds}
                       required
-                    /></label
-                  ><label
-                    ><span>Timeout, ms</span><input
+                    />
+                  </label><label>
+                    <span>Timeout, ms</span><input
                       type="number"
                       name="timeoutMs"
                       min="100"
                       max="30000"
                       value={check.timeoutMs}
                       required
-                    /></label
-                  ><label
-                    ><span>Retries</span><input
+                    />
+                  </label><label>
+                    <span>Retries</span><input
                       type="number"
                       name="retryCount"
                       min="0"
                       max="3"
                       value={check.retryCount}
                       required
-                    /></label
-                  ><label
-                    ><span>Failure count</span><input
+                    />
+                  </label><label>
+                    <span>Failure count</span><input
                       type="number"
                       name="failureConfirmations"
                       min="1"
                       max="20"
                       value={check.failureConfirmations}
                       required
-                    /></label
-                  ><label
-                    ><span>Recovery count</span><input
+                    />
+                  </label><label>
+                    <span>Recovery count</span><input
                       type="number"
                       name="recoveryConfirmations"
                       min="1"
                       max="20"
                       value={check.recoveryConfirmations}
                       required
-                    /></label
-                  >
+                    />
+                  </label>
                 </div>
                 <footer>
-                  <label class="inline-check"
-                    ><input type="checkbox" name="enabled" checked={check.enabled} /><span
-                      >Enabled</span
-                    ></label
-                  ><input type="hidden" name="enabled" value="off" /><label class="inline-check"
-                    ><input type="checkbox" name="critical" checked={check.critical} /><span
-                      >Critical check</span
-                    ></label
-                  ><input type="hidden" name="critical" value="off" /><button
+                  <label class="inline-check">
+                    <input type="checkbox" name="enabled" checked={check.enabled} /><span>
+                      Enabled
+                    </span>
+                  </label><input type="hidden" name="enabled" value="off" /><label
+                    class="inline-check"
+                  >
+                    <input type="checkbox" name="critical" checked={check.critical} /><span>
+                      Critical check
+                    </span>
+                  </label><input type="hidden" name="critical" value="off" /><button
                     class="delete"
                     type="submit"
                     formaction="?/deleteCheck"
@@ -161,8 +164,10 @@
                       if (!window.confirm(`Delete ${check.name}? This cannot be undone.`)) {
                         event.preventDefault();
                       }
-                    }}><Trash2 size={12} />Delete</button
-                  ><button type="submit"><Save size={12} />Save policy</button>
+                    }}
+                  >
+                    <Trash2 size={12} />Delete
+                  </button><button type="submit"><Save size={12} />Save policy</button>
                 </footer>
               </form>
             </details>
@@ -174,15 +179,15 @@
   {#if checkPagination.pages > 1}
     <nav class="pagination" aria-label="Service check pages">
       {#if checkPagination.page > 1}
-        <a href={`${pageBase}?checkPage=${checkPagination.page - 1}`}
-          ><ChevronLeft size={13} />Previous</a
-        >
+        <a href={`${pageBase}?checkPage=${checkPagination.page - 1}`}>
+          <ChevronLeft size={13} />Previous
+        </a>
       {:else}<span><ChevronLeft size={13} />Previous</span>{/if}
       <strong>Page {checkPagination.page} of {checkPagination.pages}</strong>
       {#if checkPagination.page < checkPagination.pages}
-        <a href={`${pageBase}?checkPage=${checkPagination.page + 1}`}
-          >Next<ChevronRight size={13} /></a
-        >
+        <a href={`${pageBase}?checkPage=${checkPagination.page + 1}`}>
+          Next<ChevronRight size={13} />
+        </a>
       {:else}<span>Next<ChevronRight size={13} /></span>{/if}
     </nav>
   {/if}

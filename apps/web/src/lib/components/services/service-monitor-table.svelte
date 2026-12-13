@@ -21,9 +21,10 @@
     <div class="service-row" role="row">
       <span class="identity" role="cell">
         <a href={`/${workspaceSlug}/services/${service.id}`}>
-          <strong>{service.name}</strong><small
-            >{service.checkCount} {service.checkCount === 1 ? "check" : "checks"}</small
-          >
+          <strong>{service.name}</strong><small>
+            {service.checkCount}
+            {service.checkCount === 1 ? "check" : "checks"}
+          </small>
         </a>
       </span>
       <span role="cell"><StatusLabel status={service.state} /></span>
@@ -32,16 +33,17 @@
         role="cell"
         data-label="Latency"
         title={service.latencyMs === null ? "Not measured" : undefined}
-        >{service.latencyMs === null ? "No data" : `${service.latencyMs} ms`}</span
       >
-      <span class="number" role="cell" data-label="24h uptime"
-        >{service.availability24hPermille === null
+        {service.latencyMs === null ? "No data" : `${service.latencyMs} ms`}
+      </span>
+      <span class="number" role="cell" data-label="24h uptime">
+        {service.availability24hPermille === null
           ? "No data"
-          : `${(service.availability24hPermille / 10).toFixed(1)}%`}</span
-      >
-      <span class="muted" role="cell" data-label="Last check"
-        >{formatRelativeTime(service.lastCheckedAt)}</span
-      >
+          : `${(service.availability24hPermille / 10).toFixed(1)}%`}
+      </span>
+      <span class="muted" role="cell" data-label="Last check">
+        {formatRelativeTime(service.lastCheckedAt)}
+      </span>
       <span class="timeline" role="cell">
         <StatusCapsules
           buckets={service.timeline}

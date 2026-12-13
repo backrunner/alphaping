@@ -28,11 +28,11 @@
 <article class="service" data-tint={tint}>
   <div class="service__identity">
     <a href={`/${workspaceSlug}/services/${service.id}`}>{service.name}</a>
-    <span
-      >{service.lastCheckedAt === null
+    <span>
+      {service.lastCheckedAt === null
         ? "Not checked yet"
-        : `Checked ${formatRelativeTime(service.lastCheckedAt)}`}</span
-    >
+        : `Checked ${formatRelativeTime(service.lastCheckedAt)}`}
+    </span>
   </div>
   <StatusLabel status={service.state} />
   <div class="service__timeline">

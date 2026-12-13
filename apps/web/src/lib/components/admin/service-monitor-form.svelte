@@ -42,32 +42,27 @@
       </p>{/if}
 
     <div class="segments" aria-label="Check type">
-      <button type="button" class:active={kind === "http"} onclick={() => selectKind("http")}
-        ><Globe2 size={13} />HTTP</button
-      >
-      <button type="button" class:active={kind === "tcp"} onclick={() => selectKind("tcp")}
-        ><Server size={13} />TCP</button
-      >
-      <button type="button" class:active={kind === "icmp"} onclick={() => selectKind("icmp")}
-        ><RadioTower size={13} />ICMP</button
-      >
+      <button type="button" class:active={kind === "http"} onclick={() => selectKind("http")}>
+        <Globe2 size={13} />HTTP
+      </button>
+      <button type="button" class:active={kind === "tcp"} onclick={() => selectKind("tcp")}>
+        <Server size={13} />TCP
+      </button>
+      <button type="button" class:active={kind === "icmp"} onclick={() => selectKind("icmp")}>
+        <RadioTower size={13} />ICMP
+      </button>
     </div>
     <input type="hidden" name="kind" value={kind} />
     <div class="identity">
-      <label
-        ><span>Name</span><input
-          name="name"
-          required
-          maxlength="80"
-          placeholder="Public API"
-        /></label
-      ><label
-        ><span>Description</span><input
+      <label>
+        <span>Name</span><input name="name" required maxlength="80" placeholder="Public API" />
+      </label><label>
+        <span>Description</span><input
           name="description"
           maxlength="500"
           placeholder="Production availability"
-        /></label
-      >
+        />
+      </label>
     </div>
     <ServiceTargetFields
       {kind}

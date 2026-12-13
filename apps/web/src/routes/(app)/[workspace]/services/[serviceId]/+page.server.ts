@@ -13,6 +13,7 @@ import {
 } from "#lib/server/service-config.ts";
 import { parseServiceCheckForm } from "#lib/server/service-form.ts";
 import { softDeleteResource } from "#lib/server/resources.ts";
+import { parseLocalDateTimeInput } from "#lib/utils/format.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -182,16 +183,18 @@ export const actions: Actions = {
     if (!locals.session || !env.CONTROL_DB) return fail(401, { message: "Unauthorized" });
     const form = await request.formData();
     try {
-      const value = String(form.get("maintenanceUntil") ?? "");
+      const value = String(form.get("maintenanceUntil") ?? "").trim();
       const timezoneOffsetMinutes = Number(form.get("timezoneOffsetMinutes"));
       let maintenanceUntil: number | null = null;
       if (value) {
         if (!Number.isInteger(timezoneOffsetMinutes) || Math.abs(timezoneOffsetMinutes) > 840) {
           throw error(400, "Timezone offset is invalid");
         }
-        const localWallClock = Date.parse(`${value}:00Z`);
-        if (!Number.isFinite(localWallClock)) throw error(400, "Maintenance end time is invalid");
-        maintenanceUntil = localWallClock + timezoneOffsetMinutes * 60_000;
+        const parsed = parseLocalDateTimeInput(value, timezoneOffsetMinutes);
+        if (parsed === null || !Number.isFinite(parsed)) {
+          throw error(400, "Maintenance end time is invalid");
+        }
+        maintenanceUntil = parsed;
       }
       await setServiceMaintenance(
         env.CONTROL_DB,

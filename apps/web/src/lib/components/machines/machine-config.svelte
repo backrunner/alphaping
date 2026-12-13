@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { Save, Settings } from "@lucide/svelte";
   import type { MachineDetail } from "@alphaping/db";
 
   import Button from "#lib/components/ui/button/button.svelte";
+  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
 
   let {
     machine,
@@ -14,16 +14,21 @@
       .map(([key, value]) => `${key}=${value}`)
       .join("\n"),
   );
+  let mounted = $state(false);
   let maintenanceUntil = $state("");
-  let timezoneOffsetMinutes = $state(0);
-
-  onMount(() => {
-    timezoneOffsetMinutes = new Date().getTimezoneOffset();
-    if (machine.maintenanceUntil !== null) {
-      maintenanceUntil = new Date(machine.maintenanceUntil - timezoneOffsetMinutes * 60_000)
-        .toISOString()
-        .slice(0, 16);
+  const timezoneOffsetMinutes = $derived.by(() => {
+    if (!mounted) return 0;
+    if (maintenanceUntil) {
+      const candidate = new Date(maintenanceUntil);
+      if (Number.isFinite(candidate.getTime())) return candidate.getTimezoneOffset();
     }
+    return new Date().getTimezoneOffset();
+  });
+
+  $effect(() => {
+    const target = machine.maintenanceUntil;
+    mounted = true;
+    maintenanceUntil = formatLocalDateTimeInput(target);
   });
 </script>
 
@@ -46,73 +51,73 @@
     {/if}
 
     <div class="identity">
-      <label
-        ><span>Name</span><input name="name" value={machine.name} maxlength="80" required /></label
-      >
-      <label
-        ><span>Expected host or IP</span><input
+      <label>
+        <span>Name</span><input name="name" value={machine.name} maxlength="80" required />
+      </label>
+      <label>
+        <span>Expected host or IP</span><input
           name="expectedHost"
           value={machine.expectedHost ?? ""}
           maxlength="253"
-        /></label
-      >
+        />
+      </label>
     </div>
-    <label
-      ><span>Description</span><textarea name="description" maxlength="500" rows="3"
+    <label>
+      <span>Description</span><textarea name="description" maxlength="500" rows="3"
         >{machine.description}</textarea
-      ></label
-    >
-    <label
-      ><span>Labels</span><textarea name="labels" rows="3">{labels}</textarea><small
-        >One key=value label per line, up to 20.</small
-      ></label
-    >
+      >
+    </label>
+    <label>
+      <span>Labels</span><textarea name="labels" rows="3">{labels}</textarea><small>
+        One key=value label per line, up to 20.
+      </small>
+    </label>
     <div class="intervals">
-      <label
-        ><span>Sample every</span><input
+      <label>
+        <span>Sample every</span><input
           type="number"
           name="samplingIntervalSeconds"
           value={machine.samplingIntervalSeconds}
           min="1"
           max="300"
           required
-        /><small>seconds</small></label
-      >
-      <label
-        ><span>Report every</span><input
+        /><small>seconds</small>
+      </label>
+      <label>
+        <span>Report every</span><input
           type="number"
           name="reportIntervalSeconds"
           value={machine.reportIntervalSeconds}
           min="60"
           max="900"
           required
-        /><small>divisible by sample interval</small></label
-      >
-      <label
-        ><span>Offline after</span><input
+        /><small>divisible by sample interval</small>
+      </label>
+      <label>
+        <span>Offline after</span><input
           type="number"
           name="offlineAfterSeconds"
           value={machine.offlineAfterSeconds}
           min="60"
           max="86400"
           required
-        /><small>seconds</small></label
-      >
+        /><small>seconds</small>
+      </label>
     </div>
     <div class="operations">
-      <label
-        ><span>Maintenance until</span><input
+      <label>
+        <span>Maintenance until</span><input
           type="datetime-local"
           name="maintenanceUntil"
           bind:value={maintenanceUntil}
-        /><small>Leave empty to clear the maintenance window.</small></label
-      >
+        /><small>Leave empty to clear the maintenance window.</small>
+      </label>
       <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
-      <label class="checkbox"
-        ><input type="checkbox" name="containersEnabled" checked={machine.containersEnabled} /><span
-          >Enable container monitoring</span
-        ></label
-      >
+      <label class="checkbox">
+        <input type="checkbox" name="containersEnabled" checked={machine.containersEnabled} /><span>
+          Enable container monitoring
+        </span>
+      </label>
     </div>
     <footer>
       <span>Current desired revision {machine.desiredConfigRevision}</span>

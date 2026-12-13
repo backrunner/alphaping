@@ -25,9 +25,9 @@
     <span><Radio size={13} />Checks</span><strong>{service.checkCount}</strong>
   </div>
   <div>
-    <span><Gauge size={13} />Current latency</span><strong
-      >{formatLatency(service.latencyMs)}</strong
-    >
+    <span><Gauge size={13} />Current latency</span><strong>
+      {formatLatency(service.latencyMs)}
+    </strong>
   </div>
   <div>
     <span><Clock3 size={13} />24 hour availability</span>
@@ -36,15 +36,15 @@
   </div>
   <div>
     <span>Last check</span><strong>{formatRelativeTime(service.lastCheckedAt)}</strong>
-    <small title={formatTimestamp(service.lastCheckedAt)}
-      >{formatTimestamp(service.lastCheckedAt)}</small
-    >
+    <small title={formatTimestamp(service.lastCheckedAt)}>
+      {formatTimestamp(service.lastCheckedAt)}
+    </small>
   </div>
   <div>
     <span>Current state since</span><strong>{formatRelativeTime(service.lastTransitionAt)}</strong>
-    <small title={formatTimestamp(service.lastTransitionAt)}
-      >{formatTimestamp(service.lastTransitionAt)}</small
-    >
+    <small title={formatTimestamp(service.lastTransitionAt)}>
+      {formatTimestamp(service.lastTransitionAt)}
+    </small>
   </div>
 </section>
 

@@ -23,15 +23,18 @@
       <h2>Audit log</h2>
       <p>Immutable workspace configuration and access changes.</p>
     </div>
-    <span><FileClock size={13} />{data.audit.total}{data.audit.totalCapped ? "+" : ""} entries</span
-    >
+    <span>
+      <FileClock size={13} />{data.audit.total}{data.audit.totalCapped ? "+" : ""} entries
+    </span>
   </header>
 
   <div class="table" role="table" aria-label="Workspace audit log">
     <div class="table__heading" role="row">
       <span role="columnheader">Time</span><span role="columnheader">Action</span><span
-        role="columnheader">Resource</span
-      ><span role="columnheader">Actor</span><span role="columnheader">Digests</span>
+        role="columnheader"
+      >
+        Resource
+      </span><span role="columnheader">Actor</span><span role="columnheader">Digests</span>
     </div>
     {#each data.audit.entries as entry (entry.id)}
       <div class="table__row" role="row">
