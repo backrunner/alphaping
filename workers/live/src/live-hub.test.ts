@@ -262,4 +262,95 @@ describe("LiveHub", () => {
     agent.send(new Uint8Array(16 * 1024 + 1).buffer);
     await expect(closed).resolves.toMatchObject({ code: 1009 });
   });
+
+  it("keeps an idle Agent connected while viewer demand starts and stops", async () => {
+    const agent = await connect(await agentTicket(14));
+    const openedAt = Date.now();
+    const idle = JSON.parse(String(await nextMessage(agent))) as {
+      active: boolean;
+      expiresAt: number;
+    };
+    expect(idle.active).toBe(false);
+    expect(idle.expiresAt).toBeGreaterThan(openedAt);
+    const viewerTicket = await signViewerLiveTicket(
+      { workspaceId: WORKSPACE, subjectId: "viewer-1", machinePk: 14 },
+      SECRET,
+    );
+    const viewer = await connect(viewerTicket.ticket);
+    expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: true });
+    viewer.close(1000);
+    expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: false });
+    expect(agent.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it("ignores CLOSING sockets during admission, viewer detection, and demand delivery", async () => {
+    const ticket = await agentTicket(19);
+    const firstAgent = await connect(ticket);
+    await nextMessage(firstAgent);
+    const secondAgent = await connect(ticket);
+    await nextMessage(secondAgent);
+
+    // At session limit (2 OPEN agent sockets), a 3rd connection is rejected with 429
+    const rejected = await exports.default.fetch(`https://live.example.test/v1/live/${WORKSPACE}`, {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": `alphaping.v1, alphaping.ticket.${ticket}`,
+      },
+    });
+    expect(rejected.status).toBe(429);
+
+    const viewerTicket = await signViewerLiveTicket(
+      { workspaceId: WORKSPACE, subjectId: "viewer-closing", machinePk: 19 },
+      SECRET,
+    );
+    await connect(viewerTicket.ticket);
+    await nextMessage(firstAgent);
+    await nextMessage(secondAgent);
+
+    let closingSendAttempts = 0;
+    let closingCloseAttempts = 0;
+    const stub = env.LIVE_HUBS.getByName(WORKSPACE);
+    await runInDurableObject(stub, (_instance, state) => {
+      const serverSockets = state.getWebSockets("topic:machine:19");
+      const serverAgent = serverSockets.find(
+        (candidate) =>
+          (candidate.deserializeAttachment() as { role?: string } | null)?.role === "agent",
+      );
+      const serverViewer = serverSockets.find(
+        (candidate) =>
+          (candidate.deserializeAttachment() as { role?: string } | null)?.role === "viewer",
+      );
+      if (!serverAgent || !serverViewer) throw new Error("missing server sockets");
+
+      Object.defineProperty(serverAgent, "readyState", {
+        value: WebSocket.CLOSING,
+        configurable: true,
+      });
+      Object.defineProperty(serverAgent, "send", {
+        value: () => {
+          closingSendAttempts += 1;
+          throw new Error("cannot send to closing socket");
+        },
+        configurable: true,
+      });
+      Object.defineProperty(serverAgent, "close", {
+        value: () => {
+          closingCloseAttempts += 1;
+        },
+        configurable: true,
+      });
+      Object.defineProperty(serverViewer, "readyState", {
+        value: WebSocket.CLOSING,
+        configurable: true,
+      });
+      return Promise.resolve();
+    });
+
+    // With 1 agent CLOSING and the viewer CLOSING, a replacement agent is admitted and sees active: false
+    const replacementAgent = await connect(ticket);
+    const demand = JSON.parse(String(await nextMessage(replacementAgent))) as { active: boolean };
+    expect(demand.active).toBe(false);
+    expect(closingSendAttempts).toBe(0);
+    expect(closingCloseAttempts).toBe(0);
+  });
 });

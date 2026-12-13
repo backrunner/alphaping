@@ -68,21 +68,21 @@ impl LiveHandle {
         sample: &MetricSample,
         now_ms: i64,
     ) -> Result<bool> {
-        let credential = self.credential_rx.borrow().clone();
-        let demand = self.demand_rx.borrow().clone();
-        let Some(credential) = credential else {
+        let demand = self.demand_rx.borrow();
+        if demand.expires_at_ms <= now_ms {
+            return Ok(false);
+        }
+        let credential = self.credential_rx.borrow();
+        let Some(credential) = credential.as_ref() else {
             return Ok(false);
         };
-        if credential.expires_at_ms <= now_ms
-            || demand.expires_at_ms <= now_ms
-            || demand.session_id != credential.session_id
-        {
+        if credential.expires_at_ms <= now_ms || demand.session_id != credential.session_id {
             return Ok(false);
         }
         let sequence = spool.next_live_sequence(&credential.session_id)?;
-        let bytes = frame::seal_live_snapshot(&credential, machine_pk, sequence, sample)?;
+        let bytes = frame::seal_live_snapshot(credential, machine_pk, sequence, sample)?;
         let outbound = OutboundFrame {
-            session_id: credential.session_id,
+            session_id: credential.session_id.clone(),
             bytes,
         };
         match self.outbound_tx.try_send(outbound) {

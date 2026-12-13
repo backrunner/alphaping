@@ -8,7 +8,7 @@ use rand::RngExt;
 use serde::Deserialize;
 use tokio::{
     sync::{mpsc, watch},
-    time::{Instant, MissedTickBehavior, interval_at, sleep, timeout},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 use tokio_tungstenite::{
     Connector, connect_async_tls_with_config,
@@ -25,6 +25,8 @@ use crate::{backoff::equal_jitter_delay, uploader::pq_tls_config};
 
 const MAX_SERVER_MESSAGE_BYTES: usize = 2 * 1024;
 const DEMAND_MAX_FUTURE_MS: i64 = 60_000;
+const PING_INTERVAL: Duration = Duration::from_secs(60);
+const PONG_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +37,21 @@ struct DemandMessage {
     session_id: String,
     active: bool,
     expires_at: i64,
+}
+
+impl DemandMessage {
+    fn active_until(&self, topic: &str, session_id: &str, now: i64) -> Result<i64> {
+        if self.kind != "demand" || self.topic != topic || self.session_id != session_id {
+            bail!("live demand message is invalid");
+        }
+        if !self.active || self.expires_at <= now {
+            return Ok(0);
+        }
+        if self.expires_at > now.saturating_add(DEMAND_MAX_FUTURE_MS) {
+            bail!("live demand expiry is invalid");
+        }
+        Ok(self.expires_at)
+    }
 }
 
 async fn wait_for_credential(
@@ -140,11 +157,9 @@ async fn run_live_session(
 
     let (mut writer, mut reader) = socket.split();
     let mut demand_expires_at = 0_i64;
-    let mut ping_tick = interval_at(
-        Instant::now() + Duration::from_secs(60),
-        Duration::from_secs(60),
-    );
-    ping_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut next_ping = Instant::now() + PING_INTERVAL;
+    let mut pong_deadline = None;
+    let mut ping_id = 0_u64;
     let session_id_text = URL_SAFE_NO_PAD.encode(&credential.session_id);
     let topic = format!("machine:{machine_pk}");
     loop {
@@ -168,15 +183,7 @@ async fn run_live_session(
                     Message::Text(text) => {
                         let now = unix_time_ms();
                         let demand: DemandMessage = serde_json::from_str(text.as_str())?;
-                        if demand.kind != "demand"
-                            || demand.topic != topic
-                            || demand.session_id != session_id_text
-                            || demand.expires_at < now
-                            || demand.expires_at > now.saturating_add(DEMAND_MAX_FUTURE_MS)
-                        {
-                            bail!("live demand message is invalid");
-                        }
-                        demand_expires_at = if demand.active { demand.expires_at } else { 0 };
+                        demand_expires_at = demand.active_until(&topic, &session_id_text, now)?;
                         demand_tx.send_replace(LiveDemand {
                             session_id: credential.session_id.clone(),
                             expires_at_ms: demand_expires_at,
@@ -186,7 +193,11 @@ async fn run_live_session(
                         timeout(Duration::from_secs(5), writer.send(Message::Pong(payload)))
                             .await.context("live WebSocket write timed out")??;
                     }
-                    Message::Pong(_) => {}
+                    Message::Pong(payload) => {
+                        if payload.as_ref() == ping_id.to_be_bytes() {
+                            pong_deadline = None;
+                        }
+                    }
                     Message::Close(_) => return Ok(()),
                     Message::Binary(_) | Message::Frame(_) => {
                         bail!("live server sent an unsupported message");
@@ -200,9 +211,16 @@ async fn run_live_session(
                         .await.context("live WebSocket write timed out")??;
                 }
             }
-            _ = ping_tick.tick() => {
-                timeout(Duration::from_secs(5), writer.send(Message::Ping(Vec::new().into())))
+            _ = sleep_until(pong_deadline.unwrap_or(next_ping)) => {
+                if pong_deadline.is_some() {
+                    bail!("live WebSocket pong timed out");
+                }
+                ping_id += 1;
+                timeout(Duration::from_secs(5), writer.send(Message::Ping(ping_id.to_be_bytes().to_vec().into())))
                     .await.context("live WebSocket write timed out")??;
+                let sent_at = Instant::now();
+                next_ping = sent_at + PING_INTERVAL;
+                pong_deadline = Some(sent_at + PONG_TIMEOUT);
             }
             _ = sleep(Duration::from_millis(u64::try_from(expires_in).unwrap_or(1))) => {
                 return Ok(());
@@ -217,4 +235,38 @@ fn unix_time_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DemandMessage;
+
+    #[test]
+    fn delayed_demand_messages_stop_streaming_without_reconnecting() {
+        let mut demand = DemandMessage {
+            kind: "demand".into(),
+            topic: "machine:7".into(),
+            session_id: "session".into(),
+            active: false,
+            expires_at: 1_000,
+        };
+        assert_eq!(
+            demand.active_until("machine:7", "session", 1_100).unwrap(),
+            0
+        );
+        demand.active = true;
+        assert_eq!(
+            demand.active_until("machine:7", "session", 1_100).unwrap(),
+            0
+        );
+        demand.expires_at = 31_100;
+        assert_eq!(
+            demand.active_until("machine:7", "session", 1_100).unwrap(),
+            31_100
+        );
+        assert!(demand.active_until("machine:8", "session", 1_100).is_err());
+        assert!(demand.active_until("machine:7", "other", 1_100).is_err());
+        demand.expires_at = 61_101;
+        assert!(demand.active_until("machine:7", "session", 1_100).is_err());
+    }
 }

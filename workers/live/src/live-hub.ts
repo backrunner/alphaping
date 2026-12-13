@@ -117,6 +117,7 @@ export class LiveHub extends DurableObject<Env> {
   private activeConnections(tag: string, role: SocketAttachment["role"], now: number): number {
     let active = 0;
     for (const socket of this.ctx.getWebSockets(tag)) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
       const current = attachment(socket);
       if (!current || current.expiresAt <= now) {
         socket.close(1008, "Ticket expired");
@@ -130,7 +131,7 @@ export class LiveHub extends DurableObject<Env> {
   private hasViewer(topic: string, excluded?: WebSocket): boolean {
     const now = Date.now();
     return this.ctx.getWebSockets(`topic:${topic}`).some((socket) => {
-      if (socket === excluded) return false;
+      if (socket === excluded || socket.readyState !== WebSocket.OPEN) return false;
       const current = attachment(socket);
       return current?.role === "viewer" && current.expiresAt > now;
     });
@@ -140,6 +141,7 @@ export class LiveHub extends DurableObject<Env> {
     const active = this.hasViewer(topic, excludedViewer);
     const now = Date.now();
     for (const socket of this.ctx.getWebSockets(`topic:${topic}`)) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
       const current = attachment(socket);
       if (current?.role !== "agent" || current.expiresAt <= now) continue;
       try {
@@ -149,7 +151,7 @@ export class LiveHub extends DurableObject<Env> {
             topic,
             sessionId: current.sessionId,
             active,
-            expiresAt: active ? now + DEMAND_TTL_MS : now,
+            expiresAt: now + DEMAND_TTL_MS,
           }),
         );
       } catch {
@@ -374,6 +376,7 @@ export class LiveHub extends DurableObject<Env> {
       }
       const projection = JSON.stringify(snapshot);
       for (const viewer of this.ctx.getWebSockets(`topic:${current.topics[0]}`)) {
+        if (viewer.readyState !== WebSocket.OPEN) continue;
         const viewerAttachment = attachment(viewer);
         if (
           viewerAttachment?.role === "viewer" &&
