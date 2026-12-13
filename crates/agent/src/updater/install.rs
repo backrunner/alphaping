@@ -46,28 +46,48 @@ async fn install_verified_binary_at(
         .parent()
         .context("running Agent binary has no parent directory")?;
     let temporary = parent.join(format!(".alphaping-agent-{}.new", Uuid::now_v7()));
-    write_executable(&temporary, bytes)?;
-    if let Err(error) = verify_binary_version(&temporary, expected_version).await {
+    let result = stage_and_install(current, &temporary, bytes, config_path, expected_version).await;
+    if result.is_err() {
         let _ = fs::remove_file(&temporary);
-        return Err(error);
     }
-    if let Err(error) = self_test(&temporary, config_path).await {
-        let _ = fs::remove_file(&temporary);
-        return Err(error.context("candidate Agent failed its pre-install health check"));
-    }
+    result
+}
+
+async fn stage_and_install(
+    current: &Path,
+    temporary: &Path,
+    bytes: &[u8],
+    config_path: &Path,
+    expected_version: &str,
+) -> Result<()> {
+    let parent = current
+        .parent()
+        .context("running Agent binary has no parent directory")?;
+    write_executable(temporary, bytes)?;
+    verify_binary_version(temporary, expected_version).await?;
+    self_test(temporary, config_path)
+        .await
+        .context("candidate Agent failed its pre-install health check")?;
 
     #[cfg(unix)]
     {
         let previous = parent.join("alphaping-agent.previous");
         let previous_temporary =
             parent.join(format!(".alphaping-agent-{}.previous", Uuid::now_v7()));
-        fs::copy(current, &previous_temporary)
-            .context("cannot copy the current Agent binary for rollback")?;
-        fs::File::open(&previous_temporary)?.sync_all()?;
-        fs::rename(&previous_temporary, &previous)
-            .context("cannot preserve the current Agent binary for rollback")?;
+        let backup = (|| -> Result<()> {
+            fs::copy(current, &previous_temporary)
+                .context("cannot copy the current Agent binary for rollback")?;
+            fs::File::open(&previous_temporary)?.sync_all()?;
+            fs::rename(&previous_temporary, &previous)
+                .context("cannot preserve the current Agent binary for rollback")?;
+            Ok(())
+        })();
+        if backup.is_err() {
+            let _ = fs::remove_file(&previous_temporary);
+        }
+        backup?;
         sync_directory(parent)?;
-        if let Err(error) = fs::rename(&temporary, current) {
+        if let Err(error) = fs::rename(temporary, current) {
             return Err(error).context("cannot atomically install the Agent update");
         }
         if let Err(error) = sync_directory(parent) {
@@ -97,7 +117,7 @@ async fn install_verified_binary_at(
             .arg("--current")
             .arg(current)
             .arg("--candidate")
-            .arg(&temporary)
+            .arg(temporary)
             .arg("--config")
             .arg(config_path)
             .arg("--version")
@@ -113,7 +133,11 @@ async fn install_verified_binary_at(
 
 #[cfg(windows)]
 pub async fn apply_windows_update(arguments: &[std::ffi::OsString]) -> Result<()> {
-    use tokio::time::{Duration, sleep};
+    use tokio::time::sleep;
+    use windows_service::{
+        service::{ServiceAccess, ServiceState},
+        service_manager::{ServiceManager, ServiceManagerAccess},
+    };
 
     let mut current = None;
     let mut candidate = None;
@@ -137,62 +161,97 @@ pub async fn apply_windows_update(arguments: &[std::ffi::OsString]) -> Result<()
     let candidate = candidate.context("--candidate is required")?;
     let config = config.context("--config is required")?;
     let version = version.context("--version is required")?;
-    let previous = current.with_extension("previous.exe");
-    for _ in 0..240 {
-        if previous.exists() {
-            let _ = fs::remove_file(&previous);
+    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let service =
+        manager.open_service(crate::service::SERVICE_NAME, ServiceAccess::QUERY_STATUS)?;
+    if let Err(error) = timeout(CANDIDATE_CHECK_TIMEOUT, async {
+        while service.query_status()?.current_state != ServiceState::Stopped {
+            sleep(Duration::from_millis(250)).await;
         }
-        match fs::rename(&current, &previous) {
-            Ok(()) => break,
-            Err(_) => sleep(Duration::from_millis(250)).await,
+        Ok::<_, windows_service::Error>(())
+    })
+    .await
+    .context("timed out waiting for the Windows Agent service to stop")
+    .and_then(|inner| inner.map_err(anyhow::Error::from))
+    {
+        let _ = fs::remove_file(&candidate);
+        return Err(error);
+    }
+    let previous = current.with_extension("previous.exe");
+    match fs::remove_file(&previous) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            let _ = fs::remove_file(&candidate);
+            start_windows_service(&service).await?;
+            return Err(error).context("could not clear the previous Agent backup");
         }
     }
-    if !previous.exists() {
-        bail!("timed out waiting for the Windows Agent service to stop");
+    if let Err(error) = fs::rename(&current, &previous) {
+        let _ = fs::remove_file(&candidate);
+        start_windows_service(&service).await?;
+        return Err(error).context("could not preserve the active Agent for rollback");
     }
     if let Err(error) = fs::rename(&candidate, &current) {
-        let _ = fs::rename(&previous, &current);
+        let _ = fs::remove_file(&candidate);
+        fs::rename(&previous, &current).context("could not restore the active Agent")?;
+        start_windows_service(&service).await?;
         return Err(error).context("cannot install the Windows Agent update");
     }
     if let Err(error) = verify_binary_version(&current, &version).await {
         let _ = fs::remove_file(&current);
         fs::rename(&previous, &current).context("cannot roll back the Windows Agent update")?;
-        let _ = start_windows_service().await;
+        start_windows_service(&service).await?;
         return Err(error.context("Windows Agent update reported an unexpected version"));
     }
     if let Err(error) = self_test(&current, &config).await {
         let _ = fs::remove_file(&current);
         fs::rename(&previous, &current).context("cannot roll back the Windows Agent update")?;
-        let _ = start_windows_service().await;
+        start_windows_service(&service).await?;
         return Err(error.context("Windows Agent update failed health check and was rolled back"));
     }
-    let restart_failure = match start_windows_service().await {
-        Ok(status) if status.success() => return Ok(()),
-        Ok(status) => format!("returned {status}"),
-        Err(error) => format!("failed: {error:#}"),
-    };
-    let _ = fs::remove_file(&current);
-    fs::rename(&previous, &current)
-        .context("Windows Agent service restart failed and rollback failed")?;
-    let rollback_status = start_windows_service()
-        .await
-        .context("previous Windows Agent binary was restored but could not be restarted")?;
-    if !rollback_status.success() {
-        bail!(
-            "Windows Agent service restart {restart_failure}; rollback restart returned {rollback_status}"
-        );
+    if let Err(error) = start_windows_service(&service).await {
+        if service.query_status()?.current_state != ServiceState::Stopped {
+            return Err(error).context("updated Agent did not reach the running state");
+        }
+        fs::remove_file(&current).context("could not remove the failed Windows Agent update")?;
+        fs::rename(&previous, &current)
+            .context("Windows Agent service restart failed and rollback failed")?;
+        start_windows_service(&service)
+            .await
+            .context("previous Windows Agent binary was restored but could not be restarted")?;
+        return Err(error).context("Windows Agent service failed to start and was rolled back");
     }
-    bail!("Windows Agent service restart {restart_failure}; previous binary restored")
+    Ok(())
 }
 
 #[cfg(windows)]
-async fn start_windows_service() -> Result<std::process::ExitStatus> {
+async fn start_windows_service(service: &windows_service::service::Service) -> Result<()> {
+    use windows_service::service::ServiceState;
+
     let mut command = Command::new("sc.exe");
-    command.args(["start", "AlphaPingAgent"]).kill_on_drop(true);
-    timeout(CANDIDATE_CHECK_TIMEOUT, command.status())
-        .await
-        .context("Windows Agent service restart timed out")?
-        .context("cannot restart the Windows Agent service")
+    command
+        .args(["start", crate::service::SERVICE_NAME])
+        .kill_on_drop(true);
+    timeout(CANDIDATE_CHECK_TIMEOUT, async {
+        let status = command
+            .status()
+            .await
+            .context("cannot restart the Windows Agent service")?;
+        if !status.success() {
+            bail!("Windows Agent service start returned {status}");
+        }
+        loop {
+            let status = service.query_status()?;
+            match status.current_state {
+                ServiceState::Running => return Ok(()),
+                ServiceState::StartPending => tokio::time::sleep(Duration::from_millis(250)).await,
+                state => bail!("Windows Agent service entered state {state:?}"),
+            }
+        }
+    })
+    .await
+    .context("Windows Agent service restart timed out")?
 }
 
 fn write_executable(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -215,6 +274,18 @@ async fn self_test(binary: &Path, config_path: &Path) -> Result<()> {
     self_test_with_timeout(binary, config_path, CANDIDATE_CHECK_TIMEOUT).await
 }
 
+fn configure_candidate_env(command: &mut Command) {
+    command
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default());
+    #[cfg(windows)]
+    for key in ["SystemRoot", "windir", "ProgramData", "TEMP", "TMP"] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+}
+
 async fn self_test_with_timeout(
     binary: &Path,
     config_path: &Path,
@@ -225,9 +296,8 @@ async fn self_test_with_timeout(
         .arg("self-test")
         .arg("--config")
         .arg(config_path)
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .kill_on_drop(true);
+    configure_candidate_env(&mut command);
     let status = timeout(duration, async {
         spawn_candidate(&mut command).await?.wait().await
     })
@@ -244,12 +314,11 @@ async fn verify_binary_version(binary: &Path, expected_version: &str) -> Result<
     let mut command = Command::new(binary);
     command
         .arg("--version")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    configure_candidate_env(&mut command);
     let output = timeout(CANDIDATE_CHECK_TIMEOUT, async {
         spawn_candidate(&mut command)
             .await?

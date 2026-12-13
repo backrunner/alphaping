@@ -130,6 +130,9 @@ impl TrustedRoot {
         expected_type: &str,
         now_ms: i64,
     ) -> Result<T> {
+        if self.expires_at_ms <= now_ms {
+            bail!("update root metadata has expired");
+        }
         if bytes.len() > 256 * 1024 {
             bail!("update metadata is too large");
         }

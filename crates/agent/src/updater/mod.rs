@@ -10,10 +10,10 @@ use std::{
 use anyhow::{Context, Result};
 use semver::Version;
 
-use crate::{config::AgentConfig, uploader::pq_client};
+use crate::config::AgentConfig;
 
 use self::{
-    client::{MetadataVersions, UpdateClient},
+    client::{MetadataVersions, UpdateClient, update_http_client},
     install::install_verified_binary,
     metadata::embedded_root,
 };
@@ -52,7 +52,7 @@ impl Updater {
         let root = embedded_root(now_ms)?;
         let state_path = Path::new(&config.spool_path).with_extension("update-state.json");
         Ok(Self {
-            client: UpdateClient::new(pq_client()?, root, config.agent_id.clone()),
+            client: UpdateClient::new(update_http_client()?, root, config.agent_id.clone()),
             config_path: config_path.to_path_buf(),
             state_path,
             channel: config.update_channel.clone(),

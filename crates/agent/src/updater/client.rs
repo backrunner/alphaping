@@ -1,8 +1,13 @@
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail};
 use futures_util::StreamExt;
-use reqwest::Client;
+use reqwest::{Client, redirect};
+use rustls::{ClientConfig, RootCertStore, crypto::aws_lc_rs};
 use semver::Version;
 use sha2::{Digest, Sha256};
 
@@ -13,6 +18,32 @@ use super::metadata::{
 const RELEASE_BASE_URL: &str = "https://github.com/BackRunner/alphaping/releases/latest/download";
 const MAX_METADATA_BYTES: usize = 256 * 1024;
 const MAX_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
+const METADATA_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const ARTIFACT_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
+
+pub fn update_http_client() -> Result<Client> {
+    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+        .with_safe_default_protocol_versions()
+        .context("failed to configure updater TLS versions")?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Client::builder()
+        .use_preconfigured_tls(tls)
+        .connect_timeout(Duration::from_secs(10))
+        .redirect(redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("update download exceeded redirect limit");
+            }
+            let url = attempt.url();
+            if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+                return attempt.error("update redirect requires HTTPS without credentials");
+            }
+            attempt.follow()
+        }))
+        .build()
+        .context("failed to initialize updater HTTP client")
+}
 
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct MetadataVersions {
@@ -207,7 +238,12 @@ impl UpdateClient {
         let mut request = self
             .http
             .get(format!("{}/{path}", self.base_url.trim_end_matches('/')))
-            .header("accept", "application/octet-stream");
+            .header("accept", "application/octet-stream")
+            .timeout(if cache_metadata {
+                METADATA_REQUEST_TIMEOUT
+            } else {
+                ARTIFACT_REQUEST_TIMEOUT
+            });
         if let Some(cached) = &cached {
             request = request.header("if-none-match", &cached.etag);
         }
