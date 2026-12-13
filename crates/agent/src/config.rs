@@ -185,11 +185,20 @@ impl AgentConfig {
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
+        if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+            bail!("refusing to write Agent config through a symlink");
+        }
         self.validate()?;
         let stored = config_for_storage(self)?;
-        if let Some(parent) = path.parent() {
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            let created_parent = !parent.exists();
             fs::create_dir_all(parent)?;
-            set_directory_permissions(parent)?;
+            if created_parent {
+                set_directory_permissions(parent)?;
+            }
         }
         let temporary = path.with_extension(format!("tmp-{}", uuid::Uuid::now_v7()));
         let mut options = OpenOptions::new();

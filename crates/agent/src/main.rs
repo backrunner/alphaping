@@ -151,8 +151,14 @@ async fn run_enrollment(arguments: &[std::ffi::OsString]) -> Result<()> {
         pinned_version: None,
     };
     let config = preferred_credential_storage(config);
-    let _spool = Spool::create(&config.spool_path, initial_client_sequence)?;
-    config.save(&config_path)?;
+    let spool = Spool::create(&config.spool_path, initial_client_sequence)?;
+    if let Err(error) = config.save(&config_path) {
+        drop(spool);
+        let _ = std::fs::remove_file(&config.spool_path);
+        let _ = std::fs::remove_file(format!("{}-wal", config.spool_path));
+        let _ = std::fs::remove_file(format!("{}-shm", config.spool_path));
+        return Err(error);
+    }
     info!(path = %config_path.display(), "agent enrollment completed");
     Ok(())
 }
@@ -182,12 +188,23 @@ fn default_spool_path() -> String {
     }
     #[cfg(target_os = "macos")]
     {
-        "/Library/Application Support/AlphaPing/spool.db".to_owned()
+        let prefix = install_root_prefix();
+        format!("{prefix}/Library/Application Support/AlphaPing/spool.db")
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        "/var/lib/alphaping/spool.db".to_owned()
+        let prefix = install_root_prefix();
+        format!("{prefix}/var/lib/alphaping/spool.db")
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn install_root_prefix() -> String {
+    std::env::var("ALPHAPING_INSTALL_ROOT")
+        .ok()
+        .filter(|value| value.starts_with('/'))
+        .map(|value| value.trim_end_matches('/').to_owned())
+        .unwrap_or_default()
 }
 
 fn now_ms() -> Result<i64> {

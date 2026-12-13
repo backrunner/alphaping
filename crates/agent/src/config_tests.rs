@@ -58,6 +58,48 @@ fn keychain_config_redacts_inline_credentials() {
     assert_eq!(stored.nonce_prefix_hex, hex::encode([2; 4]));
 }
 
+#[cfg(unix)]
+#[test]
+fn save_preserves_existing_parent_directory_permissions_and_creates_new_ones_privately() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir().expect("temporary directory");
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("set existing parent mode");
+    let existing_child = directory.path().join("agent.toml");
+    config()
+        .save(&existing_child)
+        .expect("save in existing dir");
+    assert_eq!(
+        std::fs::metadata(directory.path())
+            .expect("existing parent metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755
+    );
+    assert_eq!(
+        std::fs::metadata(&existing_child)
+            .expect("config file metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+
+    let created_parent = directory.path().join("private-subdir");
+    let nested = created_parent.join("agent.toml");
+    config().save(&nested).expect("save in newly created dir");
+    assert_eq!(
+        std::fs::metadata(&created_parent)
+            .expect("created parent metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o700
+    );
+}
+
 #[cfg(windows)]
 #[test]
 fn protected_config_reloads_with_lf_crlf_or_no_final_newline() {

@@ -45,10 +45,13 @@ pub fn build_enrollment_proof(token: &str, machine_claim_id: &str) -> Result<Enr
         supported_protocol_versions: vec![PROTOCOL_VERSION],
         pq_hybrid: true,
         signature: Vec::new(),
-        hostname: sysinfo::System::host_name().unwrap_or_default(),
-        os_name: sysinfo::System::name().unwrap_or_default(),
-        os_version: sysinfo::System::os_version().unwrap_or_default(),
-        kernel_version: sysinfo::System::kernel_version().unwrap_or_default(),
+        hostname: sanitize_system_text(&sysinfo::System::host_name().unwrap_or_default(), 253),
+        os_name: sanitize_system_text(&sysinfo::System::name().unwrap_or_default(), 64),
+        os_version: sanitize_system_text(&sysinfo::System::os_version().unwrap_or_default(), 128),
+        kernel_version: sanitize_system_text(
+            &sysinfo::System::kernel_version().unwrap_or_default(),
+            128,
+        ),
     };
     request.signature = SigningKey::from_bytes(&identity_private_key)
         .sign(&encode_message(&request))
@@ -60,6 +63,15 @@ pub fn build_enrollment_proof(token: &str, machine_claim_id: &str) -> Result<Enr
     })
 }
 
+fn sanitize_system_text(value: &str, max_bytes: usize) -> String {
+    let cleaned: String = value.chars().filter(|ch| !ch.is_control()).collect();
+    if cleaned.len() <= max_bytes {
+        cleaned
+    } else {
+        cleaned[..cleaned.floor_char_boundary(max_bytes)].to_owned()
+    }
+}
+
 pub fn validate_enrollment_response(
     enrollment: &EnrollmentResponse,
     machine_claim_id: &str,
@@ -67,10 +79,14 @@ pub fn validate_enrollment_response(
     if enrollment.agent_id.is_empty()
         || enrollment.data_key.len() != 32
         || enrollment.nonce_prefix.len() != 4
-        || enrollment.sample_interval_seconds < 1
-        || enrollment.report_interval_seconds < 60
+        || !(1..=300).contains(&enrollment.sample_interval_seconds)
+        || !(60..=900).contains(&enrollment.report_interval_seconds)
+        || !enrollment
+            .report_interval_seconds
+            .is_multiple_of(enrollment.sample_interval_seconds)
         || enrollment.machine_claim_id != machine_claim_id
         || enrollment.initial_client_sequence == 0
+        || enrollment.initial_client_sequence > alphaping_protocol::MAX_SEQUENCE
         || enrollment.max_envelope_bytes as usize != MAX_ENVELOPE_BYTES
     {
         bail!("enrollment response is invalid");
