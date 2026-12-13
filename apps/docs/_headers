@@ -1,0 +1,8 @@
+# Cloudflare serves prerendered pages without running src/hooks.server.ts.
+# Keep this policy in sync with the headers for dynamic responses.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=()
+  Cross-Origin-Opener-Policy: same-origin
