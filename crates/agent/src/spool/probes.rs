@@ -121,6 +121,9 @@ impl Spool {
     }
 
     pub fn append_probe_result(&self, result: &ProbeResult, now_ms: i64) -> Result<bool> {
+        if result.nominal_slot_ms <= 0 || result.observed_at_ms <= 0 {
+            bail!("probe result timestamp must be positive");
+        }
         let nominal_minute = result.nominal_slot_ms.div_euclid(60_000) * 60_000;
         let inserted = self.connection.execute(
             "INSERT OR IGNORE INTO probe_results

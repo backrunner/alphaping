@@ -1,13 +1,51 @@
 use alphaping_protocol::v1::{ProbeAssertion, ProbeState};
 use jsonpath_rust::JsonPath;
-use regex::Regex;
+use regex::RegexBuilder;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
+
+const MAX_REGEX_COMPILED_BYTES: usize = 256 * 1024;
 
 pub struct AssertionFailure {
     pub state: ProbeState,
     pub code: String,
     pub summary: String,
+}
+
+pub fn validate(assertions: &[ProbeAssertion]) -> bool {
+    assertions.iter().all(|assertion| {
+        if !matches!(assertion.source.as_str(), "header" | "body" | "jsonpath")
+            || !matches!(assertion.severity.as_str(), "degraded" | "down")
+            || assertion.selector.len() > 512
+            || assertion.expected_json.len() > 4_096
+        {
+            return false;
+        }
+        if assertion.source == "jsonpath" && Value::Null.query(&assertion.selector).is_err() {
+            return false;
+        }
+        if assertion.operator == "exists" {
+            return assertion.expected_json.is_empty()
+                || serde_json::from_slice::<Value>(&assertion.expected_json).is_ok();
+        }
+        let Ok(expected) = serde_json::from_slice::<Value>(&assertion.expected_json) else {
+            return false;
+        };
+        match assertion.operator.as_str() {
+            "equals" | "contains" => true,
+            "matches" => expected
+                .as_str()
+                .is_some_and(|pattern| compile_regex(pattern).is_ok()),
+            "type" => expected.as_str().is_some_and(|kind| {
+                matches!(
+                    kind,
+                    "null" | "boolean" | "number" | "string" | "array" | "object"
+                )
+            }),
+            "greater_than" | "less_than" => expected.as_f64().is_some(),
+            _ => false,
+        }
+    })
 }
 
 pub fn evaluate(
@@ -16,42 +54,60 @@ pub fn evaluate(
     body: &[u8],
 ) -> Result<Option<AssertionFailure>, ()> {
     let text = std::str::from_utf8(body).unwrap_or_default();
-    let mut json = None;
+    let mut json: Option<Result<Value, ()>> = None;
     let mut failure = None;
     for (index, assertion) in assertions.iter().enumerate() {
-        let expected: Value = serde_json::from_slice(&assertion.expected_json).map_err(|_| ())?;
-        let values = match assertion.source.as_str() {
-            "header" => headers
-                .get(&assertion.selector)
-                .and_then(|value| value.to_str().ok())
-                .map(|value| vec![Value::String(value.to_owned())])
-                .unwrap_or_default(),
-            "body" => vec![Value::String(text.to_owned())],
-            "jsonpath" => {
-                let document = match json.as_ref() {
-                    Some(document) => document,
-                    None => {
-                        json = Some(serde_json::from_slice::<Value>(body).map_err(|_| ())?);
-                        json.as_ref().ok_or(())?
-                    }
-                };
-                document
-                    .query(&assertion.selector)
-                    .map_err(|_| ())?
-                    .into_iter()
-                    .cloned()
-                    .collect()
-            }
-            _ => return Err(()),
-        };
-        if assertion_matches(&values, &assertion.operator, &expected)? {
-            continue;
-        }
         let state = match assertion.severity.as_str() {
             "degraded" => ProbeState::Degraded,
             "down" => ProbeState::Down,
             _ => return Err(()),
         };
+        let expected = if assertion.operator == "exists" && assertion.expected_json.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&assertion.expected_json).map_err(|_| ())?
+        };
+        let matched = match assertion.source.as_str() {
+            "header" => {
+                let values = headers
+                    .get(&assertion.selector)
+                    .and_then(|value| value.to_str().ok())
+                    .map(|value| vec![Value::String(value.to_owned())])
+                    .unwrap_or_default();
+                assertion_matches(&values, &assertion.operator, &expected)?
+            }
+            "body" => {
+                let values = [Value::String(text.to_owned())];
+                assertion_matches(&values, &assertion.operator, &expected)?
+            }
+            "jsonpath" => {
+                if Value::Null.query(&assertion.selector).is_err() {
+                    return Err(());
+                }
+                let parsed = json
+                    .get_or_insert_with(|| serde_json::from_slice::<Value>(body).map_err(|_| ()));
+                match parsed {
+                    Ok(document) => {
+                        let values: Vec<Value> = document
+                            .query(&assertion.selector)
+                            .map_err(|_| ())?
+                            .into_iter()
+                            .cloned()
+                            .collect();
+                        assertion_matches(&values, &assertion.operator, &expected)?
+                    }
+                    Err(()) => {
+                        // Validate operator syntax even when the response body is non-JSON.
+                        let _ = assertion_matches(&[], &assertion.operator, &expected)?;
+                        false
+                    }
+                }
+            }
+            _ => return Err(()),
+        };
+        if matched {
+            continue;
+        }
         let candidate = AssertionFailure {
             state,
             code: format!("assertion_{}_failed", assertion.source),
@@ -67,12 +123,21 @@ pub fn evaluate(
     Ok(failure)
 }
 
+fn compile_regex(pattern: &str) -> Result<regex::Regex, regex::Error> {
+    RegexBuilder::new(pattern)
+        .size_limit(MAX_REGEX_COMPILED_BYTES)
+        .dfa_size_limit(MAX_REGEX_COMPILED_BYTES)
+        .build()
+}
+
 fn assertion_matches(values: &[Value], operator: &str, expected: &Value) -> Result<bool, ()> {
-    if operator == "exists" {
-        return Ok(!values.is_empty());
+    match operator {
+        "exists" => return Ok(!values.is_empty()),
+        "equals" | "contains" | "matches" | "type" | "greater_than" | "less_than" => {}
+        _ => return Err(()),
     }
     Ok(values.iter().any(|value| match operator {
-        "equals" => value == expected || string_value(value) == string_value(expected),
+        "equals" => value == expected,
         "contains" => match (value, expected) {
             (Value::String(value), Value::String(expected)) => value.contains(expected),
             (Value::Array(values), expected) => values.contains(expected),
@@ -80,7 +145,7 @@ fn assertion_matches(values: &[Value], operator: &str, expected: &Value) -> Resu
         },
         "matches" => match (string_value(value), expected.as_str()) {
             (Some(value), Some(pattern)) => {
-                Regex::new(pattern).is_ok_and(|regex| regex.is_match(value))
+                compile_regex(pattern).is_ok_and(|regex| regex.is_match(value))
             }
             _ => false,
         },
@@ -191,6 +256,29 @@ mod tests {
                 .expect("valid assertions")
                 .is_none()
         );
+        let failed = evaluate(&assertions, &headers, br#"{"data":{"ready":false}}"#)
+            .expect("valid boolean mismatch")
+            .expect("false != true must fail");
+        assert_eq!(failed.code, "assertion_jsonpath_failed");
+
+        let degraded = vec![ProbeAssertion {
+            source: "jsonpath".to_owned(),
+            operator: "equals".to_owned(),
+            selector: "$.code".to_owned(),
+            expected_json: b"200".to_vec(),
+            severity: "degraded".to_owned(),
+        }];
+        let numeric_mismatch = evaluate(&degraded, &headers, br#"{"code":503}"#)
+            .expect("valid numeric mismatch")
+            .expect("503 != 200 must fail");
+        assert_eq!(numeric_mismatch.state, super::ProbeState::Degraded);
+        assert_eq!(numeric_mismatch.code, "assertion_jsonpath_failed");
+
+        let non_json = evaluate(&degraded, &headers, b"<html>maintenance</html>")
+            .expect("non-JSON response should fail assertion instead of invalid_config")
+            .expect("non-JSON response must fail jsonpath assertion");
+        assert_eq!(non_json.state, super::ProbeState::Degraded);
+        assert_eq!(non_json.code, "assertion_jsonpath_failed");
     }
 
     #[test]

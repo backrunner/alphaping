@@ -4,7 +4,10 @@ mod icmp;
 mod tcp;
 mod tls;
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use alphaping_protocol::{
     encode_message,
@@ -13,7 +16,8 @@ use alphaping_protocol::{
 use anyhow::{Context, Result, bail};
 use tokio::{
     sync::{mpsc, watch},
-    time::{MissedTickBehavior, interval, sleep},
+    task::JoinSet,
+    time::sleep,
 };
 
 const MAX_PROBE_TASKS: usize = 32;
@@ -120,6 +124,7 @@ pub fn validate_config(config: &AgentConfigSnapshot) -> Result<()> {
                     && parse_url(&request.url).is_ok()
                     && request.headers.len() <= 32
                     && request.assertions.len() <= 20
+                    && assertions::validate(&request.assertions)
                     && request.body.len() <= 16_384
                     && request.max_redirects <= 3
                     && request.max_response_bytes <= 262_144 => {}
@@ -143,41 +148,74 @@ async fn run_scheduler(
     mut config_receiver: watch::Receiver<AgentConfigSnapshot>,
     result_sender: mpsc::Sender<ProbeResult>,
 ) {
-    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_PROBES));
-    let mut last_slots = HashMap::<(String, u64), i64>::new();
-    let mut tick = interval(Duration::from_millis(250));
-    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut running = JoinSet::new();
+    let mut active = HashSet::new();
+    let mut last_slots = HashMap::<(u64, u64), i64>::new();
+    let mut config = config_receiver.borrow_and_update().clone();
     loop {
-        tokio::select! {
-            _ = tick.tick() => {
-                let now_ms = unix_time_ms();
-                let config = config_receiver.borrow().clone();
-                last_slots.retain(|(check_id, revision), _| config.probe_tasks.iter().any(|task| {
-                    task.check_id == *check_id && task.config_revision == *revision
-                }));
-                for task in config.probe_tasks {
-                    let slot_ms = due_slot_ms(now_ms, &task);
-                    let key = (task.check_id.clone(), task.config_revision);
-                    if last_slots.get(&key).is_some_and(|last| *last >= slot_ms) {
-                        continue;
-                    }
-                    let Ok(permit) = semaphore.clone().try_acquire_owned() else {
-                        break;
-                    };
-                    last_slots.insert(key, slot_ms);
-                    let sender = result_sender.clone();
-                    let executor = agent_id.clone();
-                    tokio::spawn(async move {
-                        let _permit = permit;
-                        let result = execute_task(&executor, task, slot_ms).await;
-                        let _ = sender.send(result).await;
-                    });
+        let now_ms = unix_time_ms();
+        let mut next_due_ms = None;
+        if running.len() < MAX_CONCURRENT_PROBES {
+            let mut due = Vec::new();
+            for task in &config.probe_tasks {
+                if active.contains(&task.check_pk) {
+                    continue;
+                }
+                let slot_ms = due_slot_ms(now_ms, task);
+                let key = (task.check_pk, task.config_revision);
+                let last_slot = last_slots.get(&key).copied().unwrap_or(i64::MIN);
+                if slot_ms > last_slot {
+                    due.push((last_slot, slot_ms, task));
+                } else {
+                    let next_slot =
+                        last_slot.saturating_add(i64::from(task.interval_seconds) * 1_000);
+                    next_due_ms =
+                        Some(next_due_ms.map_or(next_slot, |other: i64| other.min(next_slot)));
                 }
             }
+            due.sort_by_key(|(last_slot, _, _)| *last_slot);
+            for (_, slot_ms, task) in due.into_iter().take(MAX_CONCURRENT_PROBES - running.len()) {
+                last_slots.insert((task.check_pk, task.config_revision), slot_ms);
+                active.insert(task.check_pk);
+                let sender = result_sender.clone();
+                let executor = agent_id.clone();
+                let task = task.clone();
+                running.spawn(async move {
+                    let result = execute_task(&executor, &task, slot_ms).await;
+                    let _ = sender.send(result).await;
+                    task.check_pk
+                });
+            }
+        }
+        tokio::select! {
+            _ = async {
+                if let Some(due_ms) = next_due_ms {
+                    // Revisit long waits periodically in case wall time is corrected.
+                    sleep(Duration::from_millis(due_ms.saturating_sub(now_ms).clamp(0, 60_000) as u64)).await;
+                }
+            }, if next_due_ms.is_some() && running.len() < MAX_CONCURRENT_PROBES => {}
+            completion = running.join_next(), if !running.is_empty() => {
+                match completion {
+                    Some(Ok(check_pk)) => { active.remove(&check_pk); }
+                    Some(Err(error)) => {
+                        tracing::error!(%error, "Agent probe task failed");
+                        // Join failures should never leave a check permanently marked as active.
+                        running.abort_all();
+                        while running.join_next().await.is_some() {}
+                        active.clear();
+                    }
+                    None => {}
+                }
+            }
+            _ = result_sender.closed() => break,
             changed = config_receiver.changed() => {
                 if changed.is_err() {
                     break;
                 }
+                config = config_receiver.borrow_and_update().clone();
+                last_slots.retain(|key, _| config.probe_tasks.iter().any(|task| {
+                    *key == (task.check_pk, task.config_revision)
+                }));
             }
         }
     }
@@ -197,7 +235,7 @@ fn due_slot_ms(now_ms: i64, task: &ProbeTask) -> i64 {
     (now_ms - phase_ms).div_euclid(interval_ms) * interval_ms + phase_ms
 }
 
-async fn execute_task(agent_id: &str, task: ProbeTask, nominal_slot_ms: i64) -> ProbeResult {
+async fn execute_task(agent_id: &str, task: &ProbeTask, nominal_slot_ms: i64) -> ProbeResult {
     let timeout = Duration::from_millis(u64::from(task.timeout_ms));
     let retry_count = task.retry_count.unwrap_or(0);
     let mut retries = 0;
@@ -220,7 +258,7 @@ async fn execute_task(agent_id: &str, task: ProbeTask, nominal_slot_ms: i64) -> 
     identity.update(&nominal_slot_ms.to_be_bytes());
     ProbeResult {
         execution_id: identity.finalize().as_bytes().to_vec(),
-        check_id: task.check_id,
+        check_id: task.check_id.clone(),
         check_pk: task.check_pk,
         service_pk: task.service_pk,
         workspace_pk: task.workspace_pk,
@@ -231,7 +269,9 @@ async fn execute_task(agent_id: &str, task: ProbeTask, nominal_slot_ms: i64) -> 
         state: outcome.state as i32,
         latency_ms: outcome.latency_ms,
         failure_code: outcome.failure_code,
-        failure_summary: outcome.failure_summary.chars().take(160).collect(),
+        failure_summary: outcome.failure_summary
+            [..outcome.failure_summary.floor_char_boundary(160)]
+            .to_owned(),
     }
 }
 

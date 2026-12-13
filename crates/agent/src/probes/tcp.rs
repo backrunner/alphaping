@@ -48,7 +48,19 @@ pub async fn execute(request: &TcpProbeRequest, timeout: Duration) -> ProbeOutco
         )
         .await
         {
-            Ok(Ok(mut stream)) => exchange(&mut stream, request).await,
+            Ok(Ok(mut stream)) => {
+                let exchange_budget = timeout.saturating_sub(started.elapsed());
+                if exchange_budget.is_zero() {
+                    Err("timeout")
+                } else {
+                    match tokio::time::timeout(exchange_budget, exchange(&mut stream, request))
+                        .await
+                    {
+                        Ok(result) => result,
+                        Err(_) => Err("timeout"),
+                    }
+                }
+            }
             Ok(Err(_)) => Err("tls"),
             Err(_) => Err("timeout"),
         }
