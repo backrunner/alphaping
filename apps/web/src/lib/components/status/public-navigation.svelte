@@ -22,8 +22,10 @@
     <a
       class="overview-link"
       class:active={page.url.pathname === `/status/${workspace.slug}`}
-      href={`/status/${workspace.slug}`}>Overview</a
+      href={`/status/${workspace.slug}`}
     >
+      Overview
+    </a>
     <AppearancePicker />
   </div>
 </nav>

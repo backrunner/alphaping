@@ -53,31 +53,31 @@
       {/each}
     </div>
     <div class="network">
-      <span
-        ><ArrowDown size={13} /><strong>{formatRate(machine.networkRxBps ?? 0)}</strong><small
-          >down</small
-        ></span
-      ><span
-        ><ArrowUp size={13} /><strong>{formatRate(machine.networkTxBps ?? 0)}</strong><small
-          >up</small
-        ></span
-      >
+      <span>
+        <ArrowDown size={13} /><strong>{formatRate(machine.networkRxBps ?? 0)}</strong><small>
+          down
+        </small>
+      </span><span>
+        <ArrowUp size={13} /><strong>{formatRate(machine.networkTxBps ?? 0)}</strong><small>
+          up
+        </small>
+      </span>
     </div>
   {:else}
     <div class="summary-only">
-      <span class="summary-line"></span><span
-        >Status only<small>Resource metrics are private</small></span
-      >
+      <span class="summary-line"></span><span>
+        Status only<small>Resource metrics are private</small>
+      </span>
     </div>
   {/if}
   <footer>
-    <span
-      ><Clock3 size={12} />{machine.observedAt === null
+    <span>
+      <Clock3 size={12} />{machine.observedAt === null
         ? "Awaiting first report"
-        : formatRelativeTime(machine.observedAt)}</span
-    >{#if machine.containers.length > 0}<span
-        ><Box size={12} />{machine.containers.length} workloads</span
-      >{/if}
+        : formatRelativeTime(machine.observedAt)}
+    </span>{#if machine.containers.length > 0}<span>
+        <Box size={12} />{machine.containers.length} workloads
+      </span>{/if}
   </footer>
 </a>
 

@@ -36,12 +36,12 @@
     </div>
     {#if dashboard.appearance?.description}<p>{dashboard.appearance.description}</p>{/if}
     <div class="summary" aria-label="Published resources">
-      <a href="#public-machines-title"
-        ><strong>{machineCount}</strong> machines<ArrowUpRight size={13} /></a
-      >
-      <a href="#services-title"
-        ><strong>{serviceCount}</strong> services<ArrowUpRight size={13} /></a
-      >
+      <a href="#public-machines-title">
+        <strong>{machineCount}</strong> machines<ArrowUpRight size={13} />
+      </a>
+      <a href="#services-title">
+        <strong>{serviceCount}</strong> services<ArrowUpRight size={13} />
+      </a>
       <span class:has-incidents={incidentCount > 0}>
         {#if incidentCount > 0}<strong>{incidentCount}</strong> active incidents{:else}No active
           incidents{/if}

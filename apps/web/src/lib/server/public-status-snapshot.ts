@@ -1,5 +1,11 @@
 import { normalizeSiteAppearance } from "@alphaping/contracts";
-import type { PublicStatusPage } from "@alphaping/db";
+import {
+  loadPublicStatusPage,
+  PublicStatusDataError,
+  PublicStatusNotFoundError,
+  type PublicStatusPage,
+} from "@alphaping/db";
+import { error } from "@sveltejs/kit";
 
 import {
   normalizePublicStatusServicePage,
@@ -410,9 +416,20 @@ export function parsePublicStatusSnapshot(
   }
 }
 
+const CLOCK_SKEW_TOLERANCE_MS = 60_000;
+
 export function publicStatusSnapshotFreshMaxAge(cachedAt: number, now: number): number | null {
-  if (!Number.isSafeInteger(cachedAt) || !Number.isSafeInteger(now) || cachedAt > now) return null;
-  const remainingMs = PUBLIC_STATUS_FRESH_CACHE_TTL_SECONDS * 1_000 - (now - cachedAt);
+  if (
+    !Number.isSafeInteger(cachedAt) ||
+    !Number.isSafeInteger(now) ||
+    cachedAt < 0 ||
+    now < 0 ||
+    cachedAt > now + CLOCK_SKEW_TOLERANCE_MS
+  ) {
+    return null;
+  }
+  const elapsedMs = Math.max(0, now - cachedAt);
+  const remainingMs = PUBLIC_STATUS_FRESH_CACHE_TTL_SECONDS * 1_000 - elapsedMs;
   return remainingMs < 0 ? null : Math.ceil(remainingMs / 1_000);
 }
 
@@ -452,21 +469,39 @@ export async function writePublicStatusSnapshot(
   origin: string,
   page: PublicStatusView,
   cachedAt: number,
-  servicePage = page.servicePagination.page,
 ): Promise<void> {
   const snapshot = buildPublicStatusSnapshot(page, cachedAt);
   const serialized = JSON.stringify(snapshot);
   if (new TextEncoder().encode(serialized).byteLength > MAX_SNAPSHOT_BYTES) {
     throw new Error("public_status_snapshot_too_large");
   }
-  await cache.put(
-    publicStatusSnapshotKey(origin, page.workspace.slug, servicePage),
-    new Response(serialized, {
-      headers: {
-        "cache-control": `public, max-age=${PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS}`,
-        "content-type": "application/json",
-      },
-    }),
+  const cacheControl = `public, max-age=${PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS}`;
+  await Promise.all([
+    cache.put(
+      publicStatusSnapshotKey(origin, page.workspace.slug, page.servicePagination.page),
+      new Response(serialized, {
+        headers: { "cache-control": cacheControl, "content-type": "application/json" },
+      }),
+    ),
+    cache.put(
+      publicStatusPageCountKey(origin, page.workspace.slug),
+      new Response(null, {
+        headers: {
+          "cache-control": cacheControl,
+          "x-alphaping-page-count": String(page.servicePagination.pageCount),
+          "x-alphaping-cached-at": String(cachedAt),
+        },
+      }),
+    ),
+  ]);
+}
+
+function publicStatusPageCountKey(origin: string, workspaceSlug: string): Request {
+  return new Request(
+    new URL(
+      `/__alphaping_cache__/public-status/v2/${encodeURIComponent(workspaceSlug)}/service-page-count`,
+      origin,
+    ),
   );
 }
 
@@ -477,11 +512,119 @@ export async function readPublicStatusSnapshot(
   now: number,
   servicePage = 1,
 ): Promise<{ page: PublicStatusView; cachedAt: number } | null> {
-  const response = await cache.match(publicStatusSnapshotKey(origin, workspaceSlug, servicePage));
-  if (!response) return null;
   try {
-    return parsePublicStatusSnapshot(await readBoundedSnapshotText(response), workspaceSlug, now);
+    const readPage = async (requested: number) => {
+      const response = await cache.match(publicStatusSnapshotKey(origin, workspaceSlug, requested));
+      return response
+        ? parsePublicStatusSnapshot(await readBoundedSnapshotText(response), workspaceSlug, now)
+        : null;
+    };
+    if (servicePage <= 1) return await readPage(1);
+    const [direct, hint] = await Promise.all([
+      readPage(servicePage),
+      cache.match(publicStatusPageCountKey(origin, workspaceSlug)),
+    ]);
+    const pageCount = integer(
+      Number(hint?.headers.get("x-alphaping-page-count")),
+      1,
+      PUBLIC_STATUS_MAX_SERVICE_PAGES,
+    );
+    const hintAt = integer(Number(hint?.headers.get("x-alphaping-cached-at")), 0);
+    const validHint =
+      pageCount !== null &&
+      hintAt !== null &&
+      hintAt <= now + CLOCK_SKEW_TOLERANCE_MS &&
+      now - hintAt <= PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS * 1_000;
+    if (validHint && (direct === null || hintAt >= direct.cachedAt) && pageCount < servicePage) {
+      const canonical = await readPage(pageCount);
+      return canonical?.page.servicePagination.pageCount === pageCount
+        ? { ...canonical, cachedAt: Math.min(canonical.cachedAt, hintAt) }
+        : null;
+    }
+    return direct;
   } catch {
     return null;
+  }
+}
+
+export interface LoadedPublicStatusView {
+  page: PublicStatusView & { stale: boolean; snapshotAt: number };
+  headers: Record<string, string>;
+}
+
+export async function loadCachedPublicStatusView(input: {
+  controlDb: D1Database;
+  telemetryDb: D1Database;
+  origin: string;
+  workspaceSlug: string;
+  servicePageParam: string | null;
+  now?: number;
+  cacheStorage?: CacheStorage;
+  extraHeaders?: Readonly<Record<string, string>>;
+}): Promise<LoadedPublicStatusView> {
+  const now = input.now ?? Date.now();
+  const servicePage = normalizePublicStatusServicePage(input.servicePageParam);
+  const storage = input.cacheStorage ?? (typeof caches === "undefined" ? undefined : caches);
+  const cache = storage ? await storage.open(PUBLIC_STATUS_SNAPSHOT_CACHE).catch(() => null) : null;
+  const snapshot = cache
+    ? await readPublicStatusSnapshot(
+        cache,
+        input.origin,
+        input.workspaceSlug,
+        now,
+        servicePage,
+      ).catch(() => null)
+    : null;
+  const freshCacheMaxAge = snapshot
+    ? publicStatusSnapshotFreshMaxAge(snapshot.cachedAt, now)
+    : null;
+  if (snapshot && freshCacheMaxAge !== null) {
+    return {
+      page: { ...snapshot.page, stale: false, snapshotAt: snapshot.cachedAt },
+      headers: {
+        ...input.extraHeaders,
+        "cache-control": `public, max-age=${freshCacheMaxAge}, must-revalidate`,
+        "x-alphaping-status-source": "cache",
+        "x-robots-tag": "noindex",
+      },
+    };
+  }
+  try {
+    const page = await loadPublicStatusPage(
+      input.controlDb,
+      input.telemetryDb,
+      input.workspaceSlug,
+      now,
+      { servicePage, servicePageSize: PUBLIC_STATUS_SERVICE_PAGE_SIZE },
+    );
+    if (cache) {
+      await writePublicStatusSnapshot(cache, input.origin, page, now).catch(() => undefined);
+    }
+    return {
+      page: { ...page, stale: false, snapshotAt: now },
+      headers: {
+        ...input.extraHeaders,
+        "cache-control": "public, max-age=30, must-revalidate",
+        "x-alphaping-status-source": "live",
+        "x-robots-tag": "noindex",
+      },
+    };
+  } catch (cause) {
+    if (cause instanceof PublicStatusNotFoundError) throw error(404, "Status page not found");
+    if (snapshot) {
+      return {
+        page: { ...snapshot.page, stale: true, snapshotAt: snapshot.cachedAt },
+        headers: {
+          ...input.extraHeaders,
+          "cache-control": "public, max-age=0, must-revalidate",
+          "x-alphaping-status-source": "snapshot",
+          "x-robots-tag": "noindex",
+        },
+      };
+    }
+    if (cause instanceof PublicStatusDataError) {
+      throw error(503, "Status data exceeds the supported limit");
+    }
+    throw cause;
   }
 }

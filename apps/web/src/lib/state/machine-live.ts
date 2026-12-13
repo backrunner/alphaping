@@ -1,4 +1,56 @@
+import type { LiveViewerSnapshot } from "@alphaping/contracts";
 import type { DashboardMachine } from "@alphaping/db";
+
+export function mergeMachineLiveSnapshot(
+  current: DashboardMachine,
+  snapshot: LiveViewerSnapshot,
+  maintenanceUntil: number | null = null,
+  now = Date.now(),
+): DashboardMachine {
+  if (snapshot.observedAt <= (current.observedAt ?? 0)) return current;
+  const nextState =
+    maintenanceUntil !== null && maintenanceUntil > now
+      ? "maintenance"
+      : current.state === "offline" || current.state === "unknown"
+        ? "healthy"
+        : current.state;
+  return {
+    ...current,
+    state: nextState,
+    observedAt: snapshot.observedAt,
+    cpuPermille: snapshot.cpuPermille,
+    memoryUsedBytes: snapshot.memoryUsedBytes,
+    memoryTotalBytes: snapshot.memoryTotalBytes,
+    storageUsedBytes: snapshot.storageUsedBytes,
+    storageTotalBytes: snapshot.storageTotalBytes,
+    networkRxBps: snapshot.networkRxBps,
+    networkTxBps: snapshot.networkTxBps,
+    networkRxTotal: snapshot.networkRxTotal,
+    networkTxTotal: snapshot.networkTxTotal,
+    load1mMilli: snapshot.load1mMilli,
+    uptimeSeconds: snapshot.uptimeSeconds,
+  };
+}
+
+export function mergeMachineDurableFallback(
+  current: DashboardMachine,
+  durable: DashboardMachine,
+): DashboardMachine {
+  if (durable.id !== current.id) return current;
+  if ((durable.observedAt ?? 0) >= (current.observedAt ?? 0)) {
+    return durable;
+  }
+  return {
+    ...current,
+    name: durable.name,
+    labels: durable.labels,
+    state: durable.state,
+    agentVersion: durable.agentVersion,
+    platform: durable.platform,
+    arch: durable.arch,
+    containersEnabled: durable.containersEnabled,
+  };
+}
 
 export interface MachineLiveTicket {
   url: string;

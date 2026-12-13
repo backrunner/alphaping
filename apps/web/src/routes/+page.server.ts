@@ -2,16 +2,12 @@ import { env } from "cloudflare:workers";
 import {
   loadPublicMachineStatusPage,
   loadPublicServiceStatusPage,
-  loadPublicStatusPage,
   PublicStatusDataError,
   PublicStatusNotFoundError,
 } from "@alphaping/db";
 import { error, redirect } from "@sveltejs/kit";
 
-import {
-  normalizePublicStatusServicePage,
-  PUBLIC_STATUS_SERVICE_PAGE_SIZE,
-} from "#lib/public-status-view.ts";
+import { loadCachedPublicStatusView } from "#lib/server/public-status-snapshot.ts";
 import { listUserWorkspaces } from "#lib/server/workspace-lifecycle.ts";
 
 import type { PageServerLoad } from "./$types";
@@ -23,28 +19,26 @@ export const load: PageServerLoad = async ({ locals, setHeaders, url }) => {
   }
   if (locals.domainRoute) {
     if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
+    const route = locals.domainRoute;
+    if (route.kind === "status") {
+      const loaded = await loadCachedPublicStatusView({
+        controlDb: env.CONTROL_DB,
+        telemetryDb: env.TELEMETRY_DB,
+        origin: url.origin,
+        workspaceSlug: route.workspace,
+        servicePageParam: url.searchParams.get("servicePage"),
+        extraHeaders: { "x-alphaping-domain-route": route.kind },
+      });
+      setHeaders(loaded.headers);
+      return { kind: "status" as const, page: loaded.page };
+    }
     try {
-      const route = locals.domainRoute;
       setHeaders({
         "cache-control": "public, max-age=30, must-revalidate",
         "x-alphaping-domain-route": route.kind,
         "x-alphaping-status-source": "live",
         "x-robots-tag": "noindex",
       });
-      if (route.kind === "status") {
-        const now = Date.now();
-        const page = await loadPublicStatusPage(
-          env.CONTROL_DB,
-          env.TELEMETRY_DB,
-          route.workspace,
-          now,
-          {
-            servicePage: normalizePublicStatusServicePage(url.searchParams.get("servicePage")),
-            servicePageSize: PUBLIC_STATUS_SERVICE_PAGE_SIZE,
-          },
-        );
-        return { kind: "status" as const, page: { ...page, stale: false, snapshotAt: now } };
-      }
       if (route.kind === "machine") {
         return {
           kind: "machine" as const,

@@ -20,19 +20,19 @@
     <div>
       <h2 id="public-machines-title">Machines <span>{machines.length}</span></h2>
     </div>
-    <a class="all-link" href={`/status/${workspaceSlug}/machines`}
-      >View all<ArrowUpRight size={15} /></a
-    >
+    <a class="all-link" href={`/status/${workspaceSlug}/machines`}>
+      View all<ArrowUpRight size={15} />
+    </a>
   </header>
   {#if machines.length > 0}
-    <label class="search"
-      ><Search size={15} /><input
+    <label class="search">
+      <Search size={15} /><input
         type="search"
         aria-label="Find a public machine"
         placeholder="Find a machine…"
         bind:value={query}
-      /><span>{filtered.length} found</span></label
-    >
+      /><span>{filtered.length} found</span>
+    </label>
     <div class="machine-grid">
       {#each visible as machine (machine.slug)}<PublicMachineCard
           {machine}
@@ -40,19 +40,20 @@
         />{/each}
     </div>
     {#if filtered.length === 0}<div class="empty">
-        <Search size={22} /><strong>No machines match your search</strong><span
-          >Try a different name.</span
-        ><button type="button" onclick={() => (query = "")}>Clear search</button>
+        <Search size={22} /><strong>No machines match your search</strong><span>
+          Try a different name.
+        </span><button type="button" onclick={() => (query = "")}>Clear search</button>
       </div>{/if}
     {#if filtered.length > visible.length}<a
         class="more"
         href={`/status/${workspaceSlug}/machines?q=${encodeURIComponent(query)}`}
-        >View all {filtered.length} machines<ArrowUpRight size={15} /></a
-      >{/if}
-  {:else}<div class="empty">
-      <Server size={24} /><strong>No machines shared yet</strong><span
-        >Published machines will appear here.</span
       >
+        View all {filtered.length} machines<ArrowUpRight size={15} />
+      </a>{/if}
+  {:else}<div class="empty">
+      <Server size={24} /><strong>No machines shared yet</strong><span>
+        Published machines will appear here.
+      </span>
     </div>{/if}
 </section>
 

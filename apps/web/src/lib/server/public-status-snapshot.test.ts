@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildPublicStatusSnapshot,
+  loadCachedPublicStatusView,
   parsePublicStatusSnapshot,
   PUBLIC_STATUS_FRESH_CACHE_TTL_SECONDS,
   PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS,
   publicStatusSnapshotKey,
   publicStatusSnapshotFreshMaxAge,
   readPublicStatusSnapshot,
+  writePublicStatusSnapshot,
 } from "./public-status-snapshot.js";
 
 const now = 1_752_580_800_000;
@@ -36,7 +38,8 @@ describe("public status snapshot", () => {
     expect(publicStatusSnapshotFreshMaxAge(now, now + 500)).toBe(30);
     expect(publicStatusSnapshotFreshMaxAge(now, boundary)).toBe(0);
     expect(publicStatusSnapshotFreshMaxAge(now, boundary + 1)).toBeNull();
-    expect(publicStatusSnapshotFreshMaxAge(now + 1, now)).toBeNull();
+    expect(publicStatusSnapshotFreshMaxAge(now + 60_000, now)).toBe(30);
+    expect(publicStatusSnapshotFreshMaxAge(now + 60_001, now)).toBeNull();
   });
 
   it("uses a versioned origin and workspace-scoped cache key", () => {
@@ -71,6 +74,27 @@ describe("public status snapshot", () => {
       },
       cachedAt: now,
     });
+  });
+
+  it("reuses the canonical last page for requests past the end", async () => {
+    const origin = "https://status.example.test";
+    const entries = new Map<string, Response>();
+    const cache = {
+      put: async (request: Request, response: Response) => {
+        entries.set(request.url, response);
+      },
+      match: async (request: Request) => entries.get(request.url)?.clone(),
+    } as unknown as Cache;
+    await writePublicStatusSnapshot(cache, origin, page, now);
+    for (const requested of [2, 5, 8]) {
+      const snapshot = await readPublicStatusSnapshot(cache, origin, "operations", now, requested);
+      expect(snapshot?.page.servicePagination.page).toBe(1);
+      expect(snapshot?.cachedAt).toBe(now);
+    }
+    expect(entries.size).toBe(2);
+    expect(await readPublicStatusSnapshot(cache, origin, "other", now, 8)).toBeNull();
+    const expired = now + PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS * 1_000 + 1;
+    expect(await readPublicStatusSnapshot(cache, origin, "operations", expired, 8)).toBeNull();
   });
 
   it("round trips validated appearance without arbitrary style or private fields", () => {
@@ -185,5 +209,97 @@ describe("public status snapshot", () => {
     ).resolves.toBeNull();
     expect(pulls).toBeLessThan(100);
     expect(canceled).toBe(true);
+  });
+
+  it("prefers the newer canonical page when pageCount shrinks below a previously cached page and shares stale fallback for custom domains", async () => {
+    const origin = "https://status.example.test";
+    const entries = new Map<string, Response>();
+    const cache = {
+      put: async (request: Request, response: Response) => {
+        entries.set(request.url, response);
+      },
+      match: async (request: Request) => entries.get(request.url)?.clone(),
+    } as unknown as Cache;
+    const makeService = (index: number) => ({
+      name: `Service ${index}`,
+      slug: `service-${index}`,
+      description: "",
+      state: "healthy" as const,
+      lastCheckedAt: now,
+      lastTransitionAt: now,
+      availability24hPermille: 1_000,
+      timeline: [],
+    });
+    const oldPage2 = {
+      ...page,
+      services: [makeService(26)],
+      servicePagination: {
+        page: 2,
+        pageSize: 25,
+        pageCount: 2,
+        total: 26,
+        from: 26,
+        to: 26,
+      },
+    };
+    await writePublicStatusSnapshot(cache, origin, oldPage2, now);
+
+    const shrunkPage1 = {
+      ...page,
+      services: [makeService(1)],
+      servicePagination: {
+        page: 1,
+        pageSize: 25,
+        pageCount: 1,
+        total: 1,
+        from: 1,
+        to: 1,
+      },
+    };
+    await writePublicStatusSnapshot(cache, origin, shrunkPage1, now + 40_000);
+
+    const resolved = await readPublicStatusSnapshot(cache, origin, "operations", now + 45_000, 2);
+    expect(resolved?.page.servicePagination).toMatchObject({ page: 1, pageCount: 1, total: 1 });
+    expect(resolved?.cachedAt).toBe(now + 40_000);
+
+    const cacheStorage = { open: async () => cache } as unknown as CacheStorage;
+    const failingDb = {
+      prepare: () => {
+        throw new Error("D1 outage");
+      },
+    } as unknown as D1Database;
+
+    const freshHit = await loadCachedPublicStatusView({
+      controlDb: failingDb,
+      telemetryDb: failingDb,
+      origin,
+      workspaceSlug: "operations",
+      servicePageParam: "1",
+      now: now + 50_000,
+      cacheStorage,
+      extraHeaders: { "x-alphaping-domain-route": "status" },
+    });
+    expect(freshHit.headers).toMatchObject({
+      "x-alphaping-domain-route": "status",
+      "x-alphaping-status-source": "cache",
+    });
+    expect(freshHit.page.stale).toBe(false);
+
+    const staleFallback = await loadCachedPublicStatusView({
+      controlDb: failingDb,
+      telemetryDb: failingDb,
+      origin,
+      workspaceSlug: "operations",
+      servicePageParam: "1",
+      now: now + 120_000,
+      cacheStorage,
+      extraHeaders: { "x-alphaping-domain-route": "status" },
+    });
+    expect(staleFallback.headers).toMatchObject({
+      "cache-control": "public, max-age=0, must-revalidate",
+      "x-alphaping-domain-route": "status",
+      "x-alphaping-status-source": "snapshot",
+    });
+    expect(staleFallback.page.stale).toBe(true);
   });
 });

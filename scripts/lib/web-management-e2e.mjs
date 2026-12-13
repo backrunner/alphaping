@@ -477,9 +477,9 @@ export async function runWebManagementE2e({
     latest.latest.cpuPermille !== 420 ||
     latest.latest.load1mMilli !== 1250 ||
     latest.latest.uptimeSeconds !== 273600 ||
-    latest.latest.state !== "healthy"
+    latest.latest.state !== "maintenance"
   ) {
-    throw new Error("machine latest API did not return the durable telemetry projection");
+    throw new Error("machine latest API did not return durable telemetry with active maintenance");
   }
   response = await fetch(
     `${baseUrl}/operations/machines/${machine.id}/metrics?resolution=raw&from=${machineBlockStart}&to=${machineBlockStart + 300_000}`,
@@ -1775,8 +1775,8 @@ export async function runWebManagementE2e({
   ) {
     throw new Error("public machine dashboard detail link was incomplete or leaked internal IDs");
   }
-  response = await fetch(`${baseUrl}/status/operations?fresh-cache=${Date.now()}`);
-  assertResponse(response, 200, "fresh public status cache");
+  response = await fetch(`${baseUrl}/status/operations?servicePage=8&fresh-cache=${Date.now()}`);
+  assertResponse(response, 200, "fresh public last-page alias cache");
   if (
     response.headers.get("cache-control") !== "public, max-age=30, must-revalidate" ||
     response.headers.get("x-alphaping-status-source") !== "cache"

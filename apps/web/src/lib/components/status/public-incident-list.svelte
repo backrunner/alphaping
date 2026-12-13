@@ -23,8 +23,9 @@
         </div>
         <p>{incident.summary}</p>
         <div class="affected">
-          {#each incident.affectedServices as service}<span>{service.name} · {service.impact}</span
-            >{/each}
+          {#each incident.affectedServices as service}<span>
+              {service.name} · {service.impact}
+            </span>{/each}
         </div>
         <ol>
           {#each incident.updates as update (update.id)}

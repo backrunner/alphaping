@@ -41,17 +41,17 @@
         <article class="service">
           <div class="service-line">
             <div class="identity">
-              <a href={`/status/${workspaceSlug}/services/${service.slug}`}
-                ><strong>{service.name}</strong></a
-              >
+              <a href={`/status/${workspaceSlug}/services/${service.slug}`}>
+                <strong>{service.name}</strong>
+              </a>
               {#if service.description}<span>{service.description}</span>{/if}
             </div>
             <div class="service-metrics">
-              <span
-                >{service.availability24hPermille === null
+              <span>
+                {service.availability24hPermille === null
                   ? "No history"
-                  : `${(service.availability24hPermille / 10).toFixed(2)}% uptime`}</span
-              >
+                  : `${(service.availability24hPermille / 10).toFixed(2)}% uptime`}
+              </span>
               <StatusLabel status={service.state} />
             </div>
           </div>
@@ -63,11 +63,11 @@
               />
             </div>
             <div class="track-label">
-              <span>24 hours ago</span><span
-                >{service.lastCheckedAt === null
+              <span>24 hours ago</span><span>
+                {service.lastCheckedAt === null
                   ? "Not checked yet"
-                  : `Checked ${formatRelativeTime(service.lastCheckedAt)}`}</span
-              >
+                  : `Checked ${formatRelativeTime(service.lastCheckedAt)}`}
+              </span>
             </div>
           </div>
         </article>

@@ -72,9 +72,9 @@
     </section>
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}
-        >Updated {formatRelativeTime(data.updatedAt)}</span
-      ><ProductAttribution />
+      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
+        Updated {formatRelativeTime(data.updatedAt)}
+      </span><ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

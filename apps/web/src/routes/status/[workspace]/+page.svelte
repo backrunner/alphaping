@@ -40,10 +40,10 @@
     {#if data.stale}
       <div class="stale-notice" role="status">
         <TriangleAlert size={15} />
-        <span
-          ><strong>Live status is temporarily unavailable.</strong> Showing the last verified
-          snapshot from {formatRelativeTime(data.snapshotAt)}.</span
-        >
+        <span>
+          <strong>Live status is temporarily unavailable.</strong> Showing the last verified
+          snapshot from {formatRelativeTime(data.snapshotAt)}.
+        </span>
       </div>
     {/if}
     <PublicAnnouncements announcements={data.announcements} />
@@ -59,9 +59,10 @@
         title={(data.stale ? data.snapshotAt : data.updatedAt) === null
           ? undefined
           : new Date((data.stale ? data.snapshotAt : data.updatedAt) as number).toLocaleString()}
-        >{data.stale ? "Snapshot captured" : "Updated"}
-        {formatRelativeTime(data.stale ? data.snapshotAt : data.updatedAt)}</span
-      ><ProductAttribution />
+      >
+        {data.stale ? "Snapshot captured" : "Updated"}
+        {formatRelativeTime(data.stale ? data.snapshotAt : data.updatedAt)}
+      </span><ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

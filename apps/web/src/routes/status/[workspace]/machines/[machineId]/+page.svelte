@@ -24,9 +24,9 @@
       title={data.dashboard.appearance?.title}
       logoUrl={data.dashboard.appearance?.logoUrl}
     />
-    <a class="back" href={`/status/${data.workspace.slug}/machines`}
-      ><ArrowLeft size={15} />All machines</a
-    >
+    <a class="back" href={`/status/${data.workspace.slug}/machines`}>
+      <ArrowLeft size={15} />All machines
+    </a>
     <header class="resource-header">
       <div>
         <h1>{data.machine.name}</h1>
@@ -38,8 +38,9 @@
     {#if data.machine.cpuPermille !== null}
       <section class="metric-grid" aria-label="Published machine metrics">
         <div>
-          <span><Cpu size={14} />CPU</span><strong>{formatPercent(data.machine.cpuPermille)}</strong
-          >
+          <span><Cpu size={14} />CPU</span><strong>
+            {formatPercent(data.machine.cpuPermille)}
+          </strong>
           <small>current utilization</small>
         </div>
         <div>
@@ -84,11 +85,11 @@
                 <strong>{container.name}</strong><span>{container.state} · {container.health}</span>
               </div>
               {#if container.cpuPermille !== null}
-                <small
-                  >{formatPercent(container.cpuPermille)} · {formatBytes(
+                <small>
+                  {formatPercent(container.cpuPermille)} · {formatBytes(
                     container.memoryUsedBytes ?? 0,
-                  )}</small
-                >
+                  )}
+                </small>
               {/if}
             </article>
           {/each}
@@ -97,9 +98,9 @@
     {/if}
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}
-        >Updated {formatRelativeTime(data.updatedAt)}</span
-      ><ProductAttribution />
+      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
+        Updated {formatRelativeTime(data.updatedAt)}
+      </span><ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

@@ -15,6 +15,15 @@ describe("private response caching", () => {
     expect(isPublicStatusPath("/status/operations")).toBe(true);
     expect(isPublicStatusPath("/operations/status")).toBe(false);
     expect(isPublicDomainRoot({ kind: "status", workspace: "operations" }, "/")).toBe(true);
+    expect(isPublicDomainRoot({ kind: "status", workspace: "operations" }, "/__data.json")).toBe(
+      true,
+    );
+    expect(
+      isPublicDomainRoot(
+        { kind: "machine", workspace: "operations", resource: "edge" },
+        "/__data.json",
+      ),
+    ).toBe(true);
     expect(
       isPublicDomainRoot(
         { kind: "machine", workspace: "operations", resource: "edge" },
@@ -22,5 +31,8 @@ describe("private response caching", () => {
       ),
     ).toBe(false);
     expect(isPublicDomainRoot({ kind: "admin", workspace: "operations" }, "/")).toBe(false);
+    expect(isPublicDomainRoot({ kind: "admin", workspace: "operations" }, "/__data.json")).toBe(
+      false,
+    );
   });
 });

@@ -115,9 +115,9 @@
     />
     <header class="page-header">
       <div>
-        <a class="back" href={`/status/${data.workspace.slug}`}
-          ><ArrowLeft size={15} />Status overview</a
-        >
+        <a class="back" href={`/status/${data.workspace.slug}`}>
+          <ArrowLeft size={15} />Status overview
+        </a>
         <div class="title-row">
           <div>
             <span class="workspace">{data.dashboard.appearance?.title || data.workspace.name}</span>
@@ -213,9 +213,9 @@
     {/if}
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}
-        >Updated {formatRelativeTime(data.updatedAt)}</span
-      ><ProductAttribution />
+      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
+        Updated {formatRelativeTime(data.updatedAt)}
+      </span><ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

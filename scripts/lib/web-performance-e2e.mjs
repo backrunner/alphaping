@@ -289,7 +289,7 @@ export async function runWebPerformanceE2e({
   }
 
   const machineRows = await queryControlDb(
-    `SELECT name FROM machines
+    `SELECT name, maintenance_until FROM machines
      WHERE workspace_id = ${sqlString(workspace.id)} AND deleted_at IS NULL
      ORDER BY name`,
   );
@@ -462,9 +462,14 @@ export async function runWebPerformanceE2e({
   await fetchDashboard(baseUrl, adminCookie);
   const timings = [];
   let htmlBytes = 0;
-  const previewMachines = machineRows.slice(0, MACHINE_PREVIEW_TARGET);
-  const firstOmittedMachine = machineRows[MACHINE_PREVIEW_TARGET];
-  const lastOmittedMachine = machineRows.at(-1);
+  // The management scenario leaves one machine in an active maintenance window.
+  // Maintenance takes priority over the healthy benchmark machines.
+  const previewCandidates = machineRows.toSorted(
+    (left, right) => Number(right.maintenance_until > now) - Number(left.maintenance_until > now),
+  );
+  const previewMachines = previewCandidates.slice(0, MACHINE_PREVIEW_TARGET);
+  const firstOmittedMachine = previewCandidates[MACHINE_PREVIEW_TARGET];
+  const lastOmittedMachine = previewCandidates.at(-1);
   if (!firstOmittedMachine || !lastOmittedMachine) {
     throw new Error("performance fixture does not exceed the dashboard preview limit");
   }

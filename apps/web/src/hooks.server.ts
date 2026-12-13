@@ -39,7 +39,9 @@ export function isPublicStatusPath(pathname: string): boolean {
 }
 
 export function isPublicDomainRoot(route: DomainRoute | null, pathname: string): boolean {
-  return route !== null && route.kind !== "admin" && pathname === "/";
+  return (
+    route !== null && route.kind !== "admin" && (pathname === "/" || pathname === "/__data.json")
+  );
 }
 
 function applySecurityHeaders(response: Response): void {
@@ -119,7 +121,15 @@ export const handle: Handle = async ({ event, resolve }) => {
       .catch(() => null);
     if (!installation) {
       if (pathname.startsWith("/api/auth")) {
-        return Response.json({ code: "INSTALLATION_REQUIRED" }, { status: 503 });
+        const response = Response.json(
+          { code: "INSTALLATION_REQUIRED" },
+          {
+            status: 503,
+            headers: { "cache-control": "private, no-store" },
+          },
+        );
+        applySecurityHeaders(response);
+        return response;
       }
       throw redirect(303, "/setup");
     }

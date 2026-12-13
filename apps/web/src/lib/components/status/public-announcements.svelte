@@ -19,9 +19,9 @@
         </span>
         <div class="content">
           <header>
-            <strong>{announcement.title}</strong><span class="severity"
-              >{announcement.severity}</span
-            >
+            <strong>{announcement.title}</strong><span class="severity">
+              {announcement.severity}
+            </span>
           </header>
           <p>{announcement.body}</p>
           <small>Visible until {new Date(announcement.expiresAt).toLocaleString()}</small>

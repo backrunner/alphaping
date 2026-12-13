@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   liveReconnectCeiling,
+  mergeMachineDurableFallback,
+  mergeMachineLiveSnapshot,
   parseMachineLiveFallback,
   parseMachineLiveTicket,
 } from "./machine-live.js";
+import { formatLocalDateTimeInput, parseLocalDateTimeInput } from "#lib/utils/format.ts";
 
 describe("machine live browser boundaries", () => {
   it("backs persistent outages off to the ticket refresh interval", () => {
@@ -80,5 +83,92 @@ describe("machine live browser boundaries", () => {
     expect(() => parseMachineLiveFallback({ latest: { state: "healthy" } })).toThrow(
       "invalid_live_fallback",
     );
+  });
+
+  it("applies authoritative durable offline/maintenance states even after newer live snapshots and updates offline/unknown state on fresh live data", () => {
+    const base = {
+      id: "machine-1",
+      name: "Build runner",
+      labels: { region: "sin" },
+      state: "offline" as const,
+      observedAt: 10_000,
+      cpuPermille: 100,
+      memoryUsedBytes: 1_024,
+      memoryTotalBytes: 8_192,
+      storageUsedBytes: 4_096,
+      storageTotalBytes: 16_384,
+      networkRxBps: 10,
+      networkTxBps: 10,
+      networkRxTotal: 100,
+      networkTxTotal: 100,
+      load1mMilli: 500,
+      uptimeSeconds: 100,
+      agentVersion: "0.1.0",
+      platform: "linux",
+      arch: "x86_64",
+      containersEnabled: true,
+    };
+    const afterLive = mergeMachineLiveSnapshot(base, {
+      type: "snapshot",
+      topic: "machine:7",
+      observedAt: 20_000,
+      cpuPermille: 450,
+      memoryUsedBytes: 2_048,
+      memoryTotalBytes: 8_192,
+      storageUsedBytes: 4_096,
+      storageTotalBytes: 16_384,
+      networkRxBps: 200,
+      networkTxBps: 100,
+      networkRxTotal: 2_000,
+      networkTxTotal: 1_000,
+      load1mMilli: 900,
+      uptimeSeconds: 110,
+    });
+    expect(afterLive.state).toBe("healthy");
+    expect(afterLive.observedAt).toBe(20_000);
+    expect(afterLive.cpuPermille).toBe(450);
+
+    const offlineDurable = mergeMachineDurableFallback(afterLive, {
+      ...base,
+      state: "offline",
+      observedAt: 10_000,
+      containersEnabled: false,
+    });
+    expect(offlineDurable.state).toBe("offline");
+    expect(offlineDurable.containersEnabled).toBe(false);
+    expect(offlineDurable.observedAt).toBe(20_000);
+    expect(offlineDurable.cpuPermille).toBe(450);
+
+    const maintenanceLive = mergeMachineLiveSnapshot(
+      { ...offlineDurable, state: "maintenance" },
+      {
+        type: "snapshot",
+        topic: "machine:7",
+        observedAt: 30_000,
+        cpuPermille: 300,
+        memoryUsedBytes: 2_048,
+        memoryTotalBytes: 8_192,
+        storageUsedBytes: 4_096,
+        storageTotalBytes: 16_384,
+        networkRxBps: 50,
+        networkTxBps: 50,
+        networkRxTotal: 2_500,
+        networkTxTotal: 1_500,
+        load1mMilli: 700,
+        uptimeSeconds: 120,
+      },
+    );
+    expect(maintenanceLive.state).toBe("maintenance");
+    expect(maintenanceLive.observedAt).toBe(30_000);
+  });
+
+  it("formats datetime-local inputs with the target timestamp offset and parses optional seconds", () => {
+    const timestamp = Date.UTC(2026, 6, 15, 18, 30, 0);
+    const offset = new Date(timestamp).getTimezoneOffset();
+    const formatted = formatLocalDateTimeInput(timestamp);
+    expect(parseLocalDateTimeInput(formatted, offset)).toBe(timestamp);
+    expect(parseLocalDateTimeInput(`${formatted}:45`, offset)).toBe(timestamp + 45_000);
+    expect(parseLocalDateTimeInput("   ", offset)).toBeNull();
+    expect(Number.isNaN(parseLocalDateTimeInput("2026-02-30T10:00", offset))).toBe(true);
   });
 });
