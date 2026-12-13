@@ -33,6 +33,9 @@ export interface WorkspaceCleanupResult {
 export interface RetentionPolicyProgress {
   deletedRows: number;
   skippedWorkspaces: number;
+  failedWorkspaces: number;
+  lastAttemptedWorkspace: number | null;
+  lastContiguousCompletedWorkspace: number | null;
   deadlineReached: boolean;
 }
 
@@ -43,28 +46,60 @@ export async function processRetentionPolicies(
 ): Promise<RetentionPolicyProgress> {
   let deletedRows = 0;
   let skippedWorkspaces = 0;
+  let failedWorkspaces = 0;
+  let lastAttemptedWorkspace: number | null = null;
+  let lastContiguousCompletedWorkspace: number | null = null;
+  let contiguous = true;
   for (let index = 0; index < policies.length; index += 1) {
     if (!shouldContinue()) {
       return {
         deletedRows,
         skippedWorkspaces: skippedWorkspaces + policies.length - index,
+        failedWorkspaces,
+        lastAttemptedWorkspace,
+        lastContiguousCompletedWorkspace,
         deadlineReached: true,
       };
     }
     const policy = policies[index];
     if (!policy) throw new Error("retention policy batch changed during iteration");
-    const result = await clean(policy);
-    deletedRows += result.deletedRows;
-    if (!result.processed) skippedWorkspaces += 1;
+    try {
+      const result = await clean(policy);
+      deletedRows += result.deletedRows;
+      if (result.processed) {
+        if (contiguous) {
+          lastContiguousCompletedWorkspace = policy.workspace_pk;
+        }
+      } else {
+        skippedWorkspaces += 1;
+        contiguous = false;
+      }
+    } catch {
+      failedWorkspaces += 1;
+      contiguous = false;
+      console.warn(
+        JSON.stringify({ event: "workspace_retention_failed", workspacePk: policy.workspace_pk }),
+      );
+    }
+    lastAttemptedWorkspace = policy.workspace_pk;
   }
-  return { deletedRows, skippedWorkspaces, deadlineReached: false };
+  return {
+    deletedRows,
+    skippedWorkspaces,
+    failedWorkspaces,
+    lastAttemptedWorkspace,
+    lastContiguousCompletedWorkspace,
+    deadlineReached: false,
+  };
 }
 
 export function resolveRetentionWorkspaceCursor(
   policyBatch: RetentionPolicyBatch,
-  skippedWorkspaces: number,
+  progress: RetentionPolicyProgress,
 ): number {
-  return skippedWorkspaces === 0 ? policyBatch.nextWorkspaceCursor : policyBatch.workspaceCursor;
+  return progress.deadlineReached
+    ? (progress.lastContiguousCompletedWorkspace ?? policyBatch.workspaceCursor)
+    : policyBatch.nextWorkspaceCursor;
 }
 
 export async function cleanRetentionRunHistory(
@@ -101,7 +136,8 @@ export async function loadRetentionPolicyBatch(
   const previous = await telemetryDb
     .prepare(
       `SELECT workspace_cursor FROM retention_runs
-       WHERE run_id < ? AND completed_at IS NOT NULL AND error_code IS NULL
+       WHERE run_id < ? AND completed_at IS NOT NULL
+         AND (error_code IS NULL OR error_code = 'retention_partial')
        ORDER BY run_id DESC LIMIT 1`,
     )
     .bind(runId)
@@ -143,7 +179,13 @@ async function cleanWorkspace(
   if (!lease) return { deletedRows: 0, processed: false };
 
   const telemetry = await cleanTelemetryHistory(env, policy, now);
-  const events = await cleanStateEvents(env.TELEMETRY_DB, policy, lease.eventTimeCursor, now);
+  const events = await cleanStateEvents(
+    env,
+    policy,
+    lease.eventResourceCursor,
+    lease.eventTimeCursor,
+    now,
+  );
   const announcements = await cleanExpiredAnnouncements(
     env.CONTROL_DB,
     policy.workspace_id,
@@ -164,7 +206,13 @@ async function cleanWorkspace(
     policy.audit_log_days,
   );
   const orphanSecrets = await cleanOrphanCheckSecrets(env.CONTROL_DB, policy.workspace_id, now);
-  await releaseWorkspaceRetentionLease(env.TELEMETRY_DB, lease, events.timeCursor, Date.now());
+  await releaseWorkspaceRetentionLease(
+    env.TELEMETRY_DB,
+    lease,
+    events.timeCursor,
+    Date.now(),
+    events.resourceCursor,
+  );
   const workspace = await finalizeDeletedWorkspace(env, policy, now);
   return {
     deletedRows:
@@ -190,6 +238,7 @@ export async function runRetention(env: Env, scheduledTime: number): Promise<voi
     .run();
   if ((claimed.meta.changes ?? 0) !== 1) return;
 
+  let failedTasks: number;
   try {
     const policyBatch = await loadRetentionPolicyBatch(env.CONTROL_DB, env.TELEMETRY_DB, runId);
     const progress = await processRetentionPolicies(
@@ -197,20 +246,29 @@ export async function runRetention(env: Env, scheduledTime: number): Promise<voi
       () => Date.now() < deadline,
       (policy) => cleanWorkspace(env, policy, scheduledTime),
     );
-    let deleted = progress.deletedRows;
-    const commands = await cleanAgentCommands(env.CONTROL_DB, scheduledTime);
-    deleted += commands.deleted;
-    const artifacts = await cleanArtifactBucket(env, scheduledTime);
-    const workspaceCursor = resolveRetentionWorkspaceCursor(
-      policyBatch,
-      progress.skippedWorkspaces,
-    );
+    const [commands, artifacts] = await Promise.allSettled([
+      cleanAgentCommands(env.CONTROL_DB, scheduledTime),
+      cleanArtifactBucket(env, scheduledTime),
+    ]);
+    failedTasks =
+      progress.failedWorkspaces +
+      Number(commands.status === "rejected") +
+      Number(artifacts.status === "rejected");
+    const deleted =
+      progress.deletedRows + (commands.status === "fulfilled" ? commands.value.deleted : 0);
+    const workspaceCursor = resolveRetentionWorkspaceCursor(policyBatch, progress);
     const completed = await env.TELEMETRY_DB.prepare(
       `UPDATE retention_runs
-       SET completed_at = ?, deleted_rows = ?, workspace_cursor = ?
+       SET completed_at = ?, deleted_rows = ?, workspace_cursor = ?, error_code = ?
        WHERE run_id = ?`,
     )
-      .bind(Date.now(), deleted, workspaceCursor, runId)
+      .bind(
+        Date.now(),
+        deleted,
+        workspaceCursor,
+        failedTasks > 0 ? "retention_partial" : null,
+        runId,
+      )
       .run();
     if ((completed.meta.changes ?? 0) !== 1) {
       throw new Error("retention_run_completion_conflict");
@@ -225,10 +283,12 @@ export async function runRetention(env: Env, scheduledTime: number): Promise<voi
       JSON.stringify({
         event: "retention_completed",
         deletedRows: deleted,
-        expiredCommands: commands.expired,
-        scannedArtifacts: artifacts.scanned,
-        deletedArtifacts: artifacts.deleted,
-        skippedArtifactPrefixes: artifacts.skippedPrefixes,
+        expiredCommands: commands.status === "fulfilled" ? commands.value.expired : null,
+        scannedArtifacts: artifacts.status === "fulfilled" ? artifacts.value.scanned : null,
+        deletedArtifacts: artifacts.status === "fulfilled" ? artifacts.value.deleted : null,
+        skippedArtifactPrefixes:
+          artifacts.status === "fulfilled" ? artifacts.value.skippedPrefixes : null,
+        failedTasks,
         skippedWorkspaces: progress.skippedWorkspaces,
         deadlineReached: progress.deadlineReached,
         deletedRunHistory,
@@ -242,6 +302,7 @@ export async function runRetention(env: Env, scheduledTime: number): Promise<voi
       .run();
     throw error;
   }
+  if (failedTasks > 0) throw new Error(`retention_tasks_failed:${failedTasks}`);
 }
 
 export default {

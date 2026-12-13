@@ -3,6 +3,7 @@ const WORKSPACE_LEASE_MS = 15 * 60_000;
 export interface WorkspaceRetentionLease {
   workspacePk: number;
   leaseUntil: number;
+  eventResourceCursor: number;
   eventTimeCursor: number;
 }
 
@@ -21,12 +22,17 @@ export async function acquireWorkspaceRetentionLease(
          lease_until = excluded.lease_until,
          updated_at = excluded.updated_at
        WHERE retention_cursors.lease_until <= ?
-       RETURNING time_cursor`,
+       RETURNING resource_pk, time_cursor`,
     )
     .bind(workspacePk, leaseUntil, now, now)
-    .first<{ time_cursor: number }>();
+    .first<{ resource_pk: number; time_cursor: number }>();
   if (!row) return null;
-  return { workspacePk, leaseUntil, eventTimeCursor: row.time_cursor };
+  return {
+    workspacePk,
+    leaseUntil,
+    eventResourceCursor: row.resource_pk,
+    eventTimeCursor: row.time_cursor,
+  };
 }
 
 export async function releaseWorkspaceRetentionLease(
@@ -34,13 +40,15 @@ export async function releaseWorkspaceRetentionLease(
   lease: WorkspaceRetentionLease,
   eventTimeCursor: number,
   now: number,
+  eventResourceCursor = 0,
 ): Promise<void> {
   const result = await db
     .prepare(
-      `UPDATE retention_cursors SET time_cursor = ?, lease_until = 0, updated_at = ?
+      `UPDATE retention_cursors
+       SET resource_pk = ?, time_cursor = ?, lease_until = 0, updated_at = ?
        WHERE workspace_pk = ? AND table_kind = 'event' AND lease_until = ?`,
     )
-    .bind(eventTimeCursor, now, lease.workspacePk, lease.leaseUntil)
+    .bind(eventResourceCursor, eventTimeCursor, now, lease.workspacePk, lease.leaseUntil)
     .run();
   if ((result.meta.changes ?? 0) !== 1) {
     throw new Error("retention_lease_lost");

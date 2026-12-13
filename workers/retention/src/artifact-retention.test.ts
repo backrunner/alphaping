@@ -88,11 +88,61 @@ describe("R2 artifact retention", () => {
       .bind(NOW + 1_000, NOW)
       .run();
 
-    await expect(cleanArtifactBucket(env, NOW)).resolves.toEqual({
+    await expect(cleanArtifactBucket(env, NOW, 500, () => NOW)).resolves.toEqual({
       scanned: 0,
       deleted: 0,
       skippedPrefixes: 1,
     });
+  });
+
+  it("uses current wall-clock time for prefix leases while evaluating artifact expiry at scheduledTime", async () => {
+    const delayedWallClock = NOW + 6 * 60_000;
+    await Promise.all([
+      env.EXPORT_BUCKET.put("exports/v1/expired-at-schedule.json", "expired", {
+        customMetadata: { [ARTIFACT_EXPIRY_METADATA]: String(NOW) },
+      }),
+      env.EXPORT_BUCKET.put("exports/v1/expired-only-by-wallclock.json", "keep", {
+        customMetadata: { [ARTIFACT_EXPIRY_METADATA]: String(NOW + 60_000) },
+      }),
+    ]);
+
+    let observedLeaseUntil = 0;
+    const OriginalR2 = env.EXPORT_BUCKET;
+    const observingEnv = new Proxy(env, {
+      get(target, property) {
+        if (property !== "EXPORT_BUCKET") return Reflect.get(target, property);
+        return new Proxy(OriginalR2, {
+          get(bucket, bucketProperty) {
+            if (bucketProperty !== "list") {
+              const value = Reflect.get(bucket, bucketProperty);
+              return typeof value === "function" ? value.bind(bucket) : value;
+            }
+            return async (options?: R2ListOptions) => {
+              if (options?.prefix === "exports/v1/") {
+                const row = await env.TELEMETRY_DB.prepare(
+                  "SELECT lease_until FROM artifact_retention_cursors WHERE prefix = 'exports/v1/'",
+                ).first<{ lease_until: number }>();
+                observedLeaseUntil = row?.lease_until ?? 0;
+              }
+              return bucket.list(options);
+            };
+          },
+        });
+      },
+    });
+
+    await expect(
+      cleanArtifactBucket(observingEnv, NOW, 500, () => delayedWallClock),
+    ).resolves.toEqual({
+      scanned: 2,
+      deleted: 1,
+      skippedPrefixes: 0,
+    });
+    expect(observedLeaseUntil).toBe(delayedWallClock + 5 * 60_000);
+    const remaining = await env.EXPORT_BUCKET.list({ prefix: "exports/v1/" });
+    expect(remaining.objects.map(({ key }) => key)).toEqual([
+      "exports/v1/expired-only-by-wallclock.json",
+    ]);
   });
 
   it("prevents a stale lease holder from overwriting a replacement cursor", async () => {

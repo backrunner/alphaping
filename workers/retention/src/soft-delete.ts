@@ -2,7 +2,6 @@ import {
   deleteWorkspaceTelemetryState,
   purgeMachineTelemetry,
   purgeServiceTelemetry,
-  workspaceTelemetryIsEmpty,
 } from "./soft-delete-telemetry";
 
 const DAY_MS = 86_400_000;
@@ -220,19 +219,83 @@ function statementChanges(results: readonly D1Result[]): number {
   return results.reduce((total, result) => total + (result.meta.changes ?? 0), 0);
 }
 
+async function purgeAssignedAgentCheckLatest(
+  controlDb: D1Database,
+  telemetryDb: D1Database,
+  policy: SoftDeletePolicy,
+  machineId: string,
+): Promise<number> {
+  const assigned = await controlDb
+    .prepare(
+      `SELECT telemetry_pk FROM check_configs
+       WHERE workspace_id = ?
+         AND telemetry_pk > 0
+         AND executor_agent_id IN (SELECT id FROM agents WHERE machine_id = ?)
+       ORDER BY telemetry_pk`,
+    )
+    .bind(policy.workspace_id, machineId)
+    .all<{ telemetry_pk: number }>();
+  let deleted = 0;
+  for (let offset = 0; offset < assigned.results.length; offset += RELATED_RESOURCE_BATCH) {
+    const ids = assigned.results
+      .slice(offset, offset + RELATED_RESOURCE_BATCH)
+      .map((row) => row.telemetry_pk);
+    const result = await telemetryDb
+      .prepare(
+        `DELETE FROM check_latest
+         WHERE workspace_pk = ? AND check_pk IN (${placeholders(ids.length)})`,
+      )
+      .bind(policy.workspace_pk, ...ids)
+      .run();
+    deleted += result.meta.changes ?? 0;
+  }
+  return deleted;
+}
+
 async function finalizeMachineControl(
   db: D1Database,
   policy: SoftDeletePolicy,
   machine: ResourceRow,
   cutoff: number,
+  now: number,
 ): Promise<number> {
+  const protectUntil = now + 60_000;
   const results = await db.batch([
     db
       .prepare(
-        `UPDATE check_configs SET enabled = 0, executor_agent_id = NULL
-         WHERE executor_agent_id IN (SELECT id FROM agents WHERE machine_id = ?)`,
+        `INSERT INTO service_state_sync_jobs
+           (job_key, sync_token, workspace_id, workspace_pk, service_id, service_pk,
+            check_id, check_pk, reason_code, protect_until, last_attempted_at,
+            updated_at, next_attempt_at)
+         SELECT 'check:' || c.id, lower(hex(randomblob(16))), c.workspace_id, ?,
+                c.service_id, s.telemetry_pk, c.id, c.telemetry_pk,
+                'check_configuration', ?, 0, ?, 0
+         FROM check_configs c
+         JOIN services s ON s.id = c.service_id AND s.workspace_id = c.workspace_id
+         WHERE c.workspace_id = ?
+           AND c.telemetry_pk > 0 AND s.telemetry_pk > 0
+           AND c.executor_agent_id IN (SELECT id FROM agents WHERE machine_id = ?)
+         ON CONFLICT(job_key) DO UPDATE SET
+           sync_token = excluded.sync_token,
+           workspace_id = excluded.workspace_id,
+           workspace_pk = excluded.workspace_pk,
+           service_id = excluded.service_id,
+           service_pk = excluded.service_pk,
+           check_id = excluded.check_id,
+           check_pk = excluded.check_pk,
+           reason_code = excluded.reason_code,
+           protect_until = MAX(service_state_sync_jobs.protect_until, excluded.protect_until),
+           next_attempt_at = 0,
+           updated_at = excluded.updated_at`,
       )
-      .bind(machine.id),
+      .bind(policy.workspace_pk, protectUntil, now, policy.workspace_id, machine.id),
+    db
+      .prepare(
+        `UPDATE check_configs SET enabled = 0, executor_agent_id = NULL
+         WHERE workspace_id = ?
+           AND executor_agent_id IN (SELECT id FROM agents WHERE machine_id = ?)`,
+      )
+      .bind(policy.workspace_id, machine.id),
     db
       .prepare(
         `DELETE FROM resource_grants WHERE workspace_id = ? AND (
@@ -316,7 +379,13 @@ async function finalizeMachines(
       );
       continue;
     }
-    deleted += await finalizeMachineControl(env.CONTROL_DB, policy, machine, cutoff);
+    deleted += await purgeAssignedAgentCheckLatest(
+      env.CONTROL_DB,
+      env.TELEMETRY_DB,
+      policy,
+      machine.id,
+    );
+    deleted += await finalizeMachineControl(env.CONTROL_DB, policy, machine, cutoff, now);
   }
   return deleted;
 }
@@ -554,18 +623,16 @@ export async function finalizeDeletedWorkspace(
     `SELECT CASE WHEN
        EXISTS(SELECT 1 FROM machines WHERE workspace_id = ?) OR
        EXISTS(SELECT 1 FROM services WHERE workspace_id = ?) OR
+       EXISTS(SELECT 1 FROM check_configs WHERE workspace_id = ?) OR
        EXISTS(SELECT 1 FROM containers WHERE workspace_id = ?) OR
        EXISTS(SELECT 1 FROM dashboards WHERE workspace_id = ?) OR
        EXISTS(SELECT 1 FROM incidents WHERE workspace_id = ?) OR
        EXISTS(SELECT 1 FROM announcements WHERE workspace_id = ?)
      THEN 1 ELSE 0 END AS present`,
   )
-    .bind(...Array.from({ length: 6 }, () => policy.workspace_id))
+    .bind(...Array.from({ length: 7 }, () => policy.workspace_id))
     .first<{ present: number }>();
-  if (
-    controlRows?.present === 1 ||
-    !(await workspaceTelemetryIsEmpty(env.TELEMETRY_DB, policy.workspace_pk))
-  ) {
+  if (controlRows?.present === 1) {
     return 0;
   }
   let deleted = await deleteWorkspaceTelemetryState(env.TELEMETRY_DB, policy.workspace_pk);

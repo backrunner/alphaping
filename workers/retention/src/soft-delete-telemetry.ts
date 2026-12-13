@@ -281,31 +281,6 @@ export async function purgeServiceTelemetry(
   };
 }
 
-export async function workspaceTelemetryIsEmpty(
-  db: D1Database,
-  workspacePk: number,
-): Promise<boolean> {
-  const row = await db
-    .prepare(
-      `SELECT CASE WHEN
-         EXISTS(SELECT 1 FROM telemetry_blocks_5m WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM machine_rollups_5m WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM machine_rollups_1h WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM machine_latest WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM check_result_blocks_5m WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM check_rollups_5m WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM check_rollups_1h WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM check_latest WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM service_latest WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM status_buckets WHERE workspace_pk = ?) OR
-         EXISTS(SELECT 1 FROM state_events WHERE workspace_pk = ?)
-       THEN 1 ELSE 0 END AS present`,
-    )
-    .bind(...Array.from({ length: 11 }, () => workspacePk))
-    .first<{ present: number }>();
-  return row?.present !== 1;
-}
-
 export async function deleteWorkspaceTelemetryState(
   db: D1Database,
   workspacePk: number,

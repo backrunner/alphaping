@@ -226,26 +226,149 @@ export async function cleanTelemetryHistory(
   return deleted;
 }
 
-export async function cleanStateEvents(
+function decodeEventResourceCursor(cursor: number): {
+  resourceType: 1 | 2;
+  afterPk: number;
+} {
+  if (!Number.isSafeInteger(cursor) || cursor <= 0) {
+    return { resourceType: 1, afterPk: 0 };
+  }
+  if (cursor % 2 === 0) {
+    return { resourceType: 1, afterPk: cursor / 2 };
+  }
+  return { resourceType: 2, afterPk: (cursor - 1) / 2 };
+}
+
+function encodeEventResourceCursor(resourceType: 1 | 2, afterPk: number): number {
+  if (resourceType === 1) {
+    return afterPk <= 0 ? 0 : afterPk * 2;
+  }
+  return Math.max(0, afterPk) * 2 + 1;
+}
+
+async function deleteResourceStateEvents(
   db: D1Database,
-  policy: RetentionPolicyRow,
-  previousTimeCursor: number,
-  now: number,
-  rowBatch = ROW_BATCH,
-): Promise<{ deleted: number; timeCursor: number }> {
-  const cutoff = now - policy.event_days * DAY_MS;
+  workspacePk: number,
+  resourceType: 1 | 2,
+  resourcePk: number,
+  cutoff: number,
+  rowBatch: number,
+): Promise<number> {
   const result = await db
     .prepare(
-      `DELETE FROM state_events WHERE (resource_type, resource_pk, occurred_at, event_id) IN (
+      `DELETE FROM state_events
+       WHERE workspace_pk = ? AND (resource_type, resource_pk, occurred_at, event_id) IN (
          SELECT resource_type, resource_pk, occurred_at, event_id FROM state_events
-         WHERE workspace_pk = ? AND occurred_at < ? ORDER BY occurred_at LIMIT ?
+         WHERE resource_type = ? AND resource_pk = ? AND occurred_at < ? AND workspace_pk = ?
+         ORDER BY occurred_at, event_id LIMIT ?
        )`,
     )
-    .bind(policy.workspace_pk, cutoff, rowBatch)
+    .bind(workspacePk, resourceType, resourcePk, cutoff, workspacePk, rowBatch)
     .run();
-  const deleted = result.meta.changes ?? 0;
+  return result.meta.changes ?? 0;
+}
+
+async function cleanStateEventResourcePhase(
+  env: Pick<Env, "CONTROL_DB" | "TELEMETRY_DB">,
+  workspacePk: number,
+  controlTable: "machines" | "services",
+  resourceType: 1 | 2,
+  afterPk: number,
+  cutoff: number,
+  resourceBatch: number,
+  rowBatch: number,
+): Promise<{ deleted: number; lastCompletedPk: number; completedPhase: boolean }> {
+  const resources = await env.CONTROL_DB.prepare(
+    `SELECT r.telemetry_pk FROM ${controlTable} r
+     JOIN workspaces w ON w.id = r.workspace_id
+     WHERE w.telemetry_pk = ? AND r.telemetry_pk > ?
+     ORDER BY r.telemetry_pk LIMIT ?`,
+  )
+    .bind(workspacePk, afterPk, resourceBatch)
+    .all<ResourceRow>();
+
+  let deleted = 0;
+  let lastCompletedPk = afterPk;
+  for (const resource of resources.results) {
+    const changes = await deleteResourceStateEvents(
+      env.TELEMETRY_DB,
+      workspacePk,
+      resourceType,
+      resource.telemetry_pk,
+      cutoff,
+      rowBatch,
+    );
+    deleted += changes;
+    if (changes >= rowBatch) {
+      return { deleted, lastCompletedPk, completedPhase: false };
+    }
+    lastCompletedPk = resource.telemetry_pk;
+  }
   return {
     deleted,
-    timeCursor: deleted < rowBatch ? cutoff : previousTimeCursor,
+    lastCompletedPk,
+    completedPhase: resources.results.length < resourceBatch,
+  };
+}
+
+export async function cleanStateEvents(
+  env: Pick<Env, "CONTROL_DB" | "TELEMETRY_DB">,
+  policy: RetentionPolicyRow,
+  previousResourceCursor: number,
+  previousTimeCursor: number,
+  now: number,
+  resourceBatch = RESOURCE_BATCH,
+  rowBatch = ROW_BATCH,
+): Promise<{ deleted: number; resourceCursor: number; timeCursor: number }> {
+  const cutoff = now - policy.event_days * DAY_MS;
+  const decoded = decodeEventResourceCursor(previousResourceCursor);
+  let deleted = 0;
+  let serviceAfterPk = decoded.resourceType === 2 ? decoded.afterPk : 0;
+
+  if (decoded.resourceType === 1) {
+    const machinePhase = await cleanStateEventResourcePhase(
+      env,
+      policy.workspace_pk,
+      "machines",
+      1,
+      decoded.afterPk,
+      cutoff,
+      resourceBatch,
+      rowBatch,
+    );
+    deleted += machinePhase.deleted;
+    if (!machinePhase.completedPhase) {
+      return {
+        deleted,
+        resourceCursor: encodeEventResourceCursor(1, machinePhase.lastCompletedPk),
+        timeCursor: previousTimeCursor,
+      };
+    }
+    serviceAfterPk = 0;
+  }
+
+  const servicePhase = await cleanStateEventResourcePhase(
+    env,
+    policy.workspace_pk,
+    "services",
+    2,
+    serviceAfterPk,
+    cutoff,
+    resourceBatch,
+    rowBatch,
+  );
+  deleted += servicePhase.deleted;
+  if (!servicePhase.completedPhase) {
+    return {
+      deleted,
+      resourceCursor: encodeEventResourceCursor(2, servicePhase.lastCompletedPk),
+      timeCursor: previousTimeCursor,
+    };
+  }
+
+  return {
+    deleted,
+    resourceCursor: 0,
+    timeCursor: cutoff,
   };
 }

@@ -27,9 +27,13 @@ describe("retention workspace lease", () => {
     await expect(acquireWorkspaceRetentionLease(env.TELEMETRY_DB, 7, 1_001)).resolves.toBeNull();
     if (!first) throw new Error("missing lease");
 
-    await releaseWorkspaceRetentionLease(env.TELEMETRY_DB, first, 900, 1_100);
+    await releaseWorkspaceRetentionLease(env.TELEMETRY_DB, first, 900, 1_100, 5);
     const next = await acquireWorkspaceRetentionLease(env.TELEMETRY_DB, 7, 1_101);
-    expect(next).toMatchObject({ workspacePk: 7, eventTimeCursor: 900 });
+    expect(next).toMatchObject({
+      workspacePk: 7,
+      eventResourceCursor: 5,
+      eventTimeCursor: 900,
+    });
   });
 
   it("allows recovery after an abandoned lease expires", async () => {

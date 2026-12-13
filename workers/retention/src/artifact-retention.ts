@@ -73,8 +73,9 @@ async function cleanPrefix(
   prefix: ArtifactPrefix,
   now: number,
   limit: number,
+  leaseNow: () => number,
 ): Promise<{ scanned: number; deleted: number; skipped: boolean }> {
-  const cursor = await acquirePrefixLease(env.TELEMETRY_DB, prefix, now);
+  const cursor = await acquirePrefixLease(env.TELEMETRY_DB, prefix, leaseNow());
   if (!cursor) return { scanned: 0, deleted: 0, skipped: true };
 
   const listed = await env.EXPORT_BUCKET.list({
@@ -90,7 +91,7 @@ async function cleanPrefix(
 
   const finalKey = listed.objects.at(-1)?.key ?? "";
   const nextKey = listed.truncated && finalKey ? finalKey : "";
-  await releasePrefixLease(env.TELEMETRY_DB, prefix, nextKey, cursor.leaseUntil, now);
+  await releasePrefixLease(env.TELEMETRY_DB, prefix, nextKey, cursor.leaseUntil, leaseNow());
   return { scanned: listed.objects.length, deleted: expiredKeys.length, skipped: false };
 }
 
@@ -98,13 +99,14 @@ export async function cleanArtifactBucket(
   env: Env,
   now: number,
   limit = LIST_BATCH,
+  leaseNow: () => number = Date.now,
 ): Promise<ArtifactCleanupResult> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) {
     throw new Error("artifact list batch must be between 1 and 1000");
   }
   const result: ArtifactCleanupResult = { scanned: 0, deleted: 0, skippedPrefixes: 0 };
   for (const prefix of ARTIFACT_PREFIXES) {
-    const prefixResult = await cleanPrefix(env, prefix, now, limit);
+    const prefixResult = await cleanPrefix(env, prefix, now, limit, leaseNow);
     result.scanned += prefixResult.scanned;
     result.deleted += prefixResult.deleted;
     result.skippedPrefixes += Number(prefixResult.skipped);

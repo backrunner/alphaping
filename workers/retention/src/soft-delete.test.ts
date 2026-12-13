@@ -31,6 +31,7 @@ const controlTables = [
   "machines",
   "resource_grants",
   "resource_public_policies",
+  "service_state_sync_jobs",
   "services",
   "workspaces",
 ] as const;
@@ -101,6 +102,25 @@ beforeEach(async () => {
     ),
     env.CONTROL_DB.prepare(
       "CREATE TABLE announcements (id TEXT PRIMARY KEY, workspace_id TEXT, deleted_at INTEGER)",
+    ),
+    env.CONTROL_DB.prepare(
+      `CREATE TABLE service_state_sync_jobs (
+        job_key TEXT PRIMARY KEY NOT NULL,
+        sync_token TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        workspace_pk INTEGER NOT NULL CHECK (workspace_pk > 0),
+        service_id TEXT NOT NULL,
+        service_pk INTEGER NOT NULL CHECK (service_pk > 0),
+        check_id TEXT,
+        check_pk INTEGER,
+        reason_code TEXT NOT NULL CHECK (reason_code IN (
+          'check_configuration', 'maintenance_window', 'maintenance_window_ended'
+        )),
+        protect_until INTEGER NOT NULL,
+        last_attempted_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        next_attempt_at INTEGER NOT NULL DEFAULT 0 CHECK (next_attempt_at >= 0)
+      )`,
     ),
     env.CONTROL_DB.prepare(
       "CREATE TABLE workspaces (id TEXT PRIMARY KEY, deleted_at INTEGER, purge_started_at INTEGER)",
@@ -509,5 +529,101 @@ describe("soft-delete finalization", () => {
     await expect(count(env.CONTROL_DB, "services")).resolves.toBe(1);
     await expect(count(env.CONTROL_DB, "check_configs")).resolves.toBe(1);
     await expect(count(env.TELEMETRY_DB, "check_result_blocks_5m")).resolves.toBe(1);
+  });
+
+  it("purges check_latest and enqueues service_state_sync_jobs when disabling agent checks of a finalized machine", async () => {
+    const deletedAt = now - 8 * DAY_MS;
+    await env.CONTROL_DB.batch([
+      env.CONTROL_DB.prepare(
+        "INSERT INTO machines VALUES ('machine-1', 1, 'workspace-1', ?, NULL, '')",
+      ).bind(deletedAt),
+      env.CONTROL_DB.prepare("INSERT INTO agents VALUES ('agent-1', 'machine-1', 1)"),
+      env.CONTROL_DB.prepare(
+        "INSERT INTO services VALUES ('service-active', 20, 'workspace-1', NULL, NULL, 0)",
+      ),
+      env.CONTROL_DB.prepare(
+        `INSERT INTO check_configs VALUES (
+          'check-agent', 30, 'workspace-1', 'service-active', '{}', 1, 'agent-1'
+        )`,
+      ),
+    ]);
+    await env.TELEMETRY_DB.batch([
+      env.TELEMETRY_DB.prepare("INSERT INTO check_latest VALUES (30, 1)"),
+      env.TELEMETRY_DB.prepare("INSERT INTO service_latest VALUES (20, 1)"),
+    ]);
+
+    await expect(finalizeSoftDeletedResources(env, policy, now)).resolves.toBeGreaterThan(0);
+    await expect(count(env.CONTROL_DB, "machines")).resolves.toBe(0);
+    await expect(
+      env.CONTROL_DB.prepare(
+        "SELECT enabled, executor_agent_id FROM check_configs WHERE id = 'check-agent'",
+      ).first(),
+    ).resolves.toEqual({ enabled: 0, executor_agent_id: null });
+    await expect(count(env.TELEMETRY_DB, "check_latest")).resolves.toBe(0);
+    await expect(
+      env.CONTROL_DB.prepare(
+        `SELECT job_key, workspace_pk, service_id, service_pk, check_id, check_pk,
+                reason_code, next_attempt_at
+         FROM service_state_sync_jobs`,
+      ).first(),
+    ).resolves.toEqual({
+      job_key: "check:check-agent",
+      workspace_pk: 1,
+      service_id: "service-active",
+      service_pk: 20,
+      check_id: "check-agent",
+      check_pk: 30,
+      reason_code: "check_configuration",
+      next_attempt_at: 0,
+    });
+  });
+
+  it("finalizes a deleted workspace using indexed control checks and PK telemetry deletes without full-table telemetry scans", async () => {
+    const deletedAt = now - 8 * DAY_MS;
+    const deletedPolicy = { ...policy, workspace_deleted_at: deletedAt };
+    await env.CONTROL_DB.batch([
+      env.CONTROL_DB.prepare("INSERT INTO workspaces VALUES ('workspace-1', ?, NULL)").bind(
+        deletedAt,
+      ),
+      env.CONTROL_DB.prepare(
+        "INSERT INTO services VALUES ('service-x', 9, 'workspace-1', ?, NULL, 0)",
+      ).bind(deletedAt),
+      env.CONTROL_DB.prepare(
+        "INSERT INTO check_configs VALUES ('orphan-check', 9, 'workspace-1', 'service-x', '{}', 0, NULL)",
+      ),
+    ]);
+
+    // Blocked while any control child row remains
+    await expect(finalizeDeletedWorkspace(env, deletedPolicy, now)).resolves.toBe(0);
+    await env.CONTROL_DB.prepare("DELETE FROM services WHERE id = 'service-x'").run();
+
+    const telemetryQueries: string[] = [];
+    const trackedTelemetryDb = new Proxy(env.TELEMETRY_DB, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (query: string) => {
+            telemetryQueries.push(query);
+            return target.prepare(query);
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const trackedEnv = new Proxy(env, {
+      get(target, property) {
+        return property === "TELEMETRY_DB" ? trackedTelemetryDb : Reflect.get(target, property);
+      },
+    });
+
+    await expect(finalizeDeletedWorkspace(trackedEnv, deletedPolicy, now)).resolves.toBe(1);
+    expect(
+      telemetryQueries.some(
+        (query) =>
+          query.includes("telemetry_blocks_5m") ||
+          query.includes("state_events") ||
+          query.includes("status_buckets"),
+      ),
+    ).toBe(false);
   });
 });

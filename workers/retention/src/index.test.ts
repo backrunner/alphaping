@@ -131,7 +131,7 @@ describe("retention policy scheduler", () => {
     expect(batch.policies.map(({ workspace_pk }) => workspace_pk)).toEqual([2, 3]);
   });
 
-  it("does not advance past a workspace skipped by an overlapping lease", async () => {
+  it("continues past a failed workspace or an overlapping lease", async () => {
     await env.TELEMETRY_DB.prepare(
       `INSERT INTO retention_runs (run_id, completed_at, error_code, workspace_cursor)
        VALUES ('retention:1752580800000', 1, NULL, 1)`,
@@ -141,12 +141,22 @@ describe("retention policy scheduler", () => {
       env.CONTROL_DB,
       env.TELEMETRY_DB,
       "retention:1752584400000",
-      1,
+      2,
     );
     expect(batch.workspaceCursor).toBe(1);
-    expect(batch.nextWorkspaceCursor).toBe(2);
-    expect(resolveRetentionWorkspaceCursor(batch, 1)).toBe(1);
-    expect(resolveRetentionWorkspaceCursor(batch, 0)).toBe(2);
+    expect(batch.nextWorkspaceCursor).toBe(0);
+    const progress = await processRetentionPolicies(
+      batch.policies,
+      () => true,
+      async (policy) => {
+        if (policy.workspace_pk === 2) throw new Error("transient D1 error");
+        return { deletedRows: 0, processed: false };
+      },
+    );
+    expect(progress.failedWorkspaces).toBe(1);
+    expect(progress.skippedWorkspaces).toBe(1);
+    expect(progress.lastAttemptedWorkspace).toBe(3);
+    expect(resolveRetentionWorkspaceCursor(batch, progress)).toBe(0);
   });
 
   it("stops before the wall-time reserve and retains every unprocessed workspace", async () => {
@@ -169,9 +179,76 @@ describe("retention policy scheduler", () => {
     expect(progress).toEqual({
       deletedRows: 2,
       skippedWorkspaces: 2,
+      failedWorkspaces: 0,
+      lastAttemptedWorkspace: 1,
+      lastContiguousCompletedWorkspace: 1,
       deadlineReached: true,
     });
-    expect(resolveRetentionWorkspaceCursor(batch, progress.skippedWorkspaces)).toBe(0);
+    expect(resolveRetentionWorkspaceCursor(batch, progress)).toBe(1);
+  });
+
+  it("does not advance cursor past a skipped or failed workspace when interrupted by the deadline", async () => {
+    const batch = await loadRetentionPolicyBatch(
+      env.CONTROL_DB,
+      env.TELEMETRY_DB,
+      "retention:1752584400000",
+      3,
+    );
+
+    let attempts = 0;
+    const leaseContended = await processRetentionPolicies(
+      batch.policies,
+      () => attempts < 2,
+      async (policy) => {
+        attempts += 1;
+        if (policy.workspace_pk === 1) return { deletedRows: 0, processed: false };
+        return { deletedRows: 4, processed: true };
+      },
+    );
+    expect(leaseContended).toEqual({
+      deletedRows: 4,
+      skippedWorkspaces: 2,
+      failedWorkspaces: 0,
+      lastAttemptedWorkspace: 2,
+      lastContiguousCompletedWorkspace: null,
+      deadlineReached: true,
+    });
+    expect(resolveRetentionWorkspaceCursor(batch, leaseContended)).toBe(0);
+
+    await env.CONTROL_DB.batch([
+      env.CONTROL_DB.prepare("INSERT INTO workspaces (id, telemetry_pk) VALUES ('workspace-4', 4)"),
+      env.CONTROL_DB.prepare(
+        `INSERT INTO retention_policies
+          (workspace_id, raw_days, rollup_5m_days, rollup_1h_days, event_days,
+           audit_log_days, expired_announcement_grace_days, soft_delete_grace_days)
+         VALUES ('workspace-4', 7, 30, 365, 365, 365, 7, 7)`,
+      ),
+    ]);
+    const fourBatch = await loadRetentionPolicyBatch(
+      env.CONTROL_DB,
+      env.TELEMETRY_DB,
+      "retention:1752584400000",
+      4,
+    );
+    attempts = 0;
+    const failedMidBatch = await processRetentionPolicies(
+      fourBatch.policies,
+      () => attempts < 3,
+      async (policy) => {
+        attempts += 1;
+        if (policy.workspace_pk === 2) throw new Error("transient D1 error");
+        return { deletedRows: 1, processed: true };
+      },
+    );
+    expect(failedMidBatch).toEqual({
+      deletedRows: 2,
+      skippedWorkspaces: 1,
+      failedWorkspaces: 1,
+      lastAttemptedWorkspace: 3,
+      lastContiguousCompletedWorkspace: 1,
+      deadlineReached: true,
+    });
+    expect(resolveRetentionWorkspaceCursor(fourBatch, failedMidBatch)).toBe(1);
   });
 
   it("deletes old run history in bounded batches after preserving the current run", async () => {
