@@ -1,3 +1,4 @@
+import { assertPublicHttpsUrl } from "./public-url.js";
 import type { DeliveryResult, NotificationPayload, NotificationProvider } from "./types.js";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -35,15 +36,30 @@ function recipients(config: Readonly<Record<string, unknown>>): string[] {
   return value.map((entry) => String(entry).trim());
 }
 
-function httpsUrl(value: string, allowedHost?: (host: string, path: string) => boolean): URL {
-  const url = new URL(value);
-  if (
-    url.protocol !== "https:" ||
-    url.username !== "" ||
-    url.password !== "" ||
-    (allowedHost && !allowedHost(url.hostname.toLowerCase(), url.pathname))
-  ) {
-    throw new Error("invalid_notification_config:url");
+function httpsUrl(
+  value: string,
+  label: string,
+  allowedHost?: (host: string, path: string) => boolean,
+): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`invalid_notification_config:${label}`);
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+    throw new Error(`invalid_notification_config:${label}`);
+  }
+  if (allowedHost) {
+    if (!allowedHost(url.hostname.toLowerCase(), url.pathname)) {
+      throw new Error(`invalid_notification_config:${label}`);
+    }
+  } else {
+    try {
+      assertPublicHttpsUrl(url, value);
+    } catch {
+      throw new Error(`invalid_notification_config:${label}`);
+    }
   }
   return url;
 }
@@ -104,7 +120,7 @@ function buildRequest(
     );
   }
   if (provider === "smtp") {
-    const relayUrl = httpsUrl(requiredString(config, "relayUrl"));
+    const relayUrl = httpsUrl(requiredString(config, "relayUrl"), "relayUrl");
     const token = optionalString(config, "relayToken");
     return jsonRequest(
       relayUrl,
@@ -121,6 +137,7 @@ function buildRequest(
   if (provider === "discord") {
     const webhook = httpsUrl(
       requiredString(config, "webhookUrl"),
+      "webhookUrl",
       (host, path) =>
         (host === "discord.com" || host === "discordapp.com") && path.startsWith("/api/webhooks/"),
     );
@@ -131,6 +148,7 @@ function buildRequest(
   if (provider === "slack") {
     const webhook = httpsUrl(
       requiredString(config, "webhookUrl"),
+      "webhookUrl",
       (host, path) => host === "hooks.slack.com" && path.startsWith("/services/"),
     );
     return jsonRequest(webhook, { text: `*${content.subject}*\n${content.text}`.slice(0, 4_000) });
@@ -147,7 +165,10 @@ function buildRequest(
       disable_web_page_preview: true,
     });
   }
-  const endpoint = httpsUrl(optionalString(config, "endpoint") ?? "https://api.day.app");
+  const endpoint = httpsUrl(
+    optionalString(config, "endpoint") ?? "https://api.day.app",
+    "endpoint",
+  );
   const deviceKey = requiredString(config, "deviceKey");
   endpoint.pathname = `${endpoint.pathname.replace(/\/$/, "")}/${encodeURIComponent(deviceKey)}`;
   return jsonRequest(endpoint, {

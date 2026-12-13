@@ -293,4 +293,51 @@ describe("notification event discovery", () => {
       enqueued: 1,
     });
   });
+
+  it("advances cursor and drains queue without paging on maintenance, unknown, or initial healthy transitions", async () => {
+    await discoverNotificationEvents(controlDb, telemetryDb, 1_000);
+    await controlDb.batch([
+      controlDb.prepare(
+        "INSERT INTO notification_rules VALUES ('rule-rec', 'workspace-1', 'machine', 'machine-1', 'recovery', 'channel-1', 1)",
+      ),
+      controlDb.prepare(
+        "INSERT INTO notification_rules VALUES ('rule-res', 'workspace-1', 'machine', 'machine-1', 'resource', 'channel-1', 1)",
+      ),
+    ]);
+    await telemetryDb.batch([
+      telemetryDb.prepare(
+        "INSERT INTO state_events VALUES (10, 1, 20, 200, X'61', 'unknown', 'healthy', 'first_report')",
+      ),
+      telemetryDb.prepare(
+        "INSERT INTO state_events VALUES (10, 1, 20, 300, X'62', 'healthy', 'maintenance', 'maintenance_window')",
+      ),
+      telemetryDb.prepare(
+        "INSERT INTO state_events VALUES (10, 1, 20, 400, X'63', 'maintenance', 'healthy', 'maintenance_window_ended')",
+      ),
+      telemetryDb.prepare(
+        "INSERT INTO state_events VALUES (10, 1, 20, 500, X'64', 'healthy', 'unknown', 'check_unknown')",
+      ),
+    ]);
+
+    await expect(discoverNotificationEvents(controlDb, telemetryDb, 2_000)).resolves.toEqual({
+      scanned: 4,
+      enqueued: 0,
+      bootstrapped: false,
+    });
+    expect(
+      await controlDb
+        .prepare("SELECT count(*) AS count FROM notification_deliveries")
+        .first("count"),
+    ).toBe(0);
+    expect(
+      await telemetryDb
+        .prepare("SELECT count(*) AS count FROM notification_event_queue")
+        .first("count"),
+    ).toBe(0);
+    expect(
+      await controlDb
+        .prepare("SELECT last_sequence FROM notification_event_cursors WHERE singleton = 1")
+        .first<number>("last_sequence"),
+    ).toBeGreaterThanOrEqual(5);
+  });
 });

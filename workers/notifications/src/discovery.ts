@@ -58,9 +58,18 @@ interface DeliveryInsert {
 }
 
 export function dimensionForEvent(
-  event: Pick<StateEventRow, "current_state" | "reason_code">,
-): NotificationDimension {
-  if (event.current_state === "healthy") return "recovery";
+  event: Pick<StateEventRow, "previous_state" | "current_state" | "reason_code">,
+): NotificationDimension | null {
+  if (event.current_state === "maintenance" || event.current_state === "unknown") {
+    return null;
+  }
+  if (event.current_state === "healthy") {
+    return event.previous_state === "degraded" ||
+      event.previous_state === "down" ||
+      event.previous_state === "offline"
+      ? "recovery"
+      : null;
+  }
   if (event.reason_code === "resource_threshold") return "resource";
   return "availability";
 }
@@ -215,6 +224,7 @@ async function loadRules(
     const resource = resources.get(resourceKey(type, event.workspace_pk, event.resource_pk));
     if (!resource) continue;
     const dimension = dimensionForEvent(event);
+    if (dimension === null) continue;
     requested.set(ruleKey(resource.workspaceId, type, resource.id, dimension), [
       resource.workspaceId,
       type,
@@ -270,6 +280,7 @@ async function prepareDeliveries(
     const resource = resources.get(resourceKey(type, event.workspace_pk, event.resource_pk));
     if (!resource) continue;
     const dimension = dimensionForEvent(event);
+    if (dimension === null) continue;
     for (const rule of rules.get(ruleKey(resource.workspaceId, type, resource.id, dimension)) ??
       []) {
       const payload: NotificationPayload = {
@@ -373,12 +384,17 @@ export async function discoverNotificationEvents(
     await cleanConsumedEvents(telemetryDb, cursor.last_sequence);
     return { scanned: 0, enqueued: 0, bootstrapped: false };
   }
-  const resources = await resolveResources(controlDb, events);
-  const rules = await loadRules(controlDb, resources, events);
-  const deliveries = await prepareDeliveries(events, resources, rules);
-  await persistDeliveries(controlDb, deliveries, now);
+  const actionableEvents = events.filter((event) => dimensionForEvent(event) !== null);
+  let enqueued = 0;
+  if (actionableEvents.length > 0) {
+    const resources = await resolveResources(controlDb, actionableEvents);
+    const rules = await loadRules(controlDb, resources, actionableEvents);
+    const deliveries = await prepareDeliveries(actionableEvents, resources, rules);
+    await persistDeliveries(controlDb, deliveries, now);
+    enqueued = deliveries.length;
+  }
   const sequence = events.at(-1)?.sequence ?? cursor.last_sequence;
   await updateCursor(controlDb, sequence, now);
   await cleanConsumedEvents(telemetryDb, sequence);
-  return { scanned: events.length, enqueued: deliveries.length, bootstrapped: false };
+  return { scanned: events.length, enqueued, bootstrapped: false };
 }

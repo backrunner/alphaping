@@ -89,4 +89,72 @@ describe("notification providers", () => {
       error: "provider_temporarily_unavailable",
     });
   });
+
+  it.each([
+    "https://localhost/relay",
+    "https://mail.localhost/relay",
+    "https://mail.local/relay",
+    "https://smtp.internal/relay",
+    "https://singlelabel/relay",
+    "https://127.0.0.1/relay",
+    "https://10.0.0.5/relay",
+    "https://169.254.169.254/latest/meta-data",
+    "https://100.64.0.10/relay",
+    "https://198.18.0.1/relay",
+    "https://134744072/relay",
+    "https://[::1]/relay",
+    "https://[::127.0.0.1]/relay",
+    "https://[::ffff:127.0.0.1]/relay",
+    "https://[fc00::1]/relay",
+    "https://[fe80::1]/relay",
+    "https://[2001:db8::1]/relay",
+    "https://[2002:a00:1::1]/relay",
+  ])("blocks SSRF SMTP relayUrl %s without fetching", async (relayUrl) => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(
+      sendNotification(
+        "smtp",
+        {
+          relayUrl,
+          from: "alerts@example.com",
+          recipients: ["ops@example.com"],
+        },
+        payload,
+        fetcher,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      retryable: false,
+      status: null,
+      error: "invalid_notification_config:relayUrl",
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "https://localhost",
+    "https://bark.internal",
+    "https://192.168.1.10",
+    "https://[::127.0.0.1]",
+    "https://[fd00::1]",
+  ])("blocks SSRF Bark endpoint %s without fetching", async (endpoint) => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(
+      sendNotification(
+        "bark",
+        {
+          endpoint,
+          deviceKey: "device-1",
+        },
+        payload,
+        fetcher,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      retryable: false,
+      status: null,
+      error: "invalid_notification_config:endpoint",
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });
