@@ -121,4 +121,92 @@ describe("notification management persistence", () => {
     expect(panel.channels).toEqual([]);
     expect(panel.rules).toEqual([]);
   });
+
+  it("rejects service resource rules, returns the persisted rule ID on conflict, and permits conflict updates at the 1000-rule limit", async () => {
+    await database
+      .prepare(`INSERT INTO services VALUES ('service-1', 30, 'workspace-1', 'Public API', NULL)`)
+      .run();
+    const channelId = await createNotificationChannel(database, "operations", "admin-1", KEY, {
+      name: "Primary Discord",
+      provider: "discord",
+      config: { webhookUrl: "https://discord.com/api/webhooks/123/secret" },
+    });
+
+    await expect(
+      createNotificationRule(database, "operations", "admin-1", {
+        resourceType: "service",
+        resourceId: "service-1",
+        dimension: "resource",
+        channelId,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const originalRuleId = await createNotificationRule(database, "operations", "admin-1", {
+      resourceType: "machine",
+      resourceId: "machine-1",
+      dimension: "availability",
+      channelId,
+    });
+    await database
+      .prepare(`UPDATE notification_rules SET enabled = 0 WHERE id = ?`)
+      .bind(originalRuleId)
+      .run();
+
+    await database.batch([
+      database.prepare(
+        `WITH RECURSIVE sequence(value) AS (
+           VALUES (2) UNION ALL SELECT value + 1 FROM sequence WHERE value < 1000
+         )
+         INSERT INTO machines (id, telemetry_pk, workspace_id, name, deleted_at)
+         SELECT printf('machine-%04d', value), 1000 + value, 'workspace-1',
+                printf('edge-%04d', value), NULL
+         FROM sequence`,
+      ),
+      database
+        .prepare(
+          `WITH RECURSIVE sequence(value) AS (
+             VALUES (2) UNION ALL SELECT value + 1 FROM sequence WHERE value < 1000
+           )
+           INSERT INTO notification_rules
+             (id, workspace_id, resource_type, resource_id, dimension, channel_id,
+              enabled, created_by, created_at, updated_at)
+           SELECT printf('rule-%04d', value), 'workspace-1', 'machine',
+                  printf('machine-%04d', value), 'availability', ?, 1, 'admin-1', 1, 1
+           FROM sequence`,
+        )
+        .bind(channelId),
+    ]);
+
+    const conflictRuleId = await createNotificationRule(database, "operations", "admin-1", {
+      resourceType: "machine",
+      resourceId: "machine-1",
+      dimension: "availability",
+      channelId,
+    });
+    expect(conflictRuleId).toBe(originalRuleId);
+    await expect(
+      database
+        .prepare(`SELECT enabled FROM notification_rules WHERE id = ?`)
+        .bind(originalRuleId)
+        .first(),
+    ).resolves.toEqual({ enabled: 1 });
+    await expect(
+      database
+        .prepare(
+          `SELECT resource_id FROM audit_logs
+           WHERE action = 'notification_rule.create'
+           ORDER BY rowid DESC LIMIT 1`,
+        )
+        .first(),
+    ).resolves.toEqual({ resource_id: originalRuleId });
+
+    await expect(
+      createNotificationRule(database, "operations", "admin-1", {
+        resourceType: "service",
+        resourceId: "service-1",
+        dimension: "availability",
+        channelId,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
 });

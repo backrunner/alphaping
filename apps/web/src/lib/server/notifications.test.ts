@@ -41,4 +41,63 @@ describe("notification channel validation", () => {
       }),
     ).toEqual({ webhookUrl: "https://discord.com/api/webhooks/123/token" });
   });
+
+  it("blocks local, private, CGNAT, benchmarking, and non-global IPv6 SSRF targets for SMTP and Bark", () => {
+    const blockedOrigins = [
+      "https://localhost/relay",
+      "https://relay.localhost/send",
+      "https://relay.local/send",
+      "https://relay.internal/send",
+      "https://intranet/send",
+      "https://0.0.0.0/send",
+      "https://127.0.0.1/send",
+      "https://10.0.0.1/send",
+      "https://100.64.0.1/send",
+      "https://169.254.169.254/send",
+      "https://172.16.0.1/send",
+      "https://192.168.1.1/send",
+      "https://198.18.0.1/send",
+      "https://224.0.0.1/send",
+      "https://240.0.0.1/send",
+      "https://[::1]/send",
+      "https://[::7f00:1]/send",
+      "https://[::ffff:127.0.0.1]/send",
+      "https://[2001:db8::1]/send",
+      "https://[fc00::1]/send",
+      "https://[fd12:3456::1]/send",
+      "https://[fe80::1]/send",
+      "https://[2002:7f00:1::1]/send",
+      "https://[2002:6440:1::1]/send",
+    ];
+    for (const url of blockedOrigins) {
+      expect(() =>
+        parseNotificationChannelConfig("smtp", {
+          relayUrl: url,
+          from: "alerts@example.com",
+          recipients: "ops@example.com",
+        }),
+      ).toThrow();
+      expect(() =>
+        parseNotificationChannelConfig("bark", {
+          endpoint: url,
+          deviceKey: "device-key-1",
+        }),
+      ).toThrow();
+    }
+
+    for (const allowedUrl of [
+      "https://relay.example.com/send",
+      "https://8.8.8.8/send",
+      "https://[2606:4700:4700::1111]/send",
+      "https://[2002:808:808::1]/send",
+    ]) {
+      expect(
+        parseNotificationChannelConfig("smtp", {
+          relayUrl: allowedUrl,
+          from: "alerts@example.com",
+          recipients: "ops@example.com",
+        }),
+      ).toMatchObject({ relayUrl: allowedUrl });
+    }
+  });
 });

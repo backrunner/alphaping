@@ -118,6 +118,136 @@ function optional(value: unknown, maximum: number): string | null {
   return normalized || null;
 }
 
+type Ipv4Octets = readonly [number, number, number, number];
+type Ipv6Groups = readonly [number, number, number, number, number, number, number, number];
+
+function parseIpv4Octets(host: string): Ipv4Octets | null {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^(?:0|[1-9][0-9]{0,2})$/.test(part)) return null;
+    const value = Number(part);
+    if (value < 0 || value > 255) return null;
+    octets.push(value);
+  }
+  return [octets[0] ?? 0, octets[1] ?? 0, octets[2] ?? 0, octets[3] ?? 0];
+}
+
+function isPublicIpv4(octets: Ipv4Octets): boolean {
+  const [a, b, c] = octets;
+  if (a === 0) return false;
+  if (a === 10) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  if (a === 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 0 && c === 0) return false;
+  if (a === 192 && b === 0 && c === 2) return false;
+  if (a === 192 && b === 88 && c === 99) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 198 && (b === 18 || b === 19)) return false;
+  if (a === 198 && b === 51 && c === 100) return false;
+  if (a === 203 && b === 0 && c === 113) return false;
+  if (a >= 224) return false;
+  return true;
+}
+
+function parseIpv6Groups(literal: string): Ipv6Groups | null {
+  if (!literal.startsWith("[") || !literal.endsWith("]")) return null;
+  const inner = literal.slice(1, -1);
+  if (!inner || inner.includes("%")) return null;
+  const halves = inner.split("::");
+  if (halves.length > 2) return null;
+  const leftRaw = halves[0] ? halves[0].split(":") : [];
+  const rightRaw = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const expandTrailingIpv4 = (segments: string[]): boolean => {
+    const last = segments.at(-1);
+    if (!last || !last.includes(".")) return true;
+    const octets = parseIpv4Octets(last);
+    if (!octets) return false;
+    segments.splice(
+      segments.length - 1,
+      1,
+      (((octets[0] << 8) | octets[1]) >>> 0).toString(16),
+      (((octets[2] << 8) | octets[3]) >>> 0).toString(16),
+    );
+    return true;
+  };
+  if (halves.length === 1) {
+    if (!expandTrailingIpv4(leftRaw) || leftRaw.length !== 8) return null;
+  } else {
+    if (leftRaw.some((segment) => segment.includes("."))) return null;
+    if (!expandTrailingIpv4(rightRaw) || leftRaw.length + rightRaw.length >= 8) return null;
+  }
+  const parseSegment = (segment: string): number | null =>
+    /^[0-9a-f]{1,4}$/i.test(segment) ? Number.parseInt(segment, 16) : null;
+  const left = leftRaw.map(parseSegment);
+  const right = rightRaw.map(parseSegment);
+  if (left.some((item) => item === null) || right.some((item) => item === null)) return null;
+  const zeroFill = halves.length === 2 ? Array<number>(8 - left.length - right.length).fill(0) : [];
+  const groups = [...(left as number[]), ...zeroFill, ...(right as number[])];
+  return groups.length === 8
+    ? [
+        groups[0] ?? 0,
+        groups[1] ?? 0,
+        groups[2] ?? 0,
+        groups[3] ?? 0,
+        groups[4] ?? 0,
+        groups[5] ?? 0,
+        groups[6] ?? 0,
+        groups[7] ?? 0,
+      ]
+    : null;
+}
+
+function isPublicIpv6(groups: Ipv6Groups): boolean {
+  const [h0, h1, h2] = groups;
+  if ((h0 & 0xe000) !== 0x2000) return false;
+  if (h0 === 0x2001) {
+    if (h1 === 0x0000) return false;
+    if (h1 === 0x0002 && h2 === 0x0000) return false;
+    if ((h1 & 0xfff0) === 0x0010 || (h1 & 0xfff0) === 0x0020) return false;
+    if (h1 === 0x0db8) return false;
+  }
+  if (h0 === 0x2002) {
+    return isPublicIpv4([(h1 >> 8) & 0xff, h1 & 0xff, (h2 >> 8) & 0xff, h2 & 0xff]);
+  }
+  return true;
+}
+
+function assertPublicDestinationHost(rawHostname: string, field: string): void {
+  const lowered = rawHostname.toLowerCase();
+  if (!lowered) throw error(400, `${field} must target a public host`);
+  if (lowered.startsWith("[") || lowered.endsWith("]")) {
+    const groups = parseIpv6Groups(lowered);
+    if (!groups || !isPublicIpv6(groups)) {
+      throw error(400, `${field} must target a public host`);
+    }
+    return;
+  }
+  const host = lowered.endsWith(".") ? lowered.slice(0, -1) : lowered;
+  if (!host || host.endsWith(".")) throw error(400, `${field} must target a public host`);
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) {
+    if (!isPublicIpv4(ipv4)) throw error(400, `${field} must target a public host`);
+    return;
+  }
+  const labels = host.split(".");
+  const tld = labels.at(-1) ?? "";
+  if (
+    labels.length < 2 ||
+    labels.some((label) => label.length === 0) ||
+    /^\d+$/.test(tld) ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    throw error(400, `${field} must target a public host`);
+  }
+}
+
 function secureUrl(value: unknown, field: string): URL {
   let parsed: URL;
   try {
@@ -128,6 +258,7 @@ function secureUrl(value: unknown, field: string): URL {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
     throw error(400, `${field} must use HTTPS without embedded credentials`);
   }
+  assertPublicDestinationHost(parsed.hostname, field);
   return parsed;
 }
 
@@ -437,13 +568,16 @@ export async function createNotificationRule(
   const access = await requireWorkspaceAdmin(db, workspaceSlug, userId);
   const selectedType = resourceType(input.resourceType);
   const selectedDimension = dimension(input.dimension);
+  if (selectedType === "service" && selectedDimension === "resource") {
+    throw error(400, "Services do not support resource utilization notification rules");
+  }
   const resourceId = bounded(input.resourceId, "Resource", 128);
   const channelId = bounded(input.channelId, "Channel", 128);
-  const id = crypto.randomUUID();
+  const candidateId = crypto.randomUUID();
   const now = Date.now();
   const resourceTable = selectedType === "machine" ? "machines" : "services";
   const authorization = finalAdminCondition(userId, "?");
-  const mutation = db
+  const persisted = await db
     .prepare(
       `INSERT INTO notification_rules
         (id, workspace_id, resource_type, resource_id, dimension, channel_id,
@@ -458,15 +592,26 @@ export async function createNotificationRule(
            SELECT 1 FROM notification_channels
            WHERE id = ? AND workspace_id = ?
          )
-         AND NOT EXISTS (
-           SELECT 1 FROM notification_rules WHERE workspace_id = ? LIMIT 1 OFFSET ?
+         AND (
+           NOT EXISTS (
+             SELECT 1 FROM notification_rules WHERE workspace_id = ? LIMIT 1 OFFSET ?
+           )
+           OR EXISTS (
+             SELECT 1 FROM notification_rules existing
+             WHERE existing.workspace_id = ?
+               AND existing.channel_id = ?
+               AND existing.resource_type = ?
+               AND existing.resource_id = ?
+               AND existing.dimension = ?
+           )
          )
        ON CONFLICT (channel_id, resource_type, resource_id, dimension)
        DO UPDATE SET enabled = 1, updated_at = excluded.updated_at
-       WHERE notification_rules.workspace_id = excluded.workspace_id`,
+       WHERE notification_rules.workspace_id = excluded.workspace_id
+       RETURNING id`,
     )
     .bind(
-      id,
+      candidateId,
       access.workspaceId,
       selectedType,
       resourceId,
@@ -483,22 +628,28 @@ export async function createNotificationRule(
       access.workspaceId,
       access.workspaceId,
       MAX_RULES - 1,
-    );
+      access.workspaceId,
+      channelId,
+      selectedType,
+      resourceId,
+      selectedDimension,
+    )
+    .first<{ id: string }>();
+  if (!persisted) {
+    throw error(409, "Notification rule could not be created");
+  }
   const audit = await prepareAuditStatement(db, {
     workspaceId: access.workspaceId,
     actorUserId: userId,
     action: "notification_rule.create",
     resourceType: "notification_rule",
-    resourceId: id,
+    resourceId: persisted.id,
     before: null,
     after: { selectedType, resourceId, selectedDimension, channelId },
     now,
-    onlyIfPreviousStatementChanged: true,
   });
-  const result = await db.batch([mutation, audit]);
-  if ((result[0]?.meta.changes ?? 0) !== 1)
-    throw error(409, "Notification rule could not be created");
-  return id;
+  await audit.run();
+  return persisted.id;
 }
 
 export async function deleteNotificationRule(
