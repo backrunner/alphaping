@@ -51,12 +51,14 @@ export function offlineTransitionAt(
 ): number | null {
   if (
     latest.state === "offline" ||
-    latest.state === "maintenance" ||
     (machine.maintenance_until !== null && machine.maintenance_until > now)
   ) {
     return null;
   }
-  const transitionAt = latest.received_at + machine.offline_after_seconds * 1_000;
+  const transitionAt = Math.max(
+    latest.received_at + machine.offline_after_seconds * 1_000,
+    machine.maintenance_until ?? 0,
+  );
   return transitionAt <= now ? transitionAt : null;
 }
 

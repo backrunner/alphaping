@@ -55,16 +55,32 @@ function parseAddressLiteral(hostname: string): ipaddr.IPv4 | ipaddr.IPv6 | null
   return null;
 }
 
+function isIpv6Address(address: ipaddr.IPv4 | ipaddr.IPv6): address is ipaddr.IPv6 {
+  return address.kind() === "ipv6";
+}
+
+function isPublicIpAddress(address: ipaddr.IPv4 | ipaddr.IPv6): boolean {
+  if (isIpv6Address(address)) {
+    if (address.range() !== "unicast") return false;
+    if (address.isIPv4MappedAddress() && address.toIPv4Address().range() !== "unicast") {
+      return false;
+    }
+    return ((address.parts[0] ?? 0) & 0xe000) === 0x2000;
+  }
+  return address.range() === "unicast";
+}
+
 export function assertPublicHostname(hostname: string): void {
   const normalized = hostname.toLowerCase().replace(/\.$/, "");
   const address = parseAddressLiteral(normalized);
   if (
     normalized.length === 0 ||
     normalized.length > 253 ||
+    normalized.endsWith(".localhost") ||
     normalized.endsWith(".local") ||
     normalized.endsWith(".internal") ||
     BLOCKED_HOSTNAMES.has(normalized) ||
-    (address !== null && address.range() !== "unicast")
+    (address !== null && !isPublicIpAddress(address))
   ) {
     throw new Error("blocked_target");
   }

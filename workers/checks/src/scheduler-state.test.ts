@@ -1,7 +1,7 @@
 import { Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadDueChecks, processCheckBatches } from "./index.js";
+import { loadDueChecks, processCheckBatches, runScheduled } from "./index.js";
 import { loadMachineLivenessCandidates } from "./machine-liveness.js";
 import { acquireSchedulerLease, releaseSchedulerLease } from "./scheduler-state.js";
 
@@ -15,7 +15,10 @@ let database: D1Database;
 beforeEach(async () => {
   miniflare = new Miniflare({
     compatibilityDate: "2026-07-17",
-    d1Databases: { CONTROL_DB: "checks-scheduler-test" },
+    d1Databases: {
+      CONTROL_DB: "checks-scheduler-test",
+      TELEMETRY_DB: "checks-scheduler-telemetry-test",
+    },
     modules: true,
     script: "export default { fetch() { return new Response('ok'); } }",
   });
@@ -185,6 +188,70 @@ describe("bounded scheduler scans", () => {
     await expect(releaseSchedulerLease(database, resumed, 1, 1, resumed.leaseUntil)).resolves.toBe(
       false,
     );
+  });
+
+  it("advances machine_cursor only after machine liveness reconciliation succeeds", async () => {
+    const telemetryDb = await miniflare.getD1Database("TELEMETRY_DB");
+    await database.batch([
+      database.prepare("UPDATE check_configs SET enabled = 0"),
+      database.prepare(
+        `CREATE TABLE service_state_sync_jobs (
+          job_key TEXT PRIMARY KEY NOT NULL,
+          sync_token TEXT NOT NULL,
+          workspace_id TEXT NOT NULL,
+          workspace_pk INTEGER NOT NULL,
+          service_id TEXT NOT NULL,
+          service_pk INTEGER NOT NULL,
+          check_id TEXT,
+          check_pk INTEGER,
+          reason_code TEXT NOT NULL,
+          protect_until INTEGER NOT NULL,
+          last_attempted_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          next_attempt_at INTEGER NOT NULL DEFAULT 0
+        )`,
+      ),
+    ]);
+    const workerEnv = {
+      CONTROL_DB: database,
+      TELEMETRY_DB: telemetryDb,
+      CHECK_SECRET_WRAPPING_KEY: "00".repeat(32),
+    } as Env;
+
+    // machine_latest does not exist yet on TELEMETRY_DB, so reconcileMachineLiveness rejects
+    await expect(runScheduled(workerEnv, SCHEDULED_AT)).rejects.toThrow("scheduled_tasks_failed:1");
+    await expect(
+      database.prepare("SELECT machine_cursor FROM check_scheduler_state").first(),
+    ).resolves.toEqual({ machine_cursor: 0 });
+
+    await telemetryDb.batch([
+      telemetryDb.prepare(
+        `CREATE TABLE machine_latest (
+          machine_pk INTEGER PRIMARY KEY,
+          workspace_pk INTEGER NOT NULL,
+          received_at INTEGER NOT NULL,
+          state TEXT NOT NULL
+        )`,
+      ),
+      telemetryDb.prepare(
+        `CREATE TABLE state_events (
+          workspace_pk INTEGER NOT NULL,
+          resource_type INTEGER NOT NULL,
+          resource_pk INTEGER NOT NULL,
+          occurred_at INTEGER NOT NULL,
+          event_id BLOB NOT NULL,
+          previous_state TEXT NOT NULL,
+          current_state TEXT NOT NULL,
+          reason_code TEXT NOT NULL,
+          PRIMARY KEY (resource_type, resource_pk, occurred_at, event_id)
+        ) WITHOUT ROWID`,
+      ),
+    ]);
+
+    await expect(runScheduled(workerEnv, SCHEDULED_AT)).resolves.toBeUndefined();
+    await expect(
+      database.prepare("SELECT machine_cursor FROM check_scheduler_state").first(),
+    ).resolves.toEqual({ machine_cursor: 1000 });
   });
 });
 

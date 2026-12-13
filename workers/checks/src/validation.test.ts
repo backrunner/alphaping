@@ -6,6 +6,7 @@ describe("central check validation", () => {
   it("blocks private and local targets", () => {
     for (const hostname of [
       "localhost",
+      "app.localhost",
       "127.0.0.1",
       "10.0.0.8",
       "service.internal",
@@ -13,6 +14,19 @@ describe("central check validation", () => {
       "[::1]",
       "::",
       "[::ffff:127.0.0.1]",
+      "[::ffff:8.8.8.8]",
+      "[::127.0.0.1]",
+      "[::7f00:1]",
+      "[::10.0.0.1]",
+      "[::a00:1]",
+      "[::169.254.169.254]",
+      "[::a9fe:a9fe]",
+      "[100::1]",
+      "[64:ff9b::1]",
+      "[2001:db8::1]",
+      "[2002:7f00:1::1]",
+      "[fe80::1]",
+      "[fc00::1]",
       "0.0.0.0",
       "100.64.0.1",
       "198.18.0.1",
@@ -41,6 +55,12 @@ describe("central check validation", () => {
     expect(() => parseHttpRequest(JSON.stringify({ url: "http://[::1]/health" }))).toThrow(
       "blocked_target",
     );
+    expect(() => parseHttpRequest(JSON.stringify({ url: "http://[::127.0.0.1]/health" }))).toThrow(
+      "blocked_target",
+    );
+    expect(() =>
+      parseHttpRequest(JSON.stringify({ url: "http://[::169.254.169.254]/latest/meta-data" })),
+    ).toThrow("blocked_target");
     expect(() => parseTcpRequest(JSON.stringify({ hostname: "2130706433", port: 80 }))).toThrow(
       "blocked_target",
     );

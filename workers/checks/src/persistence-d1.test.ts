@@ -74,6 +74,34 @@ beforeEach(async () => {
         PRIMARY KEY (resource_type, resource_pk, occurred_at, event_id)
       ) WITHOUT ROWID`,
     ),
+    database.prepare(
+      `CREATE TABLE check_rollups_5m (
+        check_pk INTEGER NOT NULL, workspace_pk INTEGER NOT NULL, bucket_start INTEGER NOT NULL,
+        total_count INTEGER NOT NULL, healthy_count INTEGER NOT NULL,
+        degraded_count INTEGER NOT NULL, down_count INTEGER NOT NULL,
+        latency_avg_ms INTEGER, latency_max_ms INTEGER,
+        PRIMARY KEY (check_pk, bucket_start)
+      ) WITHOUT ROWID`,
+    ),
+    database.prepare(
+      `CREATE TABLE check_rollups_1h (
+        check_pk INTEGER NOT NULL, workspace_pk INTEGER NOT NULL, bucket_start INTEGER NOT NULL,
+        total_count INTEGER NOT NULL, healthy_count INTEGER NOT NULL,
+        degraded_count INTEGER NOT NULL, down_count INTEGER NOT NULL,
+        latency_avg_ms INTEGER, latency_max_ms INTEGER,
+        PRIMARY KEY (check_pk, bucket_start)
+      ) WITHOUT ROWID`,
+    ),
+    database.prepare(
+      `CREATE TABLE status_buckets (
+        resource_type INTEGER NOT NULL, resource_pk INTEGER NOT NULL,
+        workspace_pk INTEGER NOT NULL, bucket_start INTEGER NOT NULL,
+        bucket_seconds INTEGER NOT NULL, state TEXT NOT NULL,
+        availability_permille INTEGER NOT NULL, latency_avg_ms INTEGER,
+        latency_max_ms INTEGER, summary_code TEXT NOT NULL,
+        PRIMARY KEY (resource_type, resource_pk, bucket_seconds, bucket_start)
+      ) WITHOUT ROWID`,
+    ),
   ]);
 });
 
@@ -334,5 +362,137 @@ describe("central check revision fencing", () => {
     await expect(
       database.prepare("SELECT state FROM service_latest WHERE service_pk = 10").first(),
     ).resolves.toEqual({ state: "down" });
+  });
+
+  it("closes 5m and 1h rollups and status buckets for multi-minute intervals landing on slots 0..3", async () => {
+    const fiveMinuteConfig: CheckConfigRow = {
+      ...staleConfig,
+      interval_seconds: 300,
+      phase_seconds: 60,
+    };
+    await persistCheckResult(database, fiveMinuteConfig, 60_000, 61_000, {
+      state: "healthy",
+      latencyMs: 25,
+      failureCode: null,
+      failureSummary: null,
+    });
+
+    await expect(
+      database
+        .prepare(
+          `SELECT bucket_start, total_count, healthy_count, latency_avg_ms
+           FROM check_rollups_5m WHERE check_pk = 1`,
+        )
+        .first(),
+    ).resolves.toEqual({
+      bucket_start: 0,
+      total_count: 1,
+      healthy_count: 1,
+      latency_avg_ms: 25,
+    });
+    await expect(
+      database
+        .prepare(
+          `SELECT bucket_start, state, availability_permille, latency_avg_ms
+           FROM status_buckets WHERE resource_type = 2 AND resource_pk = 10`,
+        )
+        .first(),
+    ).resolves.toEqual({
+      bucket_start: 0,
+      state: "healthy",
+      availability_permille: 1_000,
+      latency_avg_ms: 25,
+    });
+
+    await persistCheckResult(database, fiveMinuteConfig, 3_360_000, 3_361_000, {
+      state: "healthy",
+      latencyMs: 45,
+      failureCode: null,
+      failureSummary: null,
+    });
+    await expect(
+      database
+        .prepare(
+          `SELECT bucket_start, total_count, healthy_count, latency_avg_ms, latency_max_ms
+           FROM check_rollups_1h WHERE check_pk = 1`,
+        )
+        .first(),
+    ).resolves.toEqual({
+      bucket_start: 0,
+      total_count: 2,
+      healthy_count: 2,
+      latency_avg_ms: 35,
+      latency_max_ms: 45,
+    });
+  });
+
+  it("aggregates populated slots across 120s intervals and weights hourly latency by measured samples", async () => {
+    const twoMinuteConfig: CheckConfigRow = {
+      ...staleConfig,
+      interval_seconds: 120,
+      phase_seconds: 0,
+    };
+    await persistCheckResult(database, twoMinuteConfig, 0, 1_000, {
+      state: "healthy",
+      latencyMs: 100,
+      failureCode: null,
+      failureSummary: null,
+    });
+    await persistCheckResult(database, twoMinuteConfig, 120_000, 121_000, {
+      state: "down",
+      latencyMs: null,
+      failureCode: "timeout",
+      failureSummary: null,
+    });
+    await expect(
+      database.prepare("SELECT COUNT(*) AS count FROM check_rollups_5m").first(),
+    ).resolves.toEqual({ count: 0 });
+
+    await persistCheckResult(database, twoMinuteConfig, 240_000, 241_000, {
+      state: "down",
+      latencyMs: null,
+      failureCode: "timeout",
+      failureSummary: null,
+    });
+    await expect(
+      database
+        .prepare(
+          `SELECT total_count, healthy_count, down_count, latency_avg_ms
+           FROM check_rollups_5m WHERE check_pk = 1 AND bucket_start = 0`,
+        )
+        .first(),
+    ).resolves.toEqual({
+      total_count: 3,
+      healthy_count: 1,
+      down_count: 2,
+      latency_avg_ms: 100,
+    });
+
+    // End of hour (56m on slot 1 and 58m on slot 3): 2 healthy samples at 40ms each -> avg (100*1 + 40+40)/3 = 60ms (not (100*3 + 80)/5 = 76ms)
+    await persistCheckResult(database, twoMinuteConfig, 3_360_000, 3_361_000, {
+      state: "healthy",
+      latencyMs: 40,
+      failureCode: null,
+      failureSummary: null,
+    });
+    await persistCheckResult(database, twoMinuteConfig, 3_480_000, 3_481_000, {
+      state: "healthy",
+      latencyMs: 40,
+      failureCode: null,
+      failureSummary: null,
+    });
+    await expect(
+      database
+        .prepare(
+          `SELECT total_count, healthy_count, down_count, latency_avg_ms
+           FROM check_rollups_1h WHERE check_pk = 1 AND bucket_start = 0`,
+        )
+        .first(),
+    ).resolves.toEqual({
+      total_count: 5,
+      healthy_count: 3,
+      down_count: 2,
+      latency_avg_ms: 60,
+    });
   });
 });

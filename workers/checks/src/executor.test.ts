@@ -23,6 +23,19 @@ describe("check retry policy", () => {
     expect(attempts).toBe(3);
     expect(result.state).toBe("healthy");
   });
+
+  it.each(["blocked_target", "invalid_config"])(
+    "does not retry %s failures",
+    async (failureCode) => {
+      let attempts = 0;
+      const result = await executeWithRetries(async () => {
+        attempts += 1;
+        return { state: "down", latencyMs: null, failureCode, failureSummary: null };
+      }, 3);
+      expect(attempts).toBe(1);
+      expect(result.failureCode).toBe(failureCode);
+    },
+  );
 });
 
 describe("HTTP check execution", () => {
@@ -142,15 +155,15 @@ describe("HTTP check execution", () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(null, {
         status: 302,
-        headers: { location: "http://[::1]/metadata" },
+        headers: { location: "http://[::127.0.0.1]/metadata" },
       }),
     );
     vi.stubGlobal("fetch", fetchMock);
     const config = parseHttpRequest(JSON.stringify({ url: "https://api.example.com/health" }));
 
-    await expect(executeHttp(config, 1_000)).resolves.toMatchObject({
+    await expect(executeWithRetries(() => executeHttp(config, 1_000), 3)).resolves.toMatchObject({
       state: "down",
-      failureCode: "network",
+      failureCode: "blocked_target",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -165,9 +178,9 @@ describe("HTTP check execution", () => {
     vi.stubGlobal("fetch", fetchMock);
     const config = parseHttpRequest(JSON.stringify({ url: "https://api.example.com/health" }));
 
-    await expect(executeHttp(config, 1_000)).resolves.toMatchObject({
+    await expect(executeWithRetries(() => executeHttp(config, 1_000), 3)).resolves.toMatchObject({
       state: "down",
-      failureCode: "network",
+      failureCode: "blocked_target",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

@@ -49,7 +49,7 @@ interface ClosedRollups {
   fiveMinute: CheckRollup | null;
 }
 
-type BlockResultRow = Record<`result_${0 | 1 | 2 | 3}`, unknown>;
+type BlockResultRow = Record<`result_${0 | 1 | 2 | 3 | 4}`, unknown>;
 
 function emptyRollup(): CheckRollup {
   return {
@@ -75,14 +75,30 @@ function addResult(rollup: CheckRollup, result: ExecutedCheck): void {
   }
 }
 
+function addRollup(target: CheckRollup, source: CheckRollup): void {
+  target.totalCount += source.totalCount;
+  target.healthyCount += source.healthyCount;
+  target.degradedCount += source.degradedCount;
+  target.downCount += source.downCount;
+  target.latencyTotalMs += source.latencyTotalMs;
+  target.latencyCount += source.latencyCount;
+  if (source.latencyMaxMs !== null) {
+    target.latencyMaxMs = Math.max(target.latencyMaxMs ?? 0, source.latencyMaxMs);
+  }
+}
+
 function addStoredRollup(rollup: CheckRollup, stored: StoredCheckRollup): void {
   rollup.totalCount += stored.total_count;
   rollup.healthyCount += stored.healthy_count;
   rollup.degradedCount += stored.degraded_count;
   rollup.downCount += stored.down_count;
   if (stored.latency_avg_ms !== null) {
-    rollup.latencyTotalMs += stored.latency_avg_ms * stored.total_count;
-    rollup.latencyCount += stored.total_count;
+    const measuredCount =
+      stored.healthy_count + stored.degraded_count > 0
+        ? stored.healthy_count + stored.degraded_count
+        : stored.total_count;
+    rollup.latencyTotalMs += stored.latency_avg_ms * measuredCount;
+    rollup.latencyCount += measuredCount;
   }
   if (stored.latency_max_ms !== null) {
     rollup.latencyMaxMs = Math.max(rollup.latencyMaxMs ?? 0, stored.latency_max_ms);
@@ -152,11 +168,15 @@ async function prepareClosedRollups(
   nominalMinute: number,
   current: ExecutedCheck,
 ): Promise<ClosedRollups> {
-  if (reportSlot(nominalMinute) !== 4) return { statements: [], fiveMinute: null };
   const fiveMinuteBucket = floorToFiveMinuteBlock(nominalMinute);
+  const nextNominalMs = nominalMinute + config.interval_seconds * 1_000;
+  if (nextNominalMs < fiveMinuteBucket + 300_000) {
+    return { statements: [], fiveMinute: null };
+  }
+  const currentSlot = reportSlot(nominalMinute);
   const block = await db
     .prepare(
-      `SELECT result_0, result_1, result_2, result_3
+      `SELECT result_0, result_1, result_2, result_3, result_4
        FROM check_result_blocks_5m
        WHERE workspace_pk = ? AND check_pk = ? AND block_start = ?`,
     )
@@ -164,8 +184,10 @@ async function prepareClosedRollups(
     .first<BlockResultRow>();
   const fiveMinute = emptyRollup();
   if (block) {
-    for (const payload of [block.result_0, block.result_1, block.result_2, block.result_3]) {
-      const stored = parseStoredResult(payload);
+    const slots = [block.result_0, block.result_1, block.result_2, block.result_3, block.result_4];
+    for (let slot = 0; slot < slots.length; slot += 1) {
+      if (slot === currentSlot) continue;
+      const stored = parseStoredResult(slots[slot]);
       if (stored) addResult(fiveMinute, stored);
     }
   }
@@ -174,9 +196,8 @@ async function prepareClosedRollups(
     prepareRollupStatement(db, "check_rollups_5m", config, fiveMinuteBucket, fiveMinute),
   ];
 
-  const minuteInHour = Math.floor((nominalMinute % 3_600_000) / 60_000);
-  if (minuteInHour !== 59) return { statements, fiveMinute };
   const hourStart = Math.floor(nominalMinute / 3_600_000) * 3_600_000;
+  if (nextNominalMs < hourStart + 3_600_000) return { statements, fiveMinute };
   const previous = await db
     .prepare(
       `SELECT total_count, healthy_count, degraded_count, down_count,
@@ -189,17 +210,7 @@ async function prepareClosedRollups(
     .all<StoredCheckRollup>();
   const hourly = emptyRollup();
   for (const stored of previous.results) addStoredRollup(hourly, stored);
-  addStoredRollup(hourly, {
-    total_count: fiveMinute.totalCount,
-    healthy_count: fiveMinute.healthyCount,
-    degraded_count: fiveMinute.degradedCount,
-    down_count: fiveMinute.downCount,
-    latency_avg_ms:
-      fiveMinute.latencyCount === 0
-        ? null
-        : Math.round(fiveMinute.latencyTotalMs / fiveMinute.latencyCount),
-    latency_max_ms: fiveMinute.latencyMaxMs,
-  });
+  addRollup(hourly, fiveMinute);
   statements.push(prepareRollupStatement(db, "check_rollups_1h", config, hourStart, hourly));
   return { statements, fiveMinute };
 }

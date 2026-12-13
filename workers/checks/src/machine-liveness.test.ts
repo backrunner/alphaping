@@ -31,4 +31,12 @@ describe("machine liveness", () => {
       ),
     ).toBeNull();
   });
+
+  it("marks an offline machine at maintenance expiry without waiting for a report", () => {
+    const latest = { machine_pk: 7, received_at: 1_000, state: "maintenance" };
+    const maintained = { ...machine, maintenance_until: 250_000 };
+    expect(offlineTransitionAt(maintained, latest, 249_999)).toBeNull();
+    expect(offlineTransitionAt(maintained, latest, 250_000)).toBe(250_000);
+    expect(offlineTransitionAt(machine, latest, 250_000)).toBe(151_000);
+  });
 });

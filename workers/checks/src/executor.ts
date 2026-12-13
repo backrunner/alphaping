@@ -20,12 +20,20 @@ function outcome(
   return { state, latencyMs, failureCode, failureSummary };
 }
 
+const NON_RETRYABLE_FAILURES = new Set(["blocked_target", "invalid_config"]);
+
 export async function executeWithRetries(
   execute: () => Promise<ExecutedCheck>,
   retryCount: number,
 ): Promise<ExecutedCheck> {
   let result = await execute();
-  for (let retry = 0; result.state === "down" && retry < retryCount; retry += 1) {
+  for (
+    let retry = 0;
+    result.state === "down" &&
+    (result.failureCode === null || !NON_RETRYABLE_FAILURES.has(result.failureCode)) &&
+    retry < retryCount;
+    retry += 1
+  ) {
     result = await execute();
   }
   return result;
@@ -111,7 +119,11 @@ export async function executeHttp(
           return outcome("down", null, "redirect_limit");
         }
         const nextTarget = new URL(location, target);
-        assertPublicUrl(nextTarget);
+        try {
+          assertPublicUrl(nextTarget);
+        } catch {
+          return outcome("down", null, "blocked_target");
+        }
         if (target.protocol === "https:" && nextTarget.protocol !== "https:") {
           return outcome("down", null, "redirect_downgrade");
         }
@@ -174,6 +186,12 @@ export async function executeHttp(
       );
     }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === "blocked_target" || error.message === "url_credentials_unsupported")
+    ) {
+      return outcome("down", null, "blocked_target");
+    }
     if (error instanceof Error && error.message === "response_too_large") {
       return outcome("down", null, "response_too_large");
     }

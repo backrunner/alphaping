@@ -182,12 +182,15 @@ export async function runScheduled(env: Env, scheduledAt: number): Promise<void>
       loadDueChecks(env.CONTROL_DB, scheduledAt, checkCursor),
       loadMachineLivenessCandidates(env.CONTROL_DB, machineCursor),
     ]);
-    if (machines.length > 0) machineCursor = machines[machines.length - 1]!.telemetry_pk;
 
     const [liveness, checkExecution] = await Promise.allSettled([
       reconcileMachineLiveness(env.TELEMETRY_DB, scheduledAt, machines),
       runChecks(env, scheduledAt, checks, deadline),
     ]);
+    const lastMachine = machines.at(-1);
+    if (liveness.status === "fulfilled" && lastMachine !== undefined) {
+      machineCursor = lastMachine.telemetry_pk;
+    }
     if (checkExecution.status === "fulfilled" && checkExecution.value.lastCursor !== null) {
       checkCursor = checkExecution.value.lastCursor;
     }
