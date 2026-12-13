@@ -49,7 +49,11 @@ Add-Type -AssemblyName System.Net.Http
 function Download-BoundedFile([string]$Url, [string]$Destination, [long]$MaximumBytes) {
   $Handler = New-Object System.Net.Http.HttpClientHandler
   $Handler.AllowAutoRedirect = $false
-  $Handler.SslProtocols = [System.Security.Authentication.SslProtocols]::Tls12
+  $Protocols = [System.Security.Authentication.SslProtocols]::Tls12
+  if ([Enum]::IsDefined([System.Security.Authentication.SslProtocols], 'Tls13')) {
+    $Protocols = $Protocols -bor [System.Security.Authentication.SslProtocols]'Tls13'
+  }
+  $Handler.SslProtocols = $Protocols
   $Client = New-Object System.Net.Http.HttpClient($Handler)
   $Cancellation = New-Object System.Threading.CancellationTokenSource
   $Cancellation.CancelAfter(180000)
@@ -129,9 +133,19 @@ try {
   }
   Copy-Item -LiteralPath $Download -Destination "$Binary.new"
   Move-Item -LiteralPath "$Binary.new" -Destination $Binary
+  try {
+    & $Binary enroll --endpoint $Endpoint --machine $Machine --token $Token --config $Config
+    if ($LASTEXITCODE -ne 0) { throw "Agent enrollment failed" }
+  } catch {
+    $Token = ""
+    if (-not (Test-Path -LiteralPath $Config) -and -not (Test-Path -LiteralPath $Spool)) {
+      Remove-Item -LiteralPath $Binary -Force -ErrorAction SilentlyContinue
+    } else {
+      $Installed = $true
+    }
+    throw
+  }
   $Installed = $true
-  & $Binary enroll --endpoint $Endpoint --machine $Machine --token $Token --config $Config
-  if ($LASTEXITCODE -ne 0) { throw "Agent enrollment failed" }
   $Token = ""
   & $Binary self-test --config $Config
   if ($LASTEXITCODE -ne 0) { throw "Agent self-test failed" }
@@ -139,6 +153,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Failed to create the Agent service" }
   & sc.exe failure AlphaPingAgent reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Failed to configure Agent recovery" }
+  & sc.exe failureflag AlphaPingAgent 1 | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Failed to enable recovery after a reported Agent failure" }
   & sc.exe start AlphaPingAgent | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Failed to start the Agent service" }
   (Get-Service AlphaPingAgent).WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(30))

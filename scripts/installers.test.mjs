@@ -411,3 +411,236 @@ test("OpenRC installer uses supervised respawn and starts the default runlevel s
     rmSync(fixture_.directory, { force: true, recursive: true });
   }
 });
+
+test("Unix installer removes binary on failed enrollment before state exists and preserves post-enrollment failures", () => {
+  const fixture_ = fixture();
+  try {
+    executable(
+      fixture_.asset,
+      `#!/bin/sh
+set -eu
+if [ "\${1:-}" = "--version" ]; then
+  echo "alphaping-agent ${version}"
+  exit 0
+fi
+if [ "\${1:-}" = "self-test" ]; then
+  if [ "\${INSTALL_TEST_FAIL_SELF_TEST:-}" = "1" ]; then
+    echo "self-test failed" >&2
+    exit 1
+  fi
+  exit 0
+fi
+if [ "\${1:-}" != "enroll" ]; then exit 2; fi
+shift
+CONFIG=""
+TOKEN=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --config) CONFIG=$2; shift 2 ;;
+    --token) TOKEN=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$TOKEN" = "expired-token" ]; then
+  echo "token rejected" >&2
+  exit 1
+fi
+mkdir -p "$(dirname "$CONFIG")"
+umask 077
+printf 'enrolled = true\\n' >"$CONFIG"
+`,
+    );
+    const bytes = readFileSync(fixture_.asset);
+    fixture_.checksum = createHash("sha256").update(bytes).digest("hex");
+    fixture_.length = bytes.length;
+
+    installUnixCommands(fixture_);
+    const environment = unixEnvironment(fixture_, "Linux", "x86_64", "linux-x86_64");
+    const installRoot = environment.ALPHAPING_INSTALL_ROOT;
+    const binaryPath = join(installRoot, "opt/alphaping/bin/alphaping-agent");
+    const configPath = join(installRoot, "etc/alphaping/agent.toml");
+
+    const failedEnroll = spawnSync(
+      "/bin/sh",
+      [
+        unixInstaller,
+        "--endpoint",
+        "https://ingest.example.test",
+        "--manifest-origin",
+        "https://monitor.example.test",
+        "--machine",
+        "018f5f7e-7d28-7e12-a521-23456789abcd",
+        "--token",
+        "expired-token",
+      ],
+      { encoding: "utf8", env: environment },
+    );
+    assert.equal(failedEnroll.status, 1);
+    assert.doesNotMatch(failedEnroll.stderr, /Enrollment state was preserved/);
+    assert.equal(spawnSync("test", ["-e", binaryPath]).status, 1);
+    assert.equal(spawnSync("test", ["-e", configPath]).status, 1);
+
+    // Immediate retry with a fresh token succeeds without manual cleanup, then fails self-test
+    // after enrollment to verify post-enrollment state preservation.
+    const failedSelfTest = runUnixInstaller({
+      ...environment,
+      INSTALL_TEST_FAIL_SELF_TEST: "1",
+    });
+    assert.equal(failedSelfTest.status, 1);
+    assert.match(failedSelfTest.stderr, /Enrollment state was preserved/);
+    assert.equal(spawnSync("test", ["-e", binaryPath]).status, 0);
+    assert.equal(spawnSync("test", ["-e", configPath]).status, 0);
+  } finally {
+    rmSync(fixture_.directory, { force: true, recursive: true });
+  }
+});
+
+test("Windows installer enables TLS 1.2/1.3 and cleans up binary on pre-state enrollment failure", (context) => {
+  const rawScript = readFileSync(windowsInstaller, "utf8");
+  assert.match(
+    rawScript,
+    /\[Enum\]::IsDefined\(\[System\.Security\.Authentication\.SslProtocols\],\s*'Tls13'\)/,
+  );
+  assert.match(
+    rawScript,
+    /\$Protocols\s*=\s*\$Protocols\s*-bor\s*\[System\.Security\.Authentication\.SslProtocols\]'Tls13'/,
+  );
+
+  const pwsh = spawnSync("pwsh", ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
+    encoding: "utf8",
+  });
+  if (pwsh.status !== 0) {
+    context.skip("PowerShell is unavailable");
+    return;
+  }
+
+  const tlsCheck = spawnSync(
+    "pwsh",
+    [
+      "-NoProfile",
+      "-Command",
+      `Add-Type -AssemblyName System.Net.Http
+       $Handler = New-Object System.Net.Http.HttpClientHandler
+       $Protocols = [System.Security.Authentication.SslProtocols]::Tls12
+       if ([Enum]::IsDefined([System.Security.Authentication.SslProtocols], 'Tls13')) {
+         $Protocols = $Protocols -bor [System.Security.Authentication.SslProtocols]'Tls13'
+       }
+       $Handler.SslProtocols = $Protocols
+       Write-Output ([int]$Handler.SslProtocols)`,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(tlsCheck.status, 0, tlsCheck.stderr);
+  assert.ok(Number(tlsCheck.stdout.trim()) >= 3072);
+
+  const fixture_ = fixture();
+  try {
+    executable(
+      fixture_.asset,
+      `#!/bin/sh
+set -eu
+if [ "\${1:-}" = "--version" ]; then
+  echo "alphaping-agent ${version}"
+  exit 0
+fi
+if [ "\${1:-}" = "self-test" ]; then exit 0; fi
+if [ "\${1:-}" != "enroll" ]; then exit 2; fi
+shift
+CONFIG=""
+TOKEN=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --config) CONFIG=$2; shift 2 ;;
+    --token) TOKEN=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$TOKEN" = "expired-token" ]; then
+  echo "token rejected" >&2
+  exit 1
+fi
+mkdir -p "$(dirname "$CONFIG")"
+umask 077
+printf 'enrolled = true\\n' >"$CONFIG"
+`,
+    );
+    const bytes = readFileSync(fixture_.asset);
+    fixture_.checksum = createHash("sha256").update(bytes).digest("hex");
+    fixture_.length = bytes.length;
+
+    const programFiles = join(fixture_.directory, "Program Files");
+    const programData = join(fixture_.directory, "ProgramData");
+    for (const command of ["icacls.exe", "sc.exe"]) {
+      executable(
+        join(fixture_.bin, command),
+        `#!/bin/sh
+printf '${command} %s\\n' "$*" >>"$INSTALL_TEST_SERVICE_LOG"
+`,
+      );
+    }
+    const target = process.arch === "arm64" ? "windows-aarch64" : "windows-x86_64";
+    const assetName = `alphaping-agent-${target}.exe`;
+    const manifest = `${version} ${fixture_.length} ${fixture_.checksum} https://github.com/BackRunner/alphaping/releases/download/v${version}/${assetName}`;
+    const fixtureInstaller = join(fixture_.directory, "install.ps1");
+    const script = rawScript
+      .replace(
+        /function Assert-InstallEnvironment \{[\s\S]*?\n}\nAssert-InstallEnvironment/,
+        "function Assert-InstallEnvironment {}\nAssert-InstallEnvironment",
+      )
+      .replace(
+        /function Download-BoundedFile[\s\S]*?\n}\n\n\$TemporaryDirectory/,
+        `function Download-BoundedFile([string]$Url, [string]$Destination, [long]$MaximumBytes) {
+        if ($Url.Contains('/agent-release/')) { [IO.File]::WriteAllText($Destination, $env:INSTALL_TEST_MANIFEST) }
+        else { Copy-Item -LiteralPath $env:INSTALL_TEST_ASSET -Destination $Destination }
+      }
+
+$TemporaryDirectory`,
+      );
+    writeFileSync(fixtureInstaller, script);
+    const baseEnv = {
+      ...process.env,
+      PATH: `${fixture_.bin}:${process.env.PATH ?? ""}`,
+      PROCESSOR_ARCHITEW6432: process.arch === "arm64" ? "ARM64" : "AMD64",
+      ProgramFiles: programFiles,
+      ProgramData: programData,
+      INSTALL_TEST_ASSET: fixture_.asset,
+      INSTALL_TEST_MANIFEST: manifest,
+      INSTALL_TEST_ENROLLMENT_LOG: fixture_.enrollmentLog,
+      INSTALL_TEST_SERVICE_LOG: fixture_.serviceLog,
+    };
+
+    const failCommand = `& {
+      function global:Get-Service { return $null }
+      & '${fixtureInstaller.replaceAll("'", "''")}' -Endpoint 'https://ingest.example.test' -ManifestOrigin 'https://monitor.example.test' -Machine '018f5f7e-7d28-7e12-a521-23456789abcd' -Token 'expired-token'
+    }`;
+    const failed = spawnSync("pwsh", ["-NoProfile", "-Command", failCommand], {
+      encoding: "utf8",
+      env: baseEnv,
+    });
+    assert.notEqual(failed.status, 0);
+    assert.doesNotMatch(`${failed.stdout}\n${failed.stderr}`, /Enrollment state was preserved/);
+    assert.equal(
+      spawnSync("test", ["-e", join(programFiles, "AlphaPing", "alphaping-agent.exe")]).status,
+      1,
+    );
+
+    const retryCommand = `& {
+      $global:ServiceQueries = 0
+      function global:Get-Service {
+        $global:ServiceQueries++
+        if ($global:ServiceQueries -eq 1) { return $null }
+        $Service = [pscustomobject]@{}
+        $Service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {}
+        return $Service
+      }
+      & '${fixtureInstaller.replaceAll("'", "''")}' -Endpoint 'https://ingest.example.test' -ManifestOrigin 'https://monitor.example.test' -Machine '018f5f7e-7d28-7e12-a521-23456789abcd' -Token 'fresh-token'
+    }`;
+    const retried = spawnSync("pwsh", ["-NoProfile", "-Command", retryCommand], {
+      encoding: "utf8",
+      env: baseEnv,
+    });
+    assert.equal(retried.status, 0, retried.stderr);
+  } finally {
+    rmSync(fixture_.directory, { force: true, recursive: true });
+  }
+});

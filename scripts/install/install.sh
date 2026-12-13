@@ -85,6 +85,13 @@ cleanup() {
   RESULT=$?
   trap - 0
   rm -rf "$TMP_DIR"
+  if [ "$RESULT" -ne 0 ] && [ "$INSTALLED" != true ]; then
+    if [ ! -e "$CONFIG" ] && [ ! -L "$CONFIG" ] && [ ! -e "$SPOOL" ] && [ ! -L "$SPOOL" ]; then
+      rm -f "$BINARY" "$BINARY.new"
+    else
+      INSTALLED=true
+    fi
+  fi
   if [ "$RESULT" -ne 0 ] && [ "$INSTALLED" = true ]; then
     echo "Installation did not complete. Enrollment state was preserved at $CONFIG; inspect the service and run the Agent self-test before restarting. Do not delete spool or identity to retry." >&2
   fi
@@ -137,8 +144,18 @@ fi
 # Copy beside the final executable, then rename atomically on the same filesystem.
 install -m 0755 "$TMP_DIR/alphaping-agent" "$BINARY.new"
 mv "$BINARY.new" "$BINARY"
-INSTALLED=true
-"$BINARY" enroll --endpoint "$ENDPOINT" --machine "$MACHINE" --token "$TOKEN" --config "$CONFIG"
+if "$BINARY" enroll --endpoint "$ENDPOINT" --machine "$MACHINE" --token "$TOKEN" --config "$CONFIG"; then
+  INSTALLED=true
+else
+  ENROLL_STATUS=$?
+  TOKEN=""
+  if [ ! -e "$CONFIG" ] && [ ! -L "$CONFIG" ] && [ ! -e "$SPOOL" ] && [ ! -L "$SPOOL" ]; then
+    rm -f "$BINARY"
+  else
+    INSTALLED=true
+  fi
+  exit "$ENROLL_STATUS"
+fi
 TOKEN=""
 "$BINARY" self-test --config "$CONFIG"
 
