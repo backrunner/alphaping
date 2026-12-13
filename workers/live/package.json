@@ -16,7 +16,7 @@
     "@cloudflare/workers-types": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "@cloudflare/vitest-plugin": "1.4.6"
+    "@cloudflare/vitest-plugin": "1.11.3"
   },
   "dependencies": {
     "@alphaping/contracts": "workspace:*"

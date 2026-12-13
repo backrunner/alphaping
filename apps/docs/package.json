@@ -13,23 +13,23 @@
     "content:check": "svedocs check --strict"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "@lucide/svelte": "1.61.0",
-    "svedocs": "0.3.0"
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@lucide/svelte": "1.91.0",
+    "svedocs": "0.5.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-cloudflare": "8.0.4",
     "@sveltejs/kit": "3.5.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.1",
-    "@tailwindcss/vite": "4.3.3",
-    "tailwindcss": "4.3.3",
-    "svelte": "5.57.2",
-    "svelte-check": "4.7.7",
-    "svedocs-cli": "0.3.0",
-    "@types/node": "26.6.5",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "tailwindcss": "4.3.5",
+    "svelte": "5.60.2",
+    "svelte-check": "4.8.0",
+    "svedocs-cli": "0.5.0",
+    "@types/node": "26.6.12",
     "typescript": "catalog:",
-    "vite": "8.3.5"
+    "vite": "8.4.2"
   },
   "imports": {
     "#lib/*": "./src/lib/*"
