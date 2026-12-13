@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { fail, isHttpError, redirect } from "@sveltejs/kit";
 
+import { allowSetupAttempt } from "#lib/server/auth-rate-limit.ts";
 import { initializeInstallation } from "#lib/server/setup.ts";
 import {
   inspectSetupEnvironment,
@@ -22,25 +23,38 @@ export const load: PageServerLoad = async () => {
     .first<{ installed: number }>()
     .catch(() => null);
   const installed = Boolean(installation);
-  const workspace = installed
-    ? await env.CONTROL_DB.prepare(
-        "SELECT slug FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
-      ).first<{ slug: string }>()
-    : null;
   return {
     installed,
-    workspaceSlug: workspace?.slug ?? null,
+    workspaceSlug: null,
     environment: installed ? null : await inspectSetupEnvironment(env),
   };
 };
 
 export const actions: Actions = {
-  default: async ({ request }) => {
+  default: async ({ request, setHeaders }) => {
     if (!env.CONTROL_DB)
       return fail(503, {
         message: "Cloudflare bindings are unavailable",
         step: 1,
       });
+    const installation = await env.CONTROL_DB.prepare(
+      "SELECT 1 AS installed FROM installations WHERE state = 'complete' LIMIT 1",
+    )
+      .first<{ installed: number }>()
+      .catch(() => null);
+    if (installation) {
+      return fail(409, {
+        message: "AlphaPing is already initialized",
+        step: 5,
+      });
+    }
+    if (!(await allowSetupAttempt(env.AUTH_EDGE_RATE_LIMITER, request.headers))) {
+      setHeaders({ "retry-after": "60" });
+      return fail(429, {
+        message: "Too many initialization attempts. Try again later.",
+        step: 2,
+      });
+    }
     const environment = await inspectSetupEnvironment(env);
     if (!environment.ready) {
       return fail(503, {

@@ -78,18 +78,17 @@
       <span class="setup__installed-mark"><ShieldCheck size={20} /></span>
       <h1>Initialization complete</h1>
       <p>The administrator and workspace are ready. Choose what to monitor first.</p>
-      {#if data.workspaceSlug}
-        <div class="setup__next-actions">
-          <a class="primary" href={loginPath(`/${data.workspaceSlug}/admin`)}>
-            <Server size={15} /> Add first machine
-          </a>
-          <a href={loginPath(`/${data.workspaceSlug}/services`)}>
-            <Radio size={15} /> Add service monitor
-          </a>
-        </div>
-      {:else}
-        <Button onclick={() => (window.location.href = "/login")}>Open sign in</Button>
-      {/if}
+      <div class="setup__next-actions">
+        <a
+          class="primary"
+          href={loginPath(data.workspaceSlug ? `/${data.workspaceSlug}/admin` : "/workspaces")}
+        >
+          <Server size={15} /> Add first machine
+        </a>
+        <a href={loginPath(data.workspaceSlug ? `/${data.workspaceSlug}/services` : "/workspaces")}>
+          <Radio size={15} /> Add service monitor
+        </a>
+      </div>
     </section>
   {:else}
     <nav class="setup__stepper" aria-label="Initialization progress">
@@ -316,16 +315,18 @@
 
         <footer class="setup__actions">
           {#if step > 1}
-            <Button variant="secondary" onclick={() => (step = (step - 1) as SetupStep)}
-              >Back</Button
-            >
+            <Button variant="secondary" onclick={() => (step = (step - 1) as SetupStep)}>
+              Back
+            </Button>
           {/if}
           {#if step < 5}
             <Button
               class="next"
               disabled={step === 1 && !data.environment?.ready}
-              onclick={nextStep}>Continue</Button
+              onclick={nextStep}
             >
+              Continue
+            </Button>
           {:else}
             <Button class="next" type="submit">Initialize deployment</Button>
           {/if}

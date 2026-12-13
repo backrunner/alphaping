@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { allowCredentialAttempt, emailFromBetterAuthRequest } from "./auth-rate-limit.js";
+import {
+  allowCredentialAttempt,
+  allowSetupAttempt,
+  emailFromBetterAuthRequest,
+} from "./auth-rate-limit.js";
 
 function limiter(success: boolean): RateLimit {
   return { limit: vi.fn(async () => ({ success })) };
@@ -57,5 +61,18 @@ describe("credential rate limiting", () => {
         }),
       ),
     ).resolves.toBe("");
+  });
+
+  it("gates uninitialized setup POST attempts when the edge limiter binding is present", async () => {
+    await expect(allowSetupAttempt(undefined, new Headers())).resolves.toBe(true);
+    const allowedEdge = limiter(true);
+    await expect(
+      allowSetupAttempt(allowedEdge, new Headers({ "cf-connecting-ip": "198.51.100.10" })),
+    ).resolves.toBe(true);
+    expect(allowedEdge.limit).toHaveBeenCalledWith({ key: "setup:client:198.51.100.10" });
+
+    const blockedEdge = limiter(false);
+    await expect(allowSetupAttempt(blockedEdge, new Headers())).resolves.toBe(false);
+    expect(blockedEdge.limit).toHaveBeenCalledWith({ key: "setup:client:unknown" });
   });
 });

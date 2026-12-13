@@ -25,9 +25,9 @@
       <div class="invite__state invite__state--error" role="alert">
         <KeyRound size={16} />
         <div>
-          <strong>Invitation expired</strong><span
-            >Ask a workspace administrator for a new link.</span
-          >
+          <strong>Invitation expired</strong><span>
+            Ask a workspace administrator for a new link.
+          </span>
         </div>
       </div>
     {:else if data.authenticated && data.invitation.recipientMatchesAuthenticatedEmail}
@@ -59,31 +59,31 @@
           <strong>Account found</strong><span>Sign in with the invited email to continue.</span>
         </div>
       </div>
-      <a class="invite__signin" href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
-        >Sign in <ArrowRight size={14} /></a
-      >
+      <a class="invite__signin" href={`/login?returnTo=${encodeURIComponent(returnTo)}`}>
+        Sign in <ArrowRight size={14} />
+      </a>
     {:else}
       <form method="POST">
         {#if form?.message}<p class="form-error" role="alert">{form.message}</p>{/if}
-        <label
-          ><span>Name</span><input
+        <label>
+          <span>Name</span><input
             name="name"
             required
             minlength="2"
             maxlength="80"
             autocomplete="name"
-          /></label
-        >
-        <label
-          ><span>Password</span><input
+          />
+        </label>
+        <label>
+          <span>Password</span><input
             type="password"
             name="password"
             required
             minlength="12"
             maxlength="128"
             autocomplete="new-password"
-          /></label
-        >
+          />
+        </label>
         <Button type="submit">Create account <ArrowRight size={14} /></Button>
       </form>
     {/if}

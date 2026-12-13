@@ -34,6 +34,27 @@ function normalizeWorkspaceInput(input: CreateWorkspaceInput): CreateWorkspaceIn
   return { ...input, name, slug };
 }
 
+const WORKSPACE_CREATOR_ADMIN_SQL = `EXISTS (
+  SELECT 1 FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+  WHERE m.user_id = ? AND m.role = 'admin' AND m.status = 'active'
+    AND w.purge_started_at IS NULL
+  LIMIT 1
+)`;
+
+export async function canUserCreateWorkspace(db: D1Database, userId: string): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 AS allowed
+       FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+       WHERE m.user_id = ? AND m.role = 'admin' AND m.status = 'active'
+         AND w.purge_started_at IS NULL
+       LIMIT 1`,
+    )
+    .bind(userId)
+    .first<{ allowed: number }>();
+  return row !== null;
+}
+
 export async function createWorkspace(
   db: D1Database,
   actorUserId: string,
@@ -45,6 +66,9 @@ export async function createWorkspace(
     .bind(actorUserId)
     .first<{ id: string }>();
   if (!actor) throw error(404, "Account not found");
+  if (!(await canUserCreateWorkspace(db, actorUserId))) {
+    throw error(403, "Administrator access is required to create a workspace");
+  }
   const existing = await db
     .prepare(`SELECT 1 AS present FROM workspaces WHERE slug = ?`)
     .bind(normalized.slug)
@@ -60,13 +84,15 @@ export async function createWorkspace(
   const workspaceId = crypto.randomUUID();
   const dashboardId = crypto.randomUUID();
   const now = Date.now();
+  const createdGuardSql = `EXISTS (SELECT 1 FROM workspaces created WHERE created.id = ?)`;
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO workspaces
           (id, telemetry_pk, slug, name, default_dashboard_id,
            default_sampling_interval_seconds, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE ${WORKSPACE_CREATOR_ADMIN_SQL}`,
       )
       .bind(
         workspaceId,
@@ -77,28 +103,8 @@ export async function createWorkspace(
         normalized.defaultSamplingIntervalSeconds,
         now,
         now,
+        actorUserId,
       ),
-    db
-      .prepare(
-        `INSERT INTO memberships
-          (workspace_id, user_id, role, status, created_at, updated_at)
-         VALUES (?, ?, 'admin', 'active', ?, ?)`,
-      )
-      .bind(workspaceId, actorUserId, now, now),
-    db
-      .prepare(
-        `INSERT INTO dashboards
-          (id, workspace_id, slug, name, description, visibility, created_by, created_at, updated_at)
-         VALUES (?, ?, 'overview', 'Overview', '', ?, ?, ?, ?)`,
-      )
-      .bind(dashboardId, workspaceId, normalized.dashboardVisibility, actorUserId, now, now),
-    db
-      .prepare(
-        `INSERT INTO retention_policies
-          (workspace_id, raw_days, rollup_5m_days, rollup_1h_days, event_days, updated_at)
-         VALUES (?, ?, 30, 365, 365, ?)`,
-      )
-      .bind(workspaceId, normalized.rawDays, now),
     await prepareAuditStatement(db, {
       workspaceId,
       actorUserId,
@@ -114,10 +120,44 @@ export async function createWorkspace(
         rawDays: normalized.rawDays,
       },
       now,
+      onlyIfPreviousStatementChanged: true,
     }),
+    db
+      .prepare(
+        `INSERT INTO memberships
+          (workspace_id, user_id, role, status, created_at, updated_at)
+         SELECT ?, ?, 'admin', 'active', ?, ?
+         WHERE ${createdGuardSql}`,
+      )
+      .bind(workspaceId, actorUserId, now, now, workspaceId),
+    db
+      .prepare(
+        `INSERT INTO dashboards
+          (id, workspace_id, slug, name, description, visibility, created_by, created_at, updated_at)
+         SELECT ?, ?, 'overview', 'Overview', '', ?, ?, ?, ?
+         WHERE ${createdGuardSql}`,
+      )
+      .bind(
+        dashboardId,
+        workspaceId,
+        normalized.dashboardVisibility,
+        actorUserId,
+        now,
+        now,
+        workspaceId,
+      ),
+    db
+      .prepare(
+        `INSERT INTO retention_policies
+          (workspace_id, raw_days, rollup_5m_days, rollup_1h_days, event_days, updated_at)
+         SELECT ?, ?, 30, 365, 365, ?
+         WHERE ${createdGuardSql}`,
+      )
+      .bind(workspaceId, normalized.rawDays, now, workspaceId),
   ];
+  let results: D1Result[];
   try {
-    await db.batch(statements);
+    results = await db.batch(statements);
   } catch (cause) {
     const collision = await db
       .prepare(`SELECT 1 AS present FROM workspaces WHERE slug = ?`)
@@ -126,6 +166,9 @@ export async function createWorkspace(
       .catch(() => null);
     if (collision) throw error(409, "Workspace slug is already in use");
     throw cause;
+  }
+  if (results[0]?.meta.changes !== 1) {
+    throw error(403, "Administrator access is required to create a workspace");
   }
   return { id: workspaceId, slug: normalized.slug };
 }

@@ -21,6 +21,8 @@ import {
 } from "./resources.js";
 import { createWorkspaceInvitation, revokeWorkspaceInvitation } from "./workspace-invitations.js";
 import {
+  canUserCreateWorkspace,
+  createWorkspace,
   listUserWorkspacePage,
   restoreWorkspace,
   softDeleteWorkspace,
@@ -471,6 +473,109 @@ describe("workspace membership pagination", () => {
       id: "workspace-120",
       deletedAt: 100,
       recoverableUntil: 604_800_100,
+    });
+  });
+});
+
+describe("workspace creation authorization", () => {
+  it("requires an active administrator membership on a non-purging workspace", async () => {
+    await database.batch([
+      database.prepare("DROP TABLE workspaces"),
+      database.prepare("DROP TABLE memberships"),
+      database.prepare("DROP TABLE retention_policies"),
+      database.prepare(
+        `CREATE TABLE telemetry_resource_sequences (
+          kind TEXT PRIMARY KEY,
+          value INTEGER NOT NULL
+        )`,
+      ),
+      database.prepare(
+        `CREATE TABLE workspaces (
+          id TEXT PRIMARY KEY,
+          telemetry_pk INTEGER NOT NULL,
+          slug TEXT NOT NULL,
+          name TEXT NOT NULL,
+          default_dashboard_id TEXT,
+          default_sampling_interval_seconds INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          deleted_at INTEGER,
+          purge_started_at INTEGER
+        )`,
+      ),
+      database.prepare(
+        `CREATE TABLE memberships (
+          workspace_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`,
+      ),
+      database.prepare(
+        `CREATE TABLE dashboards (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          slug TEXT NOT NULL,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL,
+          visibility TEXT NOT NULL,
+          created_by TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`,
+      ),
+      database.prepare(
+        `CREATE TABLE retention_policies (
+          workspace_id TEXT PRIMARY KEY,
+          raw_days INTEGER NOT NULL,
+          rollup_5m_days INTEGER NOT NULL,
+          rollup_1h_days INTEGER NOT NULL,
+          event_days INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`,
+      ),
+      database.prepare("INSERT INTO telemetry_resource_sequences VALUES ('workspace', 1)"),
+      database.prepare(
+        `INSERT INTO user VALUES
+          ('admin-1', 'admin@example.com'),
+          ('member-1', 'member@example.com'),
+          ('suspended-admin', 'suspended@example.com'),
+          ('purging-admin', 'purging@example.com')`,
+      ),
+      database.prepare(
+        `INSERT INTO workspaces VALUES
+          ('workspace-active', 1, 'operations', 'Operations', 'dash-1', 10, 1, 1, NULL, NULL),
+          ('workspace-purging', 2, 'purging', 'Purging', 'dash-2', 10, 1, 1, 1, 2)`,
+      ),
+      database.prepare(
+        `INSERT INTO memberships VALUES
+          ('workspace-active', 'admin-1', 'admin', 'active', 1, 1),
+          ('workspace-active', 'member-1', 'member', 'active', 1, 1),
+          ('workspace-active', 'suspended-admin', 'admin', 'suspended', 1, 1),
+          ('workspace-purging', 'purging-admin', 'admin', 'active', 1, 1)`,
+      ),
+    ]);
+
+    const workspaceInput = {
+      name: "Staging",
+      slug: "staging-env",
+      rawDays: 7,
+      defaultSamplingIntervalSeconds: 10,
+      dashboardVisibility: "private" as const,
+    };
+
+    for (const deniedUser of ["member-1", "suspended-admin", "purging-admin"]) {
+      await expect(canUserCreateWorkspace(database, deniedUser)).resolves.toBe(false);
+      await expect(createWorkspace(database, deniedUser, workspaceInput)).rejects.toMatchObject({
+        status: 403,
+      });
+    }
+
+    await expect(canUserCreateWorkspace(database, "admin-1")).resolves.toBe(true);
+    await expect(createWorkspace(database, "admin-1", workspaceInput)).resolves.toMatchObject({
+      slug: "staging-env",
     });
   });
 });

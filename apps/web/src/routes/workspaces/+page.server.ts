@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { error, fail, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 
 import {
+  canUserCreateWorkspace,
   createWorkspace,
   listUserWorkspacePage,
   restoreWorkspace,
@@ -12,11 +13,16 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals, url }) => {
   if (!locals.session) throw redirect(303, "/login?returnTo=%2Fworkspaces");
   if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
-  return {
-    now: Date.now(),
-    workspaces: await listUserWorkspacePage(env.CONTROL_DB, locals.session.user.id, {
+  const [workspaces, canCreateWorkspace] = await Promise.all([
+    listUserWorkspacePage(env.CONTROL_DB, locals.session.user.id, {
       page: Number(url.searchParams.get("page") ?? "1"),
     }),
+    canUserCreateWorkspace(env.CONTROL_DB, locals.session.user.id),
+  ]);
+  return {
+    now: Date.now(),
+    canCreateWorkspace,
+    workspaces,
   };
 };
 

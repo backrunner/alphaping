@@ -3,14 +3,24 @@ import { describe, expect, it } from "vitest";
 import { initializeInstallation } from "./setup.js";
 
 const setupToken = "s".repeat(32);
-const unreachableDatabase = new Proxy(
-  {},
-  {
-    get() {
-      throw new Error("invalid setup input reached the database");
+function mockInstallDatabase(installed: boolean): D1Database {
+  return {
+    prepare(query: string) {
+      if (!query.includes("FROM installations WHERE state = 'complete'")) {
+        throw new Error("invalid setup input reached database mutations");
+      }
+      return {
+        first: async () => (installed ? { installed: 1 } : null),
+      };
     },
-  },
-) as D1Database;
+    batch() {
+      throw new Error("invalid setup input reached database mutations");
+    },
+  } as unknown as D1Database;
+}
+
+const uninitializedDatabase = mockInstallDatabase(false);
+const initializedDatabase = mockInstallDatabase(true);
 
 const validInput = {
   token: setupToken,
@@ -25,6 +35,16 @@ const validInput = {
 };
 
 describe("installation setup validation", () => {
+  it("rejects post-install requests with 409 before probing setup token or input fields", async () => {
+    await expect(
+      initializeInstallation(initializedDatabase, setupToken, {
+        ...validInput,
+        token: "wrong-token",
+        name: "x",
+      }),
+    ).rejects.toMatchObject({ status: 409, body: { message: "AlphaPing is already initialized" } });
+  });
+
   it.each([
     ["short administrator name", { name: "a" }],
     ["long administrator name", { name: "a".repeat(81) }],
@@ -34,15 +54,15 @@ describe("installation setup validation", () => {
     ["long password", { password: "p".repeat(129) }],
     ["short workspace name", { workspaceName: "a" }],
     ["long workspace name", { workspaceName: "w".repeat(81) }],
-  ])("rejects %s before accessing D1", async (_label, override) => {
+  ])("rejects %s before mutating D1", async (_label, override) => {
     await expect(
-      initializeInstallation(unreachableDatabase, setupToken, { ...validInput, ...override }),
+      initializeInstallation(uninitializedDatabase, setupToken, { ...validInput, ...override }),
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it("rejects an oversized setup token before accessing D1", async () => {
+  it("rejects an oversized setup token before mutating D1", async () => {
     await expect(
-      initializeInstallation(unreachableDatabase, setupToken, {
+      initializeInstallation(uninitializedDatabase, setupToken, {
         ...validInput,
         token: "t".repeat(513),
       }),

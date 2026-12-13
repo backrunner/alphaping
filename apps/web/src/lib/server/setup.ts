@@ -85,12 +85,12 @@ export async function initializeInstallation(
   expectedToken: string,
   input: SetupInput,
 ): Promise<{ workspaceSlug: string }> {
-  if (!(await validSetupToken(input.token, expectedToken))) throw error(403, "Invalid setup token");
-  const normalized = normalizeSetupInput(input);
   const existing = await db
     .prepare("SELECT 1 AS installed FROM installations WHERE state = 'complete' LIMIT 1")
     .first<{ installed: number }>();
   if (existing) throw error(409, "AlphaPing is already initialized");
+  if (!(await validSetupToken(input.token, expectedToken))) throw error(403, "Invalid setup token");
+  const normalized = normalizeSetupInput(input);
 
   const now = Date.now();
   const userId = crypto.randomUUID();

@@ -44,57 +44,66 @@
         <p>Select a workspace or recover one pending deletion.</p>
       </div>
       <div class="workspace-count">
-        <span
-          >{data.workspaces.activeCount}{data.workspaces.activeCountCapped ? "+" : ""} active</span
-        >
-        <details class="create-workspace" open={form?.kind === "create"}>
-          <summary><Plus size={13} />New workspace</summary>
-          <form method="POST" action="?/create">
-            {#if form?.kind === "create" && form.message}<p class="error" role="alert">
-                {form.message}
-              </p>{/if}
-            <div class="create-fields">
-              <label
-                ><span>Name</span><input name="name" required minlength="2" maxlength="80" /></label
-              >
-              <label
-                ><span>URL slug</span><input
-                  name="slug"
-                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                  minlength="3"
-                  maxlength="48"
-                  required
-                /></label
-              >
-              <label
-                ><span>Default sampling</span><select name="defaultSamplingIntervalSeconds">
-                  <option value="5">5 seconds</option><option value="10" selected>10 seconds</option
-                  ><option value="15">15 seconds</option><option value="30">30 seconds</option
-                  ><option value="60">60 seconds</option>
-                </select></label
-              >
-              <label
-                ><span>Dashboard access</span><select name="dashboardVisibility">
-                  <option value="private">Private</option><option value="authenticated"
-                    >Authenticated</option
-                  ><option value="public">Public status</option>
-                </select></label
-              >
-              <label
-                ><span>Raw retention</span><select name="rawDays">
-                  <option value="7">7 days</option><option value="14">14 days</option><option
-                    value="30">30 days</option
-                  >
-                </select></label
-              >
-            </div>
-            <Button type="submit"><Plus size={13} />Create workspace</Button>
-          </form>
-        </details>
+        <span>
+          {data.workspaces.activeCount}{data.workspaces.activeCountCapped ? "+" : ""} active
+        </span>
+        {#if data.canCreateWorkspace}
+          <details class="create-workspace" open={form?.kind === "create"}>
+            <summary><Plus size={13} />New workspace</summary>
+            <form method="POST" action="?/create">
+              {#if form?.kind === "create" && form.message}<p class="error" role="alert">
+                  {form.message}
+                </p>{/if}
+              <div class="create-fields">
+                <label>
+                  <span>Name</span><input name="name" required minlength="2" maxlength="80" />
+                </label>
+                <label>
+                  <span>URL slug</span><input
+                    name="slug"
+                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                    minlength="3"
+                    maxlength="48"
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Default sampling</span><select name="defaultSamplingIntervalSeconds">
+                    <option value="5">5 seconds</option><option value="10" selected>
+                      10 seconds
+                    </option><option value="15">15 seconds</option><option value="30">
+                      30 seconds
+                    </option><option value="60">60 seconds</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Dashboard access</span><select name="dashboardVisibility">
+                    <option value="private">Private</option><option value="authenticated">
+                      Authenticated
+                    </option><option value="public">Public status</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Raw retention</span><select name="rawDays">
+                    <option value="7">7 days</option><option value="14">14 days</option><option
+                      value="30"
+                    >
+                      30 days
+                    </option>
+                  </select>
+                </label>
+              </div>
+              <Button type="submit"><Plus size={13} />Create workspace</Button>
+            </form>
+          </details>
+        {/if}
       </div>
     </header>
 
-    {#if form?.kind === "restore" && form.message}<p class="error" role="alert">
+    {#if (!data.canCreateWorkspace && form?.kind === "create" && form.message) || (form?.kind === "restore" && form.message)}<p
+        class="error"
+        role="alert"
+      >
         {form.message}
       </p>{/if}
 
@@ -107,9 +116,9 @@
             <span>/{workspace.slug} · {workspace.role}</span>
           </div>
           {#if workspace.deletedAt === null}
-            <a href={`/${workspace.slug}`} aria-label={`Open ${workspace.name}`}
-              >Open <ArrowRight size={13} /></a
-            >
+            <a href={`/${workspace.slug}`} aria-label={`Open ${workspace.name}`}>
+              Open <ArrowRight size={13} />
+            </a>
           {:else}
             <div class="recovery">
               <span><Clock3 size={12} />{recoveryLabel(workspace.recoverableUntil)}</span>
@@ -131,12 +140,12 @@
         {#if data.workspaces.page > 1}
           <a href={paginationHref(data.workspaces.page - 1)}><ChevronLeft size={14} />Previous</a>
         {:else}<span><ChevronLeft size={14} />Previous</span>{/if}
-        <strong
-          >{(data.workspaces.page - 1) * data.workspaces.pageSize + 1}-{Math.min(
+        <strong>
+          {(data.workspaces.page - 1) * data.workspaces.pageSize + 1}-{Math.min(
             data.workspaces.page * data.workspaces.pageSize,
             data.workspaces.total,
-          )} of {data.workspaces.total}{data.workspaces.totalCapped ? "+" : ""}</strong
-        >
+          )} of {data.workspaces.total}{data.workspaces.totalCapped ? "+" : ""}
+        </strong>
         {#if data.workspaces.page < data.workspaces.pages}
           <a href={paginationHref(data.workspaces.page + 1)}>Next<ChevronRight size={14} /></a>
         {:else}<span>Next<ChevronRight size={14} /></span>{/if}

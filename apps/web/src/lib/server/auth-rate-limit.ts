@@ -30,6 +30,15 @@ export async function allowCredentialAttempt(
   return edge.success && account.success;
 }
 
+export async function allowSetupAttempt(
+  edgeLimiter: RateLimit | undefined,
+  headers: Headers,
+): Promise<boolean> {
+  if (!edgeLimiter) return true;
+  const edge = await edgeLimiter.limit({ key: `setup:${clientKey(headers)}` });
+  return edge.success;
+}
+
 export async function emailFromBetterAuthRequest(request: Request): Promise<string> {
   try {
     const value: unknown = await request.clone().json();
