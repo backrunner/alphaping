@@ -313,6 +313,17 @@ describe("workspace access pagination", () => {
       now: 1_000,
     });
 
+    const search = await loadWorkspaceAccessPanel(database, "operations", "admin-a", {
+      resourceSearch: " machine 220 ",
+      memberId: "member-120",
+      resourcePage: 3,
+    });
+    expect(search.resources).toEqual(panel.resources.filter((row) => row.id === "machine-220"));
+    expect(search.resourcePagination).toMatchObject({ page: 1, total: 1, pages: 1 });
+    expect(
+      (await loadWorkspaceAccessPanel(database, "operations", "admin-a", { resourceSearch: "%" }))
+        .resources,
+    ).toHaveLength(0);
     expect(panel.memberPagination).toMatchObject({ page: 3, pages: 3, total: 123 });
     expect(panel.invitationPagination).toMatchObject({ page: 3, pages: 3, total: 120 });
     expect(panel.resourcePagination).toMatchObject({ page: 5, pages: 5, total: 221 });

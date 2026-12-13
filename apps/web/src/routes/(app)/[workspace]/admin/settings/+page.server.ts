@@ -29,6 +29,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       params.workspace,
       locals.session.user.id,
       {
+        resourceSearch: url.searchParams.get("q"),
         resourceCursor: url.searchParams.get("resourceCursor"),
         resourceDirection:
           url.searchParams.get("resourceDirection") === "before" ? "before" : "after",

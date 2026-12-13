@@ -1,287 +1,228 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, FileClock } from "@lucide/svelte";
-
+  import { ChevronLeft, ChevronRight, ChevronDown, Search } from "@lucide/svelte";
+  import Heading from "#lib/components/admin/page-heading.svelte";
   let { data } = $props();
-
-  function digest(value: string | null): string {
-    return value === null ? "none" : value.slice(0, 12);
-  }
-
-  function timestamp(value: number): string {
-    return new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "medium",
-    }).format(value);
-  }
+  let query = $state("");
+  const entries = $derived(
+    data.audit.entries.filter((entry) =>
+      [entry.action, entry.actorName, entry.actorEmail, entry.resourceType, entry.resourceId]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    ),
+  );
+  const dates = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 </script>
 
 <svelte:head><title>Audit log · AlphaPing</title></svelte:head>
-
 <main>
-  <header class="heading">
-    <div>
-      <h2>Audit log</h2>
-      <p>Immutable workspace configuration and access changes.</p>
-    </div>
-    <span>
-      <FileClock size={13} />{data.audit.total}{data.audit.totalCapped ? "+" : ""} entries
-    </span>
-  </header>
-
-  <div class="table" role="table" aria-label="Workspace audit log">
-    <div class="table__heading" role="row">
-      <span role="columnheader">Time</span><span role="columnheader">Action</span><span
-        role="columnheader"
-      >
-        Resource
-      </span><span role="columnheader">Actor</span><span role="columnheader">Digests</span>
-    </div>
-    {#each data.audit.entries as entry (entry.id)}
-      <div class="table__row" role="row">
-        <div role="cell" data-label="Time">
-          <time title={timestamp(entry.createdAt)}>{timestamp(entry.createdAt)}</time>
-        </div>
-        <div role="cell" data-label="Action"><strong>{entry.action}</strong></div>
-        <div class="resource" role="cell" data-label="Resource">
-          <span>{entry.resourceType}</span><code>{entry.resourceId}</code>
-        </div>
-        <div class="actor" role="cell" data-label="Actor">
-          <span>{entry.actorName}</span>{#if entry.actorEmail}<small>{entry.actorEmail}</small>{/if}
-        </div>
-        <div role="cell" data-label="Digests">
-          <code class="digests">{digest(entry.beforeDigest)} -> {digest(entry.afterDigest)}</code>
-        </div>
-      </div>
-    {:else}
-      <p class="empty">No audited changes have been recorded.</p>
-    {/each}
-  </div>
-
-  {#if data.audit.pages > 1}
-    <nav aria-label="Audit log pages">
-      {#if data.audit.page > 1}
-        <a href={`?page=${data.audit.page - 1}`}><ChevronLeft size={13} />Newer</a>
-      {:else}<span></span>{/if}
-      <span>Page {data.audit.page} of {data.audit.pages}</span>
-      {#if data.audit.page < data.audit.pages}
-        <a href={`?page=${data.audit.page + 1}`}>Older <ChevronRight size={13} /></a>
+  <Heading
+    title="Audit log"
+    description="Review workspace changes and who made them. All times are UTC."
+  >
+    <span>{data.audit.total}{data.audit.totalCapped ? "+" : ""} entries</span>
+  </Heading>
+  <section class="panel" aria-label="Workspace audit log">
+    <div class="toolbar">
+      <label>
+        <Search size={16} /><input
+          type="search"
+          placeholder="Filter this page"
+          aria-label="Filter this page by action, actor or resource"
+          bind:value={query}
+        />
+      </label>
+      {#if data.audit.pages > 1}
+        <nav aria-label="Audit log pages">
+          {#if data.audit.page > 1}<a
+              href={`?page=${data.audit.page - 1}`}
+              onclick={() => (query = "")}
+            >
+              <ChevronLeft size={14} />Newer
+            </a>{/if}
+          <span>Page {data.audit.page} of {data.audit.pages}</span>
+          {#if data.audit.page < data.audit.pages}<a
+              href={`?page=${data.audit.page + 1}`}
+              onclick={() => (query = "")}
+            >
+              Older<ChevronRight size={14} />
+            </a>{/if}
+        </nav>
       {/if}
-    </nav>
-  {/if}
+    </div>
+    <div class="columns labels" aria-hidden="true">
+      <span>Time (UTC)</span><span>Action</span><span>Actor</span><span>Resource</span>
+    </div>
+    {#each entries as entry (entry.id)}
+      {@const iso = new Date(entry.createdAt).toISOString()}
+      <details>
+        <summary class="columns">
+          <time datetime={iso}>
+            {dates.format(entry.createdAt)}<small>{iso.slice(11, 19)}</small>
+          </time>
+          <strong>{entry.action}</strong>
+          <div>
+            {entry.actorName}{#if entry.actorEmail}<small>{entry.actorEmail}</small>{/if}
+          </div>
+          <div>
+            {entry.resourceType.replaceAll("_", " ")}<small>
+              {entry.resourceId.slice(0, 12)}{entry.resourceId.length > 12 ? "…" : ""}
+            </small>
+          </div>
+          <ChevronDown size={16} />
+        </summary>
+        <dl>
+          <dt>Resource ID</dt>
+          <dd>{entry.resourceId}</dd>
+          <dt>Before digest</dt>
+          <dd>{entry.beforeDigest ?? "None"}</dd>
+          <dt>After digest</dt>
+          <dd>{entry.afterDigest ?? "None"}</dd>
+        </dl>
+      </details>
+    {:else}
+      <p role="status">
+        {query
+          ? "No matches on this page. Clear the filter to see all entries."
+          : "No changes have been recorded yet."}
+      </p>
+    {/each}
+  </section>
 </main>
 
 <style>
-  main {
-    min-width: 0;
-    padding-bottom: var(--space-8);
-  }
-
-  .heading,
-  .heading > span,
+  .toolbar,
   nav,
-  nav a {
+  label,
+  a {
     display: flex;
     align-items: center;
+    gap: 10px;
   }
-
-  .heading {
+  .toolbar {
     justify-content: space-between;
-    gap: var(--space-4);
-    margin-bottom: var(--space-4);
+    flex-wrap: wrap;
+    margin-bottom: 18px;
   }
-
-  h2,
-  p {
-    margin: 0;
-  }
-
-  h2 {
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .heading p {
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .heading > span {
-    gap: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .table {
-    min-width: 0;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  .table__heading,
-  .table__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(
-        0,
-        1.2fr
-      );
-    gap: var(--space-3);
-    align-items: center;
-    padding: 0 var(--space-3);
-  }
-
-  .table__heading {
-    min-height: 34px;
-    color: var(--text-faint);
-    background: var(--surface-subtle);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  .table__row {
-    min-height: 52px;
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--border);
-    transition: background-color 120ms ease;
-  }
-
-  .table__row:hover {
-    background: var(--surface-subtle);
-  }
-
-  .table__row time,
-  .table__row strong,
-  .table__row span,
-  .table__row small,
-  .table__row code {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .table__row time,
-  .table__row code,
-  .table__row small,
-  .resource span {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  .table__row time {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .table__row strong,
-  .actor span {
-    font-size: var(--text-sm);
-  }
-
-  .table__row strong {
-    font-weight: 620;
-  }
-
-  .resource span,
-  .resource code,
-  .actor span,
-  .actor small {
-    display: block;
-  }
-
-  .resource code,
-  .actor small {
-    margin-top: var(--space-1);
-  }
-
-  .resource code,
-  .digests {
-    font-family: var(--font-mono);
-  }
-
-  .empty {
-    padding: var(--space-5) var(--space-3);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
   nav {
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-top: var(--space-3);
-    font-size: var(--text-xs);
-  }
-
-  nav a {
-    height: 32px;
-    gap: var(--space-1);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    color: var(--text);
-    background: var(--surface);
-    text-decoration: none;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  nav a:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
-  }
-
-  nav span {
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .table__row > div {
-    min-width: 0;
-  }
-  .heading {
     flex-wrap: wrap;
   }
-  .heading > span {
-    flex: none;
+  span,
+  small,
+  label,
+  nav {
+    color: var(--text-muted);
+    font-size: 13px;
   }
-
-  @container (max-width: 900px) {
-    .table__heading {
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    gap: 4px;
+  }
+  label {
+    width: min(100%, 390px);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 0 10px;
+  }
+  input {
+    color: var(--text);
+    border: none;
+    min-width: 0;
+    flex: 1;
+    background: transparent;
+    min-height: var(--control-size);
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: 135px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 18px;
+    gap: 16px;
+    padding: 12px;
+    align-items: center;
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .labels,
+  summary:hover,
+  details[open] {
+    background: var(--surface-subtle);
+    border-radius: var(--radius-control);
+  }
+  .labels {
+    font-weight: 550;
+  }
+  details {
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  summary {
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  details[open] :global(svg) {
+    transform: rotate(180deg);
+  }
+  strong {
+    font-weight: 550;
+  }
+  time {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  small {
+    display: block;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: 105px minmax(0, 1fr);
+    gap: 8px;
+    font-size: 13px;
+    padding: 10px 12px 16px;
+    margin: 0;
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+  }
+  @container (max-width:790px) {
+    .labels {
       display: none;
     }
-    .table__row {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-3);
-      align-items: start;
-      padding: var(--space-4);
+    summary.columns {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px;
+      padding: 14px 0;
     }
-    .table__row:nth-child(2) {
-      border-top: 0;
+    summary strong {
+      grid-row: 1;
     }
-    .table__row > div::before {
-      content: attr(data-label);
-      display: block;
-      margin-bottom: var(--space-1);
-      color: var(--text-faint);
-      font-size: var(--text-xs);
-      font-weight: 500;
+    summary :global(svg) {
+      grid-column: 2;
+      grid-row: 1;
     }
-    .table__row > :last-child {
-      grid-column: 1 / -1;
+    summary time,
+    summary div {
+      grid-column: 1/-1;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--text-muted);
+      font-size: 13px;
     }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .table__row,
-    nav a {
-      transition: none;
+    dl {
+      grid-template-columns: 1fr;
+      gap: 5px;
     }
   }
 </style>

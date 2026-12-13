@@ -248,6 +248,48 @@ describe("authorized resource collection bounds", () => {
     ).toBe(true);
   });
 
+  it("paginates in both directions and searches beyond the first 500 authorized machines", async () => {
+    const first = await loadMachineCollection(controlDb, telemetryDb, "operations", "admin-1");
+    expect(first.machines).toHaveLength(500);
+    const last = await loadMachineCollection(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      undefined,
+      { cursor: first.pagination.nextCursor },
+    );
+    expect(last.machines.map((row) => row.id)).toEqual(["machine-501"]);
+    expect(last.pagination.nextCursor).toBeNull();
+    const prev = await loadMachineCollection(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      undefined,
+      { cursor: last.pagination.previousCursor, direction: "before" },
+    );
+    expect(prev.machines).toEqual(first.machines);
+    const match = await loadMachineCollection(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "admin-1",
+      undefined,
+      { query: "MACHINE 501", cursor: "invalid" },
+    );
+    expect(match.machines.map((row) => row.id)).toEqual(["machine-501"]);
+    const filtered = await loadMachineCollection(
+      controlDb,
+      telemetryDb,
+      "operations",
+      "member-1",
+      undefined,
+      { query: "Machine 500" },
+    );
+    expect(filtered.machines).toHaveLength(0);
+  });
+
   it("applies machine and service visibility before collection limits", async () => {
     const [machines, services] = await Promise.all([
       loadMachineCollection(controlDb, telemetryDb, "operations", "member-1"),

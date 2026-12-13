@@ -23,9 +23,9 @@
   }
 </script>
 
-<details>
+<details hidden={kind !== "http"}>
   <summary>Request and assertions</summary>
-  {#if kind === "http"}
+  <fieldset disabled={kind !== "http"}>
     <div class="fields two">
       <label>
         <span>Request headers</span><textarea
@@ -116,7 +116,8 @@
         </div>
       {:else}<p class="empty">No response assertions.</p>{/each}
     </div>
-  {:else}
+  </fieldset>
+  {#if kind !== "http"}
     <input type="hidden" name="requestHeaders" value="" /><input
       type="hidden"
       name="secretRequestHeaders"
@@ -130,9 +131,17 @@
 </details>
 
 <style>
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    display: grid;
+    gap: 12px;
+  }
   details {
     padding-block: var(--space-2);
-    border-block: 1px solid var(--border);
+    border-top: 1px solid var(--border);
   }
 
   summary {
@@ -220,63 +229,6 @@
     font-size: var(--text-xs);
   }
 
-  .inline-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .inline-check input {
-    width: 14px;
-    min-height: 14px;
-  }
-
-  .inline-check span {
-    margin: 0;
-  }
-
-  label > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  input,
-  select,
-  textarea {
-    width: 100%;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
-  textarea {
-    padding-block: var(--space-2);
-    resize: vertical;
-  }
-
-  input:focus,
-  select:focus,
-  textarea:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  @container (max-width: 680px) {
-    .fields.two {
-      grid-template-columns: 1fr;
-    }
-  }
   .secret-field {
     display: grid;
     min-width: 0;

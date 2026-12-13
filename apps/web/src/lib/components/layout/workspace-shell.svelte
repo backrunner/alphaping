@@ -1,6 +1,8 @@
 <script lang="ts">
+  import "./console-forms.css";
   import { Tooltip } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { navigating } from "$app/state";
   import { onMount } from "svelte";
   import type { WorkspaceShellData } from "@alphaping/db";
 
@@ -74,12 +76,47 @@
     <AppSidebar {shell} open={mobileNavOpen} onclose={closeMobileNavigation} />
     <div class="workspace" inert={mobileNavOpen}>
       <AppTopbar {shell} menuOpen={mobileNavOpen} onmenu={openMobileNavigation} />
-      <div class="workspace-content">{@render children()}</div>
+      <div class="workspace-content" aria-busy={!!navigating.to}>
+        {#if navigating.to}<span class="loading" role="status" aria-label="Loading page"
+          ></span>{/if}
+        {#key shell.workspace.id}{@render children()}{/key}
+      </div>
     </div>
   </div>
 </Tooltip.Provider>
 
 <style>
+  .shell {
+    --control-size: 36px;
+    accent-color: var(--accent);
+  }
+  .shell :global(:is(a, button, input, summary, select, textarea, [tabindex])) {
+    scroll-margin-top: 84px;
+  }
+  .shell :global(input::placeholder),
+  .shell :global(textarea::placeholder) {
+    color: var(--text-faint);
+    opacity: 1;
+  }
+  .shell :global(:is(input, select, textarea, button):focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+  .loading {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: var(--z-overlay);
+    height: 2px;
+    background: var(--accent);
+  }
+  @media (max-width: 780px), (pointer: coarse) {
+    .shell {
+      --control-size: 44px;
+    }
+  }
+
   .shell {
     display: grid;
     min-height: 100dvh;

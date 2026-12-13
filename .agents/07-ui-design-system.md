@@ -383,3 +383,13 @@ The user requested less exaggerated rounding and consistent, unclipped content a
 ## Documentation copy and decoration scope (2026-10-23, current priority)
 
 The user clarified that copy edits should only trim redundant supporting text, then explicitly requested simpler indicator-like decoration. Preserve the established homepage headlines, main descriptions, brand orbit, layout, typography and surfaces. Remove redundant section labels, decorative dots, card numbering and pixel accents; present secondary labels as plain text instead of badges. Keep meaningful navigation selection, reading progress, loading, status and interaction feedback. Small secondary instructions and unnecessary internal-process notes may be shortened in both languages. Do not use either request as permission to redesign the site or replace its main messaging.
+
+## Console configuration review (2026-12)
+
+- Group monitoring and admin destinations in the same navigation rail and mobile drawer. Show the workspace switcher and role once. Each page has one task title. Preserve existing admin routes and the service creation anchor.
+- Show one creation workflow at a time. Keep common fields visible, reveal optional parameters on demand and describe the actual schedule before submission. Use the same machine fields for creation and editing.
+- Separate member management from per-resource grants, and dashboard visibility from retention. Use URL-backed views and explicit, workspace-scoped resource search across pages. Keep the selected member, filters and pagination during saves. Label inherited access accurately.
+- Group related fields on a single surface with dividers, visible units and a clear action. Preserve drafts on validation failure, place feedback near the action, and require confirmation for destructive operations. Show a draft storage estimate using the existing bounded counts and formula.
+- Keep notification delivery and routing distinct. Explain missing prerequisites, hide unrelated provider fields and never echo saved credentials. Keep audit rows scannable with full identifiers and digests available on demand.
+- Validate shared console components at narrow, tablet and desktop widths in both themes. Public pages, telemetry, authorization, deployment and storage contracts are unchanged.
+- Large workspaces keep the same per-request limits. A name/ID cursor makes later machine and notification choices reachable, and explicit searches run before the limit. Current-page filters and sorting are labelled when the workspace spans multiple sets. A full picker must never block channel and rule management.

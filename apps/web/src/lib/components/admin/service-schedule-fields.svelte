@@ -1,17 +1,24 @@
 <script lang="ts">
   let { executor }: { executor: "cloudflare" | "agent" } = $props();
+  let interval = $state(60);
+  let failures = $state(3);
+  let recoveries = $state(2);
 </script>
 
 <details>
-  <summary>Schedule and confirmation</summary>
-  <div>
+  <summary>
+    Schedule and confirmation <span>
+      Every {interval ?? "—"} s · {failures ?? "—"} to fail · {recoveries ?? "—"} to recover
+    </span>
+  </summary>
+  <div class="fields three">
     <label>
       <span>Interval, seconds</span><input
         type="number"
         name="intervalSeconds"
         min={executor === "cloudflare" ? 60 : 5}
         max="86400"
-        value="60"
+        bind:value={interval}
         required
       />
     </label><label>
@@ -38,7 +45,7 @@
         name="failureConfirmations"
         min="1"
         max="20"
-        value="3"
+        bind:value={failures}
         required
       />
     </label><label>
@@ -47,7 +54,7 @@
         name="recoveryConfirmations"
         min="1"
         max="20"
-        value="2"
+        bind:value={recoveries}
         required
       />
     </label>
@@ -59,68 +66,17 @@
 </details>
 
 <style>
-  details {
-    padding-block: var(--space-2);
-    border-bottom: 1px solid var(--border);
-  }
-  summary {
+  summary span {
+    float: right;
+    font-size: 12px;
     color: var(--text-muted);
-    font-size: var(--text-sm);
-    font-weight: 620;
-    cursor: pointer;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
   }
-  summary:hover {
-    color: var(--text);
-  }
-  details[open] summary {
-    margin-bottom: var(--space-3);
-  }
-  div {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-  label > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-  input {
-    width: 100%;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-  input:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-  .inline-check {
-    display: inline-flex;
-    min-height: 32px;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-  .inline-check input {
-    width: 14px;
-    min-height: 14px;
-  }
-  .inline-check span {
-    margin: 0;
-  }
-  @container (max-width: 680px) {
-    div {
-      grid-template-columns: 1fr;
+  @container (max-width:520px) {
+    summary span {
+      display: block;
+      float: none;
     }
   }
 </style>

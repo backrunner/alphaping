@@ -1,0 +1,32 @@
+.incident-create {
+  margin-top: 18px;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.incident-create header {
+  margin-bottom: 16px;
+}
+.incident-create h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.incident-create header span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.incident-create .form-error {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--status-down);
+  background: var(--status-down-bg);
+  border-radius: var(--radius-control);
+}
+.incident-create .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

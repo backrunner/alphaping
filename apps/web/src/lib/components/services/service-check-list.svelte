@@ -8,9 +8,10 @@
     Settings2,
     ShieldAlert,
     TimerReset,
-    Trash2,
   } from "@lucide/svelte";
 
+  import { saveForm } from "#lib/components/ui/save-form.ts";
+  import ConfirmAction from "#lib/components/ui/confirm-action.svelte";
   import CheckConfigurationEditor from "#lib/components/services/check-configuration-editor.svelte";
   import CheckHistoryPanel from "#lib/components/services/check-history-panel.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
@@ -86,9 +87,12 @@
             <CheckConfigurationEditor {check} {result} />
           {/if}
           {#if canManage}
-            <details class="policy">
+            <details
+              class="policy"
+              open={result?.kind === "checkPolicy" && result.checkId === check.id}
+            >
               <summary><Settings2 size={12} />Policy</summary>
-              <form method="POST" action="?/updateCheckPolicy">
+              <form method="POST" action="?/updateCheckPolicy" use:saveForm>
                 <input type="hidden" name="checkId" value={check.id} />
                 {#if result?.kind === "checkPolicy" && result.checkId === check.id && result.message}
                   <p class="policy__message policy__message--error" role="alert">
@@ -156,19 +160,18 @@
                     <input type="checkbox" name="critical" checked={check.critical} /><span>
                       Critical check
                     </span>
-                  </label><input type="hidden" name="critical" value="off" /><button
-                    class="delete"
-                    type="submit"
-                    formaction="?/deleteCheck"
-                    onclick={(event) => {
-                      if (!window.confirm(`Delete ${check.name}? This cannot be undone.`)) {
-                        event.preventDefault();
-                      }
-                    }}
-                  >
-                    <Trash2 size={12} />Delete
-                  </button><button type="submit"><Save size={12} />Save policy</button>
+                  </label><input type="hidden" name="critical" value="off" /><button type="submit">
+                    <Save size={12} />Save policy
+                  </button>
                 </footer>
+              </form>
+              <form method="POST" action="?/deleteCheck">
+                <input type="hidden" name="checkId" value={check.id} />
+                <ConfirmAction
+                  label="Delete check"
+                  title={`Delete ${check.name}?`}
+                  description="This check will stop running. The deletion cannot be undone."
+                />
               </form>
             </details>
           {/if}
@@ -397,7 +400,11 @@
     outline: none;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
+  .policy form:last-child {
+    justify-content: end;
+  }
   .policy footer {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: var(--space-4);
@@ -438,13 +445,7 @@
     border-color: var(--border-strong);
     background: var(--surface-subtle);
   }
-  .policy button.delete {
-    margin-left: auto;
-    color: var(--status-down);
-  }
-  .policy button.delete + button {
-    margin-left: 0;
-  }
+
   .policy__message {
     margin: 0;
     color: var(--status-healthy);
@@ -505,9 +506,6 @@
     .policy button {
       width: 100%;
       justify-content: center;
-      margin-left: 0;
-    }
-    .policy button.delete {
       margin-left: 0;
     }
   }

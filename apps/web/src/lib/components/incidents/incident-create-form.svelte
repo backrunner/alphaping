@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { saveForm } from "#lib/components/ui/save-form.ts";
+  import "./create-form.css";
+  import { MAX_INCIDENT_SERVICES } from "#lib/utils/incident-limits.ts";
   import Button from "#lib/components/ui/button/button.svelte";
 
   let {
@@ -14,16 +17,31 @@
     error?: string;
     oncancel: () => void;
   } = $props();
+  const options = $derived(services.filter((service) => service.canManage));
+  let selected = $state<string[]>([]);
+  let query = $state("");
+  let selectedOnly = $state(false);
+  const matches = $derived(
+    new Set(
+      options
+        .filter(
+          (service) =>
+            (!selectedOnly || selected.includes(service.id)) &&
+            service.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .map((service) => service.id),
+    ),
+  );
 </script>
 
-<section id="create-incident-panel" class="form-panel" aria-labelledby="create-incident-title">
+<section id="create-incident-panel" class="incident-create" aria-labelledby="create-incident-title">
   <header>
     <div>
       <h2 id="create-incident-title">Create incident</h2>
       <span>The first update is published immediately.</span>
     </div>
   </header>
-  <form method="POST" action="?/incident">
+  <form class="editor" use:saveForm={{ onSuccess: oncancel }} method="POST" action="?/incident">
     <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
     {#if error}<p class="form-error" role="alert">{error}</p>{/if}
     <label>
@@ -34,7 +52,7 @@
         placeholder="API requests failing"
       />
     </label>
-    <label class="wide">
+    <label>
       <span>Initial update</span><textarea
         name="summary"
         required
@@ -42,34 +60,62 @@
         rows="3"
         placeholder="We are investigating elevated errors."></textarea>
     </label>
-    <label>
-      <span>Severity</span><select name="severity">
-        <option value="minor">Minor</option><option value="major">Major</option><option
-          value="critical"
-        >
-          Critical
-        </option>
-      </select>
-    </label>
-    <label>
-      <span>Impact</span><select name="impact">
-        <option value="degraded">Degraded</option><option value="down">Down</option>
-      </select>
-    </label>
-    <label>
-      <span>Started</span><input type="datetime-local" name="startsAt" value={localNow} required />
-    </label>
-    <fieldset class="wide">
-      <legend>Affected services</legend>
+    <div class="fields three">
+      <label>
+        <span>Severity</span><select name="severity">
+          <option value="minor">Minor</option><option value="major">Major</option><option
+            value="critical"
+          >
+            Critical
+          </option>
+        </select>
+      </label>
+      <label>
+        <span>Impact</span><select name="impact">
+          <option value="degraded">Degraded</option><option value="down">Down</option>
+        </select>
+      </label>
+      <label>
+        <span>Started</span><input
+          type="datetime-local"
+          name="startsAt"
+          value={localNow}
+          required
+        />
+      </label>
+    </div>
+    <fieldset>
+      <legend>Affected services · {selected.length} of {MAX_INCIDENT_SERVICES} selected</legend>
+      {#if options.length > 8}
+        <div class="service-filter">
+          <input
+            type="search"
+            bind:value={query}
+            placeholder="Find services"
+            aria-label="Find affected services"
+          />
+          <label class="inline-check">
+            <input type="checkbox" bind:checked={selectedOnly} />Selected only
+          </label>
+        </div>
+      {/if}
       <div class="service-options">
-        {#each services.filter((service) => service.canManage) as service}<label>
-            <input type="checkbox" name="serviceIds" value={service.id} /><span>
-              {service.name}
-            </span>
-          </label>{/each}
+        {#each options as service (service.id)}
+          <label class="inline-check" hidden={!matches.has(service.id)}>
+            <input
+              type="checkbox"
+              name="serviceIds"
+              value={service.id}
+              bind:group={selected}
+              disabled={selected.length >= MAX_INCIDENT_SERVICES && !selected.includes(service.id)}
+            />
+            {service.name}
+          </label>
+        {/each}
+        {#if !matches.size}<p>No matching services</p>{/if}
       </div>
     </fieldset>
-    <div class="wide actions">
+    <div class="actions">
       <Button type="submit">Create incident</Button><Button
         type="button"
         variant="secondary"
@@ -82,121 +128,61 @@
 </section>
 
 <style>
-  .form-panel {
-    margin-top: var(--space-6);
-    padding-block: var(--space-4);
-    border-block: 1px solid var(--border);
-  }
-  header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-bottom: var(--space-3);
-  }
-  header > div {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-  h2,
-  p {
-    margin: 0;
-  }
-  h2 {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  header span {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-  form {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-3);
-  }
-  label > span,
-  legend {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-  input,
-  select,
-  textarea {
-    width: 100%;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-  textarea {
-    padding-block: var(--space-2);
-    resize: vertical;
-  }
-  input:focus,
-  select:focus,
-  textarea:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-  .wide {
-    grid-column: 1 / -1;
-  }
   fieldset {
     margin: 0;
-    padding: 0;
+    min-width: 0;
     border: 0;
+    padding: 0;
   }
-  .service-options,
-  .actions {
+  legend {
+    font-size: 13px;
+    font-weight: 550;
+    margin-bottom: 8px;
+  }
+  .service-filter {
     display: flex;
+    gap: 12px;
+    align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    margin-bottom: 10px;
+  }
+  .service-filter input[type="search"] {
+    max-width: 360px;
+    flex: 1 1 170px;
+  }
+  .service-options {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+    max-height: 212px;
+    overflow-y: auto;
+    padding: 4px;
   }
   .service-options label {
-    display: inline-flex;
-    height: 28px;
+    display: flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
+    gap: 8px;
+    min-height: 36px;
     border-radius: var(--radius-control);
-    background: var(--surface);
-    font-size: var(--text-sm);
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    overflow-wrap: anywhere;
     cursor: pointer;
+    font-size: 13px;
+  }
+  .service-options label[hidden] {
+    display: none;
   }
   .service-options label:has(input:checked) {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 6%, var(--surface));
   }
-  .service-options input {
-    width: 14px;
-    min-height: 14px;
+  .service-options label:has(input:disabled) {
+    color: var(--text-muted);
+    cursor: default;
   }
-  .service-options span {
-    margin: 0;
-  }
-  .form-error {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-control);
-    color: var(--status-down);
-    background: var(--status-down-bg);
-    font-size: var(--text-sm);
-  }
-  @container (max-width: 720px) {
-    form {
-      grid-template-columns: 1fr;
-    }
-    .wide {
-      grid-column: auto;
-    }
+  .service-options p {
+    color: var(--text-muted);
+    font-size: 13px;
   }
 </style>

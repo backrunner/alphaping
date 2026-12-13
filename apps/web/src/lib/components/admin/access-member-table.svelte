@@ -1,6 +1,8 @@
 <script lang="ts">
+  import "./access.css";
+  import InlineForm from "./inline-form.svelte";
   import { page } from "$app/state";
-  import { ChevronLeft, ChevronRight, Copy, RotateCcw, Save, UserPlus } from "@lucide/svelte";
+  import { ChevronLeft, ChevronRight, Copy, RotateCcw, UserPlus } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import type {
@@ -25,6 +27,7 @@
     invitationUrl: string | null;
     invitationExpiresAt: number | null;
   } = $props();
+  import { saveForm } from "#lib/components/ui/save-form.ts";
   let copied = $state(false);
   let copyError = $state(false);
 
@@ -50,8 +53,8 @@
   }
 </script>
 
-<section aria-labelledby="members-title">
-  <header class="section-header">
+<section class="panel records" aria-labelledby="members-title">
+  <header class="panel-heading">
     <div>
       <h2 id="members-title">Members</h2>
       <p>
@@ -60,11 +63,12 @@
     </div>
   </header>
 
-  <form class="invite-form" method="POST" action="?/invite">
+  <form class="invite-form" method="POST" action="?/invite" use:saveForm={true}>
     <label>
       <span>Email</span><input
         type="email"
         name="email"
+        placeholder="colleague@example.com"
         required
         maxlength="254"
         autocomplete="off"
@@ -75,11 +79,12 @@
         <option value="member">Member</option><option value="admin">Administrator</option>
       </select>
     </label>
-    <Button type="submit"><UserPlus size={14} />Invite</Button>
+    <Button type="submit"><UserPlus size={14} />Create invitation</Button>
   </form>
 
+  <p class="invite-help">Share the invitation link directly with the recipient.</p>
   {#if invitationUrl}
-    <div class="invite-result" aria-live="polite">
+    <div class="invite-result" role="status">
       <div>
         <strong>Invitation ready</strong><span>
           Expires {new Date(invitationExpiresAt ?? 0).toLocaleString()}
@@ -111,42 +116,35 @@
               <strong>{member.name}</strong><span>
                 {member.email}{member.current ? " · you" : ""}
               </span>
+              {#if member.role === "member" && member.status === "active"}<a
+                  href={`?view=permissions&member=${encodeURIComponent(member.id)}`}
+                >
+                  Edit resource access
+                </a>{/if}
             </td>
             <td>
-              <form class="member-form" method="POST" action="?/membership">
-                <input type="hidden" name="memberId" value={member.id} />
-                <label>
-                  <span>Role</span>
-                  <select
-                    name="role"
-                    aria-label={`Role for ${member.name}`}
-                    disabled={member.current}
-                  >
-                    <option value="admin" selected={member.role === "admin"}>Administrator</option>
-                    <option value="member" selected={member.role === "member"}>Member</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Status</span>
-                  <select
-                    name="status"
-                    aria-label={`Status for ${member.name}`}
-                    disabled={member.current}
-                  >
-                    <option value="active" selected={member.status === "active"}>Active</option>
-                    <option value="suspended" selected={member.status === "suspended"}>
-                      Suspended
-                    </option>
-                  </select>
-                </label>
-                <button
-                  class="icon-action"
-                  aria-label={`Save ${member.name}`}
-                  disabled={member.current}
-                >
-                  <Save size={14} />
-                </button>
-              </form>
+              {#if member.current}Administrator · Active{:else}
+                <InlineForm action="?/membership" name={`Save ${member.name}`}>
+                  <input type="hidden" name="memberId" value={member.id} />
+                  <label>
+                    <span>Role</span>
+                    <select name="role" aria-label={`Role for ${member.name}`}>
+                      <option value="admin" selected={member.role === "admin"}>
+                        Administrator
+                      </option>
+                      <option value="member" selected={member.role === "member"}>Member</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Status</span>
+                    <select name="status" aria-label={`Status for ${member.name}`}>
+                      <option value="active" selected={member.status === "active"}>Active</option>
+                      <option value="suspended" selected={member.status === "suspended"}>
+                        Suspended
+                      </option>
+                    </select>
+                  </label>
+                </InlineForm>{/if}
             </td>
           </tr>
         {/each}
@@ -188,8 +186,12 @@
           </div>
           <form method="POST" action="?/revokeInvite">
             <input type="hidden" name="invitationId" value={invitation.id} />
-            <button class="icon-action" aria-label={`Revoke invitation for ${invitation.email}`}>
-              <RotateCcw size={14} />
+            <button
+              class="revoke"
+              title="Revoke invitation"
+              aria-label={`Revoke invitation for ${invitation.email}`}
+            >
+              <RotateCcw size={14} /> Revoke
             </button>
           </form>
         </div>
@@ -214,363 +216,66 @@
 </section>
 
 <style>
-  section {
-    min-width: 0;
-  }
-
-  .section-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-  }
-
-  h2,
-  h3,
-  p {
-    margin: 0;
-  }
-
-  h2 {
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  h3 {
-    margin-bottom: var(--space-2);
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-
-  p {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  td span,
-  .pending span,
-  .invite-result span {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  .invite-form {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) 150px auto;
-    align-items: end;
-    gap: var(--space-2);
-    padding: var(--space-3) 0 var(--space-4);
-    border-top: 1px solid var(--border);
-  }
-
-  label span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  input,
-  select {
-    width: 100%;
-    height: var(--control-size);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
-  input:focus,
-  select:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
+  .invite-form,
   .invite-result {
     display: grid;
+    align-items: end;
+    grid-template-columns: minmax(0, 1fr) 170px auto;
+    gap: 12px;
+  }
+  .invite-help,
+  .invite-result span,
+  .pending span {
+    display: block;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 8px 0 20px;
+  }
+  .invite-result {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-    padding: var(--space-2);
-    border: 1px solid color-mix(in srgb, var(--status-healthy) 45%, var(--border));
+    margin-bottom: 20px;
+    background: var(--accent-soft);
     border-radius: var(--radius-control);
-    background: var(--status-healthy-bg);
+    padding: 14px;
   }
-
-  .invite-result strong {
-    font-size: var(--text-sm);
-    font-weight: 620;
-  }
-
-  .invite-result .invitation-link {
-    overflow: hidden;
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-button);
-    background: var(--surface);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .table-wrap {
-    overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  th:last-child {
-    width: calc(270px + var(--control-size) + 32px);
-  }
-
-  th,
-  td {
-    height: 44px;
-    padding: var(--space-1) var(--space-2);
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-
-  tbody tr:last-child td {
-    border-bottom: 0;
-  }
-
-  tbody tr {
-    transition: background-color 120ms ease;
-  }
-
-  tbody tr:hover {
-    background: var(--surface-subtle);
-  }
-
-  th {
-    height: 34px;
-    color: var(--text-faint);
-    background: var(--surface-subtle);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  td {
-    font-size: var(--text-sm);
-  }
-
-  td strong {
-    font-weight: 620;
-  }
-
-  .member-form {
-    display: grid;
-    grid-template-columns: 150px 120px var(--control-size);
-    align-items: end;
-    justify-content: end;
-    gap: var(--space-2);
-  }
-
-  .icon-action {
-    display: grid;
-    width: var(--control-size);
-    height: var(--control-size);
-    place-items: center;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    color: var(--text-muted);
-    background: var(--surface);
-    cursor: pointer;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .icon-action:hover:not(:disabled) {
-    color: var(--text);
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
-  }
-
-  .icon-action:disabled,
-  select:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  .pending {
-    padding-top: var(--space-5);
-  }
-
-  .pending__row {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-1) var(--space-2);
-    border-top: 1px solid var(--border);
-    font-size: var(--text-sm);
-  }
-
-  .pending__row strong {
-    font-weight: 620;
-  }
-
-  .pagination {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    margin-top: var(--space-3);
-    font-size: var(--text-xs);
-  }
-
-  .pagination a,
-  .pagination span {
-    display: inline-flex;
-    justify-self: start;
-    height: var(--control-size);
-    align-items: center;
-    gap: var(--space-1);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-  }
-
-  .pagination a {
-    color: var(--text);
-    background: var(--surface);
-    text-decoration: none;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  .pagination a:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
-  }
-
-  .pagination span {
-    color: var(--text-faint);
-  }
-
-  .pagination a:last-child,
-  .pagination span:last-child {
-    justify-self: end;
-  }
-
-  .pagination strong {
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-
-  td,
-  .pending__row > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .invite-result span,
+  .pending span {
+    margin: 3px 0;
   }
   .copy-error {
-    grid-column: 1 / -1;
+    grid-column: 1/-1;
+    color: var(--status-down);
   }
-
-  @container (max-width: 700px) {
-    .invite-form {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .invite-form > label:first-child {
-      grid-column: 1 / -1;
-    }
+  .pending {
+    margin-top: 24px;
+  }
+  h3 {
+    font-size: 15px;
+  }
+  .pending__row,
+  .revoke {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: space-between;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+  .pending__row {
+    border-top: 1px solid var(--border);
+    padding: 10px 0;
+  }
+  .revoke {
+    color: var(--status-down);
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  @container (max-width:690px) {
+    .invite-form,
     .invite-result {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .invite-result .invitation-link {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-    .table-wrap {
-      overflow: hidden;
-    }
-    table,
-    tbody {
-      display: block;
-      width: 100%;
-    }
-    thead {
-      display: none;
-    }
-    tbody tr {
-      display: grid;
-      gap: var(--space-3);
-      padding: var(--space-4);
-      border-bottom: 1px solid var(--border);
-    }
-    tbody tr:last-child {
-      border: 0;
-    }
-    td {
-      height: auto;
-      padding: 0;
-      border: 0;
-    }
-    .member-form {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) var(--control-size);
-      justify-content: stretch;
-    }
-    .member-form select {
-      min-width: 0;
-    }
-  }
-  @container (max-width: 360px) {
-    .member-form {
-      grid-template-columns: minmax(0, 1fr) var(--control-size);
-    }
-    .member-form label {
-      grid-column: 1;
-    }
-    .member-form .icon-action {
-      grid-column: 2;
-      grid-row: 2;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    tbody tr,
-    .icon-action,
-    .pagination a {
-      transition: none;
-    }
-  }
-  @container (max-width: 480px) {
-    .pagination {
-      grid-template-columns: 1fr 1fr;
-      gap: var(--space-2);
-    }
-    .pagination strong {
-      grid-column: 1 / -1;
-      grid-row: 1;
-      text-align: center;
-    }
-    .pagination a,
-    .pagination span {
-      width: fit-content;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

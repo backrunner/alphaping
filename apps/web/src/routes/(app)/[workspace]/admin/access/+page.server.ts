@@ -30,6 +30,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
       params.workspace,
       locals.session.user.id,
       {
+        resourceSearch: url.searchParams.get("q"),
         memberId: url.searchParams.get("member"),
         memberPage: Number(url.searchParams.get("memberPage") ?? "1"),
         invitationPage: Number(url.searchParams.get("invitationPage") ?? "1"),

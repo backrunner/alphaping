@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Menu, Search } from "@lucide/svelte";
+  import { page } from "$app/state";
+  import { ChevronsUpDown, Menu, PanelsTopLeft, Search, ShieldCheck } from "@lucide/svelte";
   import type { WorkspaceShellData } from "@alphaping/db";
 
   import ThemeToggle from "#lib/components/layout/theme-toggle.svelte";
@@ -9,35 +10,102 @@
     menuOpen,
     onmenu,
   }: { shell: WorkspaceShellData; menuOpen: boolean; onmenu: () => void } = $props();
-  const searchTarget = $derived(
-    shell.navigation.machines ? "machines" : shell.navigation.services ? "services" : null,
+
+  const scopes = $derived([
+    ...(shell.navigation.machines ? ["machines"] : []),
+    ...(shell.navigation.services ? ["services"] : []),
+  ]);
+  const collection = $derived(
+    scopes.some((scope) => page.url.pathname === `/${shell.workspace.slug}/${scope}`),
   );
-  const searchLabel = $derived(searchTarget === "services" ? "Search services" : "Search machines");
+  let target = $derived(
+    scopes.find((scope) => page.url.pathname.startsWith(`/${shell.workspace.slug}/${scope}`)) ??
+      scopes[0],
+  );
+  const searchLabel = $derived(target === "services" ? "Search services" : "Search machines");
+  let searchInput = $state<HTMLInputElement>();
+  let expanded = $state(false);
+  function focusSearch(event: KeyboardEvent) {
+    if (menuOpen || !target || document.querySelector('[role="dialog"], [role="alertdialog"]'))
+      return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (collection) {
+        document.querySelector<HTMLInputElement>("main input[name=q]")?.select();
+        return;
+      }
+      expanded = true;
+      requestAnimationFrame(() => searchInput?.select());
+    }
+  }
 </script>
 
-<header class="topbar">
+<svelte:window onkeydown={focusSearch} />
+<header class="topbar" class:expanded>
   <button
     id="workspace-mobile-menu"
     class="icon-button mobile-menu"
     aria-label="Open navigation"
+    title="Open navigation"
     aria-controls="workspace-navigation"
     aria-expanded={menuOpen}
     onclick={onmenu}
   >
     <Menu size={17} />
   </button>
+
   <a class="workspace-context" href="/workspaces" title="Switch workspace">
-    <span>{shell.workspace.name}</span>
+    <PanelsTopLeft size={17} /><span>{shell.workspace.name}</span><ChevronsUpDown size={14} />
   </a>
-  {#if searchTarget}<form
-      class="search"
-      method="GET"
-      action={`/${shell.workspace.slug}/${searchTarget}`}
+  {#if target && !collection}
+    <button
+      class="icon-button mobile-search"
+      aria-label="Search monitors"
+      title="Search monitors"
+      aria-expanded={expanded}
+      onclick={() => {
+        expanded = !expanded;
+        if (expanded) requestAnimationFrame(() => searchInput?.focus());
+      }}
     >
-      <Search size={14} />
-      <input name="q" placeholder={searchLabel} aria-label={searchLabel} />
-    </form>{/if}
-  <span class="role">{shell.workspace.role}</span>
+      <Search size={17} />
+    </button>
+    <form
+      class="search"
+      role="search"
+      method="GET"
+      action={`/${shell.workspace.slug}/${target}`}
+      onsubmit={() => (expanded = false)}
+    >
+      <Search size={16} />
+      {#key page.url.pathname}
+        <input
+          type="search"
+          name="q"
+          maxlength="100"
+          bind:this={searchInput}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
+          aria-keyshortcuts="Meta+k Control+k"
+          onkeydown={(event) => {
+            if (event.key === "Escape") {
+              expanded = false;
+              searchInput?.blur();
+            }
+          }}
+        />
+      {/key}{#if scopes.length > 1}
+        <select aria-label="Search in" bind:value={target}>
+          {#each scopes as scope}<option value={scope}>
+              {scope === "machines" ? "Machines" : "Services"}
+            </option>{/each}
+        </select>
+      {/if}
+    </form>
+  {/if}
+  <span class="role">
+    {#if shell.workspace.role === "admin"}<ShieldCheck size={15} />{/if}{shell.workspace.role}
+  </span>
   <ThemeToggle />
 </header>
 
@@ -47,139 +115,131 @@
     top: 0;
     z-index: var(--z-sticky);
     display: flex;
-    height: 72px;
     align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-5);
-    border-bottom: 0;
+    gap: 12px;
+    height: 72px;
+    padding: 0 24px;
     background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
-
+  .workspace-context,
+  .icon-button,
+  .role,
+  .search {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 36px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
   .workspace-context,
   .icon-button {
-    display: inline-flex;
-    height: max(36px, var(--control-size));
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-1);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-    transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .workspace-context {
-    max-width: 220px;
-    overflow: hidden;
-    min-width: 0;
-    flex: 0 1 auto;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    border: 0;
+    background: transparent;
+    border-radius: var(--radius-control);
+    padding: 0 8px;
     text-decoration: none;
+    cursor: pointer;
   }
-
+  .workspace-context {
+    font-weight: 600;
+    color: var(--text);
+    margin-left: -8px;
+    max-width: 240px;
+  }
   .workspace-context span {
     min-width: 0;
-    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
   }
-
-  .workspace-context:hover {
-    border-color: var(--border-strong);
-    color: var(--accent);
+  .workspace-context :global(svg),
+  .search :global(svg) {
+    flex: none;
+    color: var(--text-muted);
   }
-
+  .workspace-context:hover,
+  .icon-button:hover {
+    background: var(--surface-strong);
+  }
+  .role {
+    font-weight: 500;
+    text-transform: capitalize;
+    margin-left: auto;
+  }
   .search {
-    display: flex;
-    min-width: 0;
-    width: min(320px, 32vw);
-    height: 40px;
-    align-items: center;
-    gap: var(--space-2);
-    margin-right: auto;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
+    width: min(380px, 45%);
+    margin-left: auto;
     border-radius: var(--radius-control);
-    color: var(--text-faint);
+    border: 1px solid var(--border);
     background: var(--surface);
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
+    padding: 0 8px 0 12px;
   }
-
-  .search:hover {
-    border-color: var(--border-strong);
-  }
-
-  .search input {
-    min-width: 0;
-    flex: 1;
-    border: 0;
-    outline: 0;
-    color: var(--text);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
   .search:focus-within {
-    border-color: var(--accent);
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
-
-  .role {
-    margin-left: auto;
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-pill);
+  .search input,
+  .search select {
+    min-width: 0;
+    background: transparent;
+    color: var(--text);
+    border: 0;
+    font: inherit;
+  }
+  .search input {
+    flex: 1;
+    outline: 0;
+    width: 100%;
+  }
+  .search select {
+    cursor: pointer;
+    border-left: 1px solid var(--border);
+    padding: 2px 4px 2px 10px;
     color: var(--text-muted);
-    background: var(--surface-strong);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    text-transform: capitalize;
+    max-width: 46%;
   }
-
-  .mobile-menu {
+  .icon-button {
     display: none;
+    justify-content: center;
   }
-
-  @media (max-width: 780px) {
-    .mobile-menu {
-      display: inline-flex;
-      width: 44px;
-      flex: none;
-      padding: 0;
-    }
-
+  @container (max-width:740px) {
     .role {
       display: none;
     }
-
-    .search {
-      height: 44px;
-      width: min(280px, 44vw);
+    .workspace-context {
+      margin-right: auto;
     }
-
+    .search {
+      width: 50%;
+    }
+  }
+  @media (max-width: 780px) {
+    .mobile-menu {
+      display: inline-flex;
+    }
     .topbar {
-      padding: 0 var(--space-4);
+      padding: 0 12px;
+      gap: 6px;
       height: 60px;
     }
   }
-
-  @media (max-width: 600px) {
+  @container (max-width:580px) {
+    .mobile-search {
+      display: inline-flex;
+    }
     .search {
       display: none;
     }
-
-    .workspace-context {
-      margin-right: auto;
+    .expanded .search {
+      display: flex;
+      position: absolute;
+      inset: 100% 12px auto;
+      width: auto;
+      min-height: 48px;
+      box-shadow: var(--shadow-popover);
     }
   }
 </style>

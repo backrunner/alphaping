@@ -4,7 +4,7 @@ import { error, redirect } from "@sveltejs/kit";
 
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
   if (!locals.session) throw redirect(303, "/login");
   if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
   try {
@@ -13,6 +13,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
       env.TELEMETRY_DB,
       params.workspace,
       locals.session.user.id,
+      undefined,
+      {
+        query: url.searchParams.get("q"),
+        cursor: url.searchParams.get("cursor"),
+        direction: url.searchParams.get("direction"),
+      },
     );
   } catch (cause) {
     if (cause instanceof MachineNotFoundError) throw error(404, "Workspace not found");

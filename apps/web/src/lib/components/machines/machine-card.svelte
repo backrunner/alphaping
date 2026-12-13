@@ -24,7 +24,7 @@
 <a
   class="machine"
   href={`/${workspaceSlug}/machines/${machine.id}`}
-  aria-label={`Open ${machine.name} machine details`}
+  title={`Open ${machine.name} machine details`}
 >
   <header class="machine__header">
     <div class="machine__identity">

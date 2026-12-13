@@ -1,265 +1,111 @@
 <script lang="ts">
-  import { Save } from "@lucide/svelte";
-
-  import type { RetentionSettings } from "#lib/server/workspace-settings.ts";
-  import Button from "#lib/components/ui/button/button.svelte";
-
+  import { estimateTelemetryStorageGb } from "#lib/utils/telemetry-storage.ts";
+  import type {
+    WorkspaceSettingsPanel,
+    RetentionSettings,
+  } from "#lib/server/workspace-settings.ts";
+  import InlineForm from "./inline-form.svelte";
   let {
     retention,
-    estimatedStorageGb,
+    storageCounts,
     estimatedStorageCapped,
-  }: {
-    retention: RetentionSettings;
-    estimatedStorageGb: number;
-    estimatedStorageCapped: boolean;
-  } = $props();
+  }: Pick<WorkspaceSettingsPanel, "retention" | "storageCounts" | "estimatedStorageCapped"> =
+    $props();
+  const fields = [
+    ["rawDays", "Raw telemetry", 1, 90],
+    ["rollup5mDays", "5-minute rollups", 7, 365],
+    ["rollup1hDays", "Hourly rollups", 30, 3650],
+    ["eventDays", "State events", 30, 3650],
+    ["auditLogDays", "Audit log", 30, 3650],
+    ["expiredAnnouncementGraceDays", "Expired announcements", 1, 90],
+    ["softDeleteGraceDays", "Deleted resource recovery", 1, 90],
+  ] as const;
+  // Keep the local draft intact while other settings are being saved.
+  // svelte-ignore state_referenced_locally
+  let draft = $state<RetentionSettings>({ ...retention });
+  const valid = $derived(
+    fields.every(
+      ([key, , min, max]) => Number.isInteger(draft[key]) && draft[key] >= min && draft[key] <= max,
+    ),
+  );
+  const estimate = $derived(estimateTelemetryStorageGb({ ...storageCounts, retention: draft }));
 </script>
 
-<section aria-labelledby="retention-title">
-  <header>
+<section class="panel" aria-labelledby="retention-title">
+  <header class="panel-heading">
     <div>
-      <h2 id="retention-title">Retention</h2>
-      <p>Workspace history windows</p>
-    </div>
-    <div class="estimate">
-      <strong>
-        {#if estimatedStorageCapped}&ge;
-        {/if}{estimatedStorageGb.toFixed(2)} GB
-      </strong><span>
-        {estimatedStorageCapped
-          ? "minimum estimated telemetry storage"
-          : "estimated telemetry storage"}
-      </span>
+      <h2 id="retention-title">Data retention</h2>
+      <p>Shortening a period makes older records eligible for deletion.</p>
     </div>
   </header>
-  <form method="POST" action="?/retention">
+  <InlineForm action="?/retention" label="Save retention" primary>
     <div class="fields">
-      <label>
-        <span>Raw blocks</span>
-        <div>
-          <input
-            type="number"
-            name="rawDays"
-            min="1"
-            max="90"
-            value={retention.rawDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>5-minute rollups</span>
-        <div>
-          <input
-            type="number"
-            name="rollup5mDays"
-            min="7"
-            max="365"
-            value={retention.rollup5mDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>Hourly rollups</span>
-        <div>
-          <input
-            type="number"
-            name="rollup1hDays"
-            min="30"
-            max="3650"
-            value={retention.rollup1hDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>State events</span>
-        <div>
-          <input
-            type="number"
-            name="eventDays"
-            min="30"
-            max="3650"
-            value={retention.eventDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>Audit log</span>
-        <div>
-          <input
-            type="number"
-            name="auditLogDays"
-            min="30"
-            max="3650"
-            value={retention.auditLogDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>Expired announcements</span>
-        <div>
-          <input
-            type="number"
-            name="expiredAnnouncementGraceDays"
-            min="1"
-            max="90"
-            value={retention.expiredAnnouncementGraceDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
-      <label>
-        <span>Soft-delete grace</span>
-        <div>
-          <input
-            type="number"
-            name="softDeleteGraceDays"
-            min="1"
-            max="90"
-            value={retention.softDeleteGraceDays}
-            required
-          /><small>days</small>
-        </div>
-      </label>
+      {#each fields as [key, label, min, max]}
+        <label>
+          {label}<span>
+            <input type="number" name={key} {min} {max} bind:value={draft[key]} required />days
+          </span>
+        </label>
+      {/each}
     </div>
-    <div class="form-footer">
-      <span>D1 write rate is unchanged by retention length.</span><Button type="submit">
-        <Save size={14} />Save retention
-      </Button>
+    <div class="estimate" aria-live="polite">
+      <strong>
+        {valid ? `${estimatedStorageCapped ? "≥ " : ""}${estimate.toFixed(2)} GB` : "—"}
+      </strong>
+      <span>
+        {estimatedStorageCapped ? "Minimum estimated" : "Estimated"} telemetry storage. Retention does
+        not change the D1 write rate.
+      </span>
     </div>
-  </form>
+  </InlineForm>
 </section>
 
 <style>
-  section {
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--border);
-  }
-
-  header,
-  .form-footer {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  header {
-    margin-bottom: var(--space-4);
-  }
-
-  h2,
-  p {
-    margin: 0;
-  }
-
-  h2 {
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  p {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .estimate span,
-  .form-footer > span {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  .estimate {
-    text-align: right;
-  }
-
-  .estimate strong {
-    font-family: var(--font-mono);
-    font-size: var(--text-lg);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
   .fields {
     display: grid;
-    grid-template-columns: repeat(4, minmax(130px, 1fr));
-    gap: var(--space-3);
-    padding: var(--space-3) 0 var(--space-5);
-    border-top: 1px solid var(--border);
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 18px;
   }
-
-  label > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
+  label {
+    font-weight: 550;
+    font-size: 13px;
   }
-
-  label > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  label span {
+    display: flex;
     align-items: center;
-    border: 1px solid var(--border);
+    margin-top: 6px;
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
-    background: var(--surface);
-    transition:
-      border-color 120ms ease,
-      box-shadow 120ms ease;
+    padding-right: 10px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-muted);
   }
-
-  label > div:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
   input {
+    width: 100%;
     min-width: 0;
-    height: 32px;
-    padding: 0 var(--space-2);
-    border: 0;
-    outline: 0;
+    padding: 0 10px;
+    min-height: var(--control-size);
     color: var(--text);
-    background: transparent;
-    font: inherit;
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-control);
   }
-
-  small {
-    padding-right: var(--space-2);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-
-  .form-footer {
+  .estimate {
+    display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 20px 0 0;
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text-muted);
   }
-
-  @container (max-width: 1000px) {
-    .fields {
-      grid-template-columns: repeat(2, minmax(130px, 1fr));
-    }
-  }
-
-  @container (max-width: 520px) {
-    .fields {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    label > div {
-      transition: none;
-    }
+  .estimate strong {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 18px;
   }
 </style>

@@ -17,6 +17,8 @@
     agentAnchor: string;
   } = $props();
 
+  let port = $state(443);
+  let serverName = $state("");
   function agentPageHref(value: number): string {
     const params = new SvelteURLSearchParams(page.url.searchParams.toString());
     if (value <= 1) params.delete("agentPage");
@@ -26,7 +28,7 @@
   }
 </script>
 
-<div class="fields two">
+<div class="fields" class:two={executor === "agent"}>
   <label>
     <span>Executor</span><select name="executorKind" bind:value={executor}>
       <option value="cloudflare" disabled={kind === "icmp"}>Cloudflare</option><option
@@ -38,7 +40,9 @@
   </label>
   {#if executor === "agent"}<label>
       <span>Agent</span><select name="executorAgentId" required>
-        <option value="">Select machine</option>{#each agents as agent}<option value={agent.id}>
+        <option value="">
+          {agents.length ? "Select machine" : "No Agents available"}
+        </option>{#each agents as agent}<option value={agent.id}>
             {agent.name}
           </option>{/each}
       </select>{#if pagination.hasPrevious || pagination.hasNext}<nav aria-label="Agent pages">
@@ -53,7 +57,10 @@
     </label>{:else}<input type="hidden" name="executorAgentId" value="" />{/if}
 </div>
 
-{#if kind === "http"}
+{#if executor === "agent" && agents.length === 0}<small>
+    Enroll an Agent on a machine before using this executor.
+  </small>{/if}
+<fieldset hidden={kind !== "http"} disabled={kind !== "http"}>
   <div class="fields url-row">
     <label>
       <span>Method</span><select name="method">
@@ -70,7 +77,7 @@
       />
     </label>
   </div>
-  <div class="fields three">
+  <div class="fields four">
     <label>
       <span>Expected status</span><input name="expectedStatuses" value="200" required />
     </label><label>
@@ -90,17 +97,18 @@
         value="5000"
       />
     </label>
+    <label>
+      <span>Redirect limit</span><input
+        type="number"
+        name="maxRedirects"
+        min="0"
+        max="3"
+        value="3"
+      />
+    </label>
   </div>
-  <label>
-    <span>Redirect limit</span><input
-      type="number"
-      name="maxRedirects"
-      min="0"
-      max="3"
-      value="3"
-    /><small>0 to 3 hops</small>
-  </label>
-{:else}
+</fieldset>
+<fieldset hidden={kind === "http"} disabled={kind === "http"}>
   <div class="fields two">
     <label>
       <span>Hostname or IP</span><input
@@ -116,7 +124,7 @@
           required
           min="1"
           max="65535"
-          value="443"
+          bind:value={port}
         />
       </label>{:else}<input type="hidden" name="port" value="" />{/if}
   </div>
@@ -124,6 +132,7 @@
     <label>
       <span>TLS SNI</span><input
         name="serverName"
+        bind:value={serverName}
         maxlength="253"
         placeholder="service.example.com"
       />
@@ -148,9 +157,9 @@
         />
       </label>
     </div>{/if}
-{/if}
+</fieldset>
 
-{#if kind === "tcp"}
+<fieldset hidden={kind !== "tcp"} disabled={kind !== "tcp"}>
   <label class="inline-check">
     <input type="checkbox" name="useTls" checked /><span>Use TLS</span>
   </label>
@@ -175,61 +184,20 @@
     </label>
     <input type="hidden" name="tlsVerify" value="off" />
   {:else}<input type="hidden" name="tlsVerify" value="on" />{/if}
-{/if}
+</fieldset>
 
 <style>
-  .fields {
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  fieldset:not([hidden]) {
     display: grid;
-    gap: var(--space-2);
+    gap: 16px;
   }
-  .fields.two {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .fields.three {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .fields.url-row {
-    grid-template-columns: 96px 1fr;
-  }
-  label > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-  input,
-  select,
-  textarea {
-    width: 100%;
-    min-height: var(--control-size);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-  textarea {
-    padding-block: var(--space-2);
-    resize: vertical;
-  }
-  input:focus,
-  select:focus,
-  textarea:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-  label small {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-1);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
+
   nav {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -255,27 +223,6 @@
   nav strong {
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-  }
-  .inline-check input {
-    width: 14px;
-    min-height: 14px;
-  }
-  .inline-check {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-  .inline-check span {
-    margin: 0;
-  }
-  @container (max-width: 680px) {
-    .fields.two,
-    .fields.three,
-    .fields.url-row {
-      grid-template-columns: 1fr;
-    }
   }
   .secret-field {
     display: grid;

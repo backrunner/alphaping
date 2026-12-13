@@ -6,6 +6,7 @@
   import ServiceTargetFields from "#lib/components/admin/service-target-fields.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
 
+  import { saveForm } from "#lib/components/ui/save-form.ts";
   let {
     agents,
     agentPagination,
@@ -16,26 +17,32 @@
     result: { kind?: string; message?: string; created?: boolean } | null;
   } = $props();
 
+  let editorOpen = $derived(result?.kind === "serviceCheck");
   let kind = $state<"http" | "tcp" | "icmp">("http");
   let executor = $state<"cloudflare" | "agent">("cloudflare");
 
+  let previousExecutor: typeof executor = "cloudflare";
   function selectKind(next: typeof kind) {
+    if (kind === next) return;
+    if (next === "icmp") {
+      previousExecutor = executor;
+      executor = "agent";
+    } else if (kind === "icmp") executor = previousExecutor;
     kind = next;
-    if (next === "icmp") executor = "agent";
   }
 </script>
 
 <section id="add-check" class="add-check">
-  <details open={result?.kind === "serviceCheck"}>
+  <details bind:open={editorOpen}>
     <summary><Plus size={14} />Add check</summary>
-    <form method="POST" action="?/addCheck">
+    <form method="POST" action="?/addCheck" class="editor" use:saveForm={true}>
       {#if result?.kind === "serviceCheck" && result.message}
         <p class="result result--error" role="alert">{result.message}</p>
       {:else if result?.kind === "serviceCheck" && result.created}
         <p class="result result--success" role="status">Check added.</p>
       {/if}
 
-      <div class="segments" aria-label="Check type">
+      <div role="group" class="segments" aria-label="Check type">
         <button
           type="button"
           class:active={kind === "http"}
@@ -80,7 +87,11 @@
       />
       <ServiceRequestFields {kind} {executor} />
       <ServiceScheduleFields {executor} />
-      <footer><Button type="submit"><ShieldCheck size={14} />Add check</Button></footer>
+      <footer>
+        <Button type="submit" disabled={executor === "agent" && agents.length === 0}>
+          <ShieldCheck size={14} />Add check
+        </Button>
+      </footer>
     </form>
   </details>
 </section>
@@ -125,70 +136,6 @@
     max-width: 760px;
     gap: var(--space-3);
     margin-top: var(--space-4);
-  }
-
-  .segments {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-    padding: 4px;
-    border-radius: var(--radius-card);
-    background: var(--surface-subtle);
-  }
-
-  .segments button {
-    display: inline-flex;
-    height: var(--control-size);
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    border: 0;
-    border-radius: var(--radius-button);
-    color: var(--text-muted);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .segments button:hover {
-    color: var(--text);
-  }
-
-  .segments button.active {
-    color: var(--text);
-    background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border);
-    font-weight: 620;
-  }
-
-  .check-name > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  .check-name input {
-    width: 100%;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
-  .check-name input:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .result {

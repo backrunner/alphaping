@@ -1,0 +1,167 @@
+.admin-shell .records {
+  min-width: 0;
+}
+.records table {
+  border-spacing: 0;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 14px;
+}
+.records :is(td, th) {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
+.records td:first-child strong {
+  font-weight: 550;
+}
+.records td > span,
+.records td > a {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+.records td > a {
+  color: var(--accent);
+  text-decoration: none;
+  width: fit-content;
+}
+.records td > a:hover {
+  text-decoration: underline;
+}
+.records th {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+}
+.records th:first-child {
+  border-radius: var(--radius-control) 0 0 0;
+}
+.records th:last-child {
+  border-radius: 0 var(--radius-control) 0 0;
+  text-align: right;
+  width: min(60%, 480px);
+}
+.records td:last-child {
+  text-align: right;
+}
+.records td label {
+  text-align: left;
+}
+.records tr:hover td {
+  background: color-mix(in srgb, var(--surface-subtle) 50%, transparent);
+}
+.records label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+.records :is(input:not([type="radio"], [type="hidden"]), select) {
+  min-width: 0;
+  width: 100%;
+  padding: 0 10px;
+  height: var(--control-size);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 55%, var(--border));
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+}
+.records td select {
+  min-width: 126px;
+}
+.records :is(input, select):hover {
+  border-color: var(--border-strong);
+}
+.records .pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.records .pagination :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  min-height: 36px;
+  text-decoration: none;
+}
+.records .pagination strong {
+  font-weight: 450;
+}
+.records .pagination span {
+  color: var(--text-faint);
+}
+.records .pagination a {
+  color: var(--accent);
+}
+.records .pagination a:hover {
+  text-decoration: underline;
+}
+.records .empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 14px;
+  text-align: center;
+  padding-block: 24px;
+}
+.records .empty span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.records .empty a {
+  color: var(--accent);
+}
+@container (max-width:820px) {
+  .records :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .records thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .records tr {
+    padding: 16px 0;
+    border-top: 1px solid var(--border);
+  }
+  .records td {
+    border: 0;
+    padding: 0;
+  }
+  .records td:last-child {
+    margin-top: 12px;
+    text-align: left;
+  }
+  .records td select {
+    min-width: 0;
+  }
+  .records td fieldset {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+@container (max-width:410px) {
+  .records td fieldset label:not(.permission) {
+    flex-basis: 100%;
+  }
+  .records .pagination strong {
+    order: -1;
+    flex-basis: 100%;
+  }
+}

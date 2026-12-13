@@ -1,0 +1,1 @@
+export const MAX_INCIDENT_SERVICES = 20;

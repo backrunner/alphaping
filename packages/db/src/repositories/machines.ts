@@ -1,3 +1,4 @@
+import { resourceWindow, type ResourceWindowRequest } from "./resource-window.js";
 import {
   canAccessContainer,
   type ResourceGrant,
@@ -132,7 +133,11 @@ async function loadMachineRows(
   db: D1Database,
   access: WorkspaceAccess,
   userId: string,
-): Promise<readonly MachineRow[]> {
+  request: ResourceWindowRequest,
+) {
+  const window = resourceWindow(request);
+  const { query, key, order, comparison } = window;
+  const limit = 500;
   const authorization = resourceCapabilityCondition(
     {
       workspaceId: access.workspace.id,
@@ -143,10 +148,9 @@ async function loadMachineRows(
     "m.id",
     "view",
   );
-  return (
-    await db
-      .prepare(
-        `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json,
+  const result = await db
+    .prepare(
+      `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json,
                 m.sampling_interval_seconds, m.report_interval_seconds, m.offline_after_seconds,
                 m.container_monitoring_enabled, m.maintenance_until, m.desired_config_revision,
                 m.created_at, a.agent_version, a.platform, a.arch, a.applied_config_revision,
@@ -156,11 +160,27 @@ async function loadMachineRows(
          FROM machines m LEFT JOIN agents a ON a.machine_id = m.id AND a.status = 'active'
          WHERE m.workspace_id = ? AND m.deleted_at IS NULL
            AND (${authorization.sql})
-         ORDER BY m.name LIMIT 500`,
-      )
-      .bind(access.workspace.id, ...authorization.binds)
-      .all<MachineRow>()
-  ).results;
+           ${key ? `AND (m.name, m.id) ${comparison} (?, ?)` : ""}
+           ${
+             query
+               ? `AND instr(lower(m.name || ' ' || coalesce(a.platform,'') || ' ' ||
+                coalesce(a.arch,'') || ' ' || coalesce(a.agent_version,'') || ' ' ||
+                coalesce((SELECT group_concat(key || '=' || value,' ')
+                  FROM json_each(CASE WHEN json_valid(m.labels_json) THEN m.labels_json ELSE '{}' END)),'')),
+                lower(?)) > 0`
+               : ""
+           }
+         ORDER BY m.name ${order}, m.id ${order} LIMIT ?`,
+    )
+    .bind(
+      access.workspace.id,
+      ...authorization.binds,
+      ...(key ? key.slice(0, 2) : []),
+      ...(query ? [query] : []),
+      limit + 1,
+    )
+    .all<MachineRow>();
+  return window.page(result.results, limit);
 }
 
 async function loadMachineRow(
@@ -500,9 +520,10 @@ export async function loadMachineCollection(
   workspaceSlug: string,
   userId: string,
   now = Date.now(),
+  request: ResourceWindowRequest = {},
 ): Promise<MachineCollection> {
   const access = await loadWorkspaceAccess(controlDb, workspaceSlug, userId);
-  const rows = await loadMachineRows(controlDb, access, userId);
+  const { rows, pagination } = await loadMachineRows(controlDb, access, userId, request);
   const latest = await loadLatestRows(
     telemetryDb,
     rows.map((machine) => machine.telemetry_pk),
@@ -515,6 +536,7 @@ export async function loadMachineCollection(
       slug: access.workspace.slug,
       role: access.workspace.role,
     },
+    pagination,
     machines: rows.map((machine) =>
       toDashboardMachine(machine, latestByPk.get(machine.telemetry_pk), now),
     ),

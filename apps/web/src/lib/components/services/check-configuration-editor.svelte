@@ -2,6 +2,7 @@
   import type { ServiceCheckSummary } from "@alphaping/db";
   import { Save, Settings2 } from "@lucide/svelte";
 
+  import { saveForm } from "#lib/components/ui/save-form.ts";
   import Button from "#lib/components/ui/button/button.svelte";
 
   let {
@@ -17,6 +18,7 @@
     } | null;
   } = $props();
 
+  let editorOpen = $derived(result?.kind === "checkConfiguration" && result.checkId === check.id);
   const config = $derived(check.editConfiguration);
   // The parent keys this component by check ID; local edits intentionally start from its mounted value.
   // svelte-ignore state_referenced_locally
@@ -47,9 +49,9 @@
 </script>
 
 {#if config}
-  <details class="configuration">
+  <details class="configuration" bind:open={editorOpen}>
     <summary><Settings2 size={12} />Target & assertions</summary>
-    <form method="POST" action="?/replaceCheckConfiguration">
+    <form method="POST" action="?/replaceCheckConfiguration" use:saveForm>
       <input type="hidden" name="checkId" value={check.id} />
       <input type="hidden" name="kind" value={check.kind} />
       <input type="hidden" name="executorKind" value={check.executorKind} />

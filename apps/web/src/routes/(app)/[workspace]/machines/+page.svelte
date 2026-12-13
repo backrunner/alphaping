@@ -1,7 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
   import {
-    ArrowLeft,
     ChevronLeft,
     ChevronRight,
     Plus,
@@ -11,6 +10,7 @@
   } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
+  import ResourcePages from "#lib/components/ui/resource-pages.svelte";
   import MachineCard from "#lib/components/machines/machine-card.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
   import EmptyState from "#lib/components/ui/empty-state/empty-state.svelte";
@@ -62,7 +62,8 @@
   }
 
   const queryValue = $derived(page.url.searchParams.get("q")?.trim() ?? "");
-  const query = $derived(queryValue.toLowerCase());
+  let draftQuery = $derived(queryValue);
+  const grouped = $derived(!!(data.pagination.previousCursor || data.pagination.nextCursor));
   const status = $derived(selected<StatusFilter>("status", statusOptions, "all"));
   const platform = $derived(page.url.searchParams.get("platform") ?? "");
   const version = $derived(page.url.searchParams.get("version") ?? "");
@@ -87,15 +88,6 @@
   const tagOptions = $derived([...new Set(data.machines.flatMap(labelTokens))].sort());
   const filteredMachines = $derived.by(() => {
     const matches = data.machines.filter((machine) => {
-      const searchText = [
-        machine.name,
-        machine.platform ?? "",
-        machine.arch ?? "",
-        machine.agentVersion ?? "",
-        ...labelTokens(machine),
-      ]
-        .join(" ")
-        .toLowerCase();
       const matchesStatus =
         status === "all" ||
         (status === "online" && machine.state === "healthy") ||
@@ -103,7 +95,6 @@
         (status === "offline" && machine.state === "offline") ||
         (status === "unknown" && machine.state === "unknown");
       return (
-        searchText.includes(query) &&
         matchesStatus &&
         (platform === "" || machine.platform === platform) &&
         (version === "" || machine.agentVersion === version) &&
@@ -137,31 +128,53 @@
 <main class="machines-page">
   <header class="page-header">
     <div>
-      <a href={`/${data.workspace.slug}`}><ArrowLeft size={14} />Overview</a>
       <h1>Machines</h1>
-      <p>{data.machines.length} monitored resources</p>
+      <p>
+        {data.machines.length}
+        {grouped ? "in this group" : queryValue ? "matching machines" : "monitored resources"}
+      </p>
     </div>
     {#if data.workspace.role === "admin"}
-      <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}>
+      <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin?type=machine`)}>
         <Plus size={14} />Add machine
       </Button>
     {/if}
   </header>
 
-  {#if data.machines.length > 0}
+  {#if data.machines.length > 0 || queryValue || grouped}
+    <ResourcePages
+      pagination={data.pagination}
+      description="Search covers all machines. Filters and sorting apply to this group."
+    />
     <div class="toolbar">
       <form class="filters" method="GET">
+        {#if draftQuery.trim() === queryValue}
+          {#each ["cursor", "direction"] as key}
+            {#if page.url.searchParams.get(key)}<input
+                type="hidden"
+                name={key}
+                value={page.url.searchParams.get(key)}
+              />{/if}
+          {/each}
+        {/if}
         {#if status !== "all"}<input type="hidden" name="status" value={status} />{/if}
         <label class="search">
           <Search size={14} />
           <input
             name="q"
-            value={queryValue}
+            maxlength="100"
+            bind:value={draftQuery}
             aria-label="Search machines"
             placeholder="Search machines"
           />
         </label>
         <button class="search-submit" type="submit">Search</button>
+        {#if queryValue || activeFilterCount || status !== "all"}<a
+            class="clear"
+            href={page.url.pathname}
+          >
+            Clear
+          </a>{/if}
         <button
           class="filter-toggle"
           type="button"
@@ -301,6 +314,12 @@
 </main>
 
 <style>
+  .clear {
+    align-self: center;
+    color: var(--accent);
+    font-size: 13px;
+    padding: 8px 0;
+  }
   .machines-page {
     width: min(100% - 48px, var(--content-wide));
     margin: 0 auto;
@@ -316,26 +335,12 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .page-header a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-decoration: none;
-  }
-
-  .page-header a:hover {
-    color: var(--text);
-  }
-
   h1,
   p {
     margin: 0;
   }
 
   h1 {
-    margin-top: var(--space-3);
     font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-xl);
@@ -619,7 +624,7 @@
 
   @container (max-width: 560px) {
     .machines-page {
-      width: min(100% - 24px, var(--content-wide));
+      width: min(100% - 48px, var(--content-wide));
       padding-top: var(--space-4);
     }
   }

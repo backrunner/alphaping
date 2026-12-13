@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Heading from "#lib/components/admin/page-heading.svelte";
   import { enhance } from "$app/forms";
   import { ArrowUpRight, Check, Save } from "@lucide/svelte";
   import {
@@ -39,6 +40,11 @@
       return cause instanceof Error ? cause.message : "Enter a public logo image address";
     }
   });
+  const changed = $derived(
+    Object.keys(draft).some(
+      (key) => draft[key as keyof SiteAppearance] !== data.appearance[key as keyof SiteAppearance],
+    ),
+  );
   const names = { iris: "Iris", ocean: "Ocean", mint: "Mint", sunset: "Sunset", rose: "Rose" };
   const colors = {
     iris: "#8975ed",
@@ -51,18 +57,13 @@
 
 <svelte:head><title>Appearance · {data.shell.workspace.name}</title></svelte:head>
 <main>
-  <header class="page-intro">
-    <div>
-      <h2>Public page appearance</h2>
-      <p>Set the identity, colors and layout of your public pages.</p>
-    </div>
-  </header>
-  {#if form?.message}<p class="message error" role="alert">{form.message}</p>{/if}
-  {#if form?.saved}<p class="message success" role="status">
-      <Check size={16} />Appearance saved. Public pages update within 30 seconds.
-    </p>{/if}
+  <Heading
+    title="Appearance"
+    description="Customize the branding and display defaults for your public status pages."
+  />
   <div class="appearance-editor">
     <form
+      class="panel"
       method="POST"
       use:enhance={() => {
         saving = true;
@@ -164,12 +165,23 @@
           Visitors can personalize their own view without changing your site defaults.
         </p>
       </fieldset>
+      {#if form?.message}<p class="message error" role="alert">{form.message}</p>{/if}
+      {#if form?.saved && !changed}<p class="message success" role="status">
+          <Check size={16} />Appearance saved. Public pages update within 30 seconds.
+        </p>{/if}
       <div class="form-footer">
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || !!logoValidation}>
           <Save size={15} />{saving ? "Saving…" : "Save appearance"}
         </Button><a href={`/status/${data.shell.workspace.slug}`} target="_blank" rel="noreferrer">
           View public page<ArrowUpRight size={14} />
         </a>
+        {#if changed}<Button
+            variant="ghost"
+            disabled={saving}
+            onclick={() => (draft = { ...data.appearance })}
+          >
+            Discard changes
+          </Button>{/if}
       </div>
     </form>
     <aside aria-label="Appearance preview">
@@ -221,27 +233,10 @@
   main {
     min-width: 0;
   }
-  .page-intro {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 28px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 600;
-  }
-  .page-intro p {
-    margin: 6px 0 0;
-    line-height: 1.6;
-    font-size: 13px;
-    color: var(--text-muted);
-  }
   .appearance-editor {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 32px;
+    gap: 24px;
     align-items: start;
   }
   form {
@@ -250,16 +245,16 @@
   fieldset {
     min-width: 0;
     border: 0;
-    margin: 0 0 26px;
+    margin: 0 0 18px;
     padding: 0;
   }
   legend {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
   }
   label:not(.palettes label) {
     display: grid;
@@ -309,7 +304,7 @@
   }
   small,
   .hint {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     font-weight: 400;
     line-height: 1.6;
@@ -358,12 +353,12 @@
     color: #171a28;
   }
   .palettes strong {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
   }
   .two-fields {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .hint {
@@ -407,7 +402,7 @@
   }
   .preview {
     min-height: 0;
-    padding: 22px;
+    padding: 18px;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-panel);
@@ -439,14 +434,14 @@
     overflow-wrap: anywhere;
   }
   .preview-hero p {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.65;
     color: var(--text-muted);
     overflow-wrap: anywhere;
   }
   .preview-cards {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .preview-cards > div {
@@ -460,13 +455,14 @@
   .preview-cards strong {
     display: block;
     margin: 12px 0;
-    font-size: 10px;
+    font-size: 12px;
   }
   .sample-metrics {
     display: flex;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
     color: var(--text-faint);
-    font-size: 9px;
+    font-size: 12px;
   }
   .sample-metrics b {
     display: block;
@@ -487,7 +483,7 @@
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow: var(--shadow-card);
-    font-size: 11px;
+    font-size: 12px;
   }
   .preview-service > div {
     display: flex;
@@ -506,7 +502,7 @@
   .preview-note {
     margin: 14px 4px 0;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.7;
   }
   .message {
@@ -534,13 +530,16 @@
       position: static;
       max-width: 520px;
     }
-    .page-intro {
-      align-items: flex-start;
-    }
   }
   @container (max-width: 480px) {
-    h2 {
-      font-size: 20px;
+    .two-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .palettes {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .preview-cards {
+      grid-template-columns: 1fr;
     }
     .preview {
       padding: 16px;

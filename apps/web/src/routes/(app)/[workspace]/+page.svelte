@@ -17,66 +17,73 @@
   <header class="page-header">
     <div>
       <h1>Overview</h1>
-      <p>Machine health, service status and recent activity</p>
+      <p>
+        {data.summary.machines >= 500
+          ? "Machine metrics cover the first 500 machines by name. Open Machines to search all."
+          : "Machine health, service status and recent activity"}
+      </p>
     </div>
-    {#if data.workspace.role === "admin"}
+    {#if data.workspace.role === "admin" && (data.summary.machines || data.summary.services)}
       <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}>
         <Plus size={14} />Add monitor
       </Button>
     {/if}
   </header>
 
-  <section class="summary" aria-label="Monitoring summary">
-    <Metric
-      label="Machines"
-      value={data.summary.machines}
-      href={`/${data.workspace.slug}/machines`}
-    />
-    <Metric
-      label="Online"
-      value={data.summary.online}
-      tone="healthy"
-      href={`/${data.workspace.slug}/machines?status=online`}
-    />
-    <Metric
-      label="Impaired"
-      value={data.summary.impaired}
-      tone={data.summary.impaired > 0 ? "danger" : "default"}
-      href={`/${data.workspace.slug}/machines?status=impaired`}
-    />
-    <Metric
-      label="Offline"
-      value={data.summary.offline}
-      tone={data.summary.offline > 0 ? "danger" : "default"}
-      href={`/${data.workspace.slug}/machines?status=offline`}
-    />
-    <Metric
-      label="Download"
-      value={formatRate(data.summary.networkRxBps)}
-      detail={formatBytes(data.summary.networkRxTotal)}
-      href={`/${data.workspace.slug}/machines?sort=download`}
-    />
-    <Metric
-      label="Upload"
-      value={formatRate(data.summary.networkTxBps)}
-      detail={formatBytes(data.summary.networkTxTotal)}
-      href={`/${data.workspace.slug}/machines?sort=upload`}
-    />
-    {#if data.summary.services > 0}
+  {#if data.summary.machines || data.summary.services}<section
+      class="summary"
+      aria-label="Monitoring summary"
+    >
+      {#if data.summary.machines}<Metric
+          label="Machines"
+          value={data.summary.machines}
+          href={`/${data.workspace.slug}/machines`}
+        />
+        <Metric
+          label="Online"
+          value={data.summary.online}
+          tone="healthy"
+          href={`/${data.workspace.slug}/machines?status=online`}
+        />
+        <Metric
+          label="Impaired"
+          value={data.summary.impaired}
+          tone={data.summary.impaired > 0 ? "danger" : "default"}
+          href={`/${data.workspace.slug}/machines?status=impaired`}
+        />
+        <Metric
+          label="Offline"
+          value={data.summary.offline}
+          tone={data.summary.offline > 0 ? "danger" : "default"}
+          href={`/${data.workspace.slug}/machines?status=offline`}
+        />
+        <Metric
+          label="Download"
+          value={formatRate(data.summary.networkRxBps)}
+          detail={formatBytes(data.summary.networkRxTotal)}
+          href={`/${data.workspace.slug}/machines?sort=download`}
+        />
+        <Metric
+          label="Upload"
+          value={formatRate(data.summary.networkTxBps)}
+          detail={formatBytes(data.summary.networkTxTotal)}
+          href={`/${data.workspace.slug}/machines?sort=upload`}
+        />
+      {/if}{#if data.summary.services > 0}
+        <Metric
+          label="Service faults"
+          value={data.summary.servicesDown}
+          tone={data.summary.servicesDown > 0 ? "danger" : "default"}
+          href={`/${data.workspace.slug}/services?status=down`}
+        />
+      {/if}
       <Metric
-        label="Service faults"
-        value={data.summary.servicesDown}
-        tone={data.summary.servicesDown > 0 ? "danger" : "default"}
-        href={`/${data.workspace.slug}/services?status=down`}
+        label="Active incidents"
+        value={data.summary.activeIncidents}
+        tone={data.summary.activeIncidents > 0 ? "danger" : "default"}
+        href={`/${data.workspace.slug}/incidents?state=active`}
       />
-    {/if}
-    <Metric
-      label="Active incidents"
-      value={data.summary.activeIncidents}
-      tone={data.summary.activeIncidents > 0 ? "danger" : "default"}
-      href={`/${data.workspace.slug}/incidents?state=active`}
-    />
-  </section>
+    </section>{/if}
 
   {#if data.summary.machines > 0}
     <section class="section">
@@ -171,7 +178,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
-    margin: 24px 0 32px;
+    margin: 6px 0 28px;
   }
   .summary :global(.metric) {
     min-width: 0;
@@ -230,6 +237,11 @@
     .content {
       width: min(100% - 32px, var(--content-wide));
       padding-top: 16px;
+    }
+    .page-header,
+    .section__header,
+    .section__header div {
+      flex-wrap: wrap;
     }
     .summary {
       grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -92,6 +92,7 @@ export interface WorkspaceAccessRequest {
   memberPage?: number;
   invitationPage?: number;
   resourcePage?: number;
+  resourceSearch?: string | null;
   now?: number;
 }
 
@@ -123,6 +124,7 @@ export async function loadWorkspaceAccessPanel(
   request: WorkspaceAccessRequest = {},
 ): Promise<WorkspaceAccessPanel> {
   const access = await requireWorkspaceAdmin(db, workspaceSlug, userId);
+  const search = request.resourceSearch?.trim().slice(0, 100) ?? "";
   const [memberCount, invitationCount, resourceCount] = await Promise.all([
     db
       .prepare(
@@ -146,18 +148,24 @@ export async function loadWorkspaceAccessPanel(
       .prepare(
         `SELECT COUNT(*) AS count FROM (
            SELECT 1 FROM (
-             SELECT id FROM machines WHERE workspace_id = ? AND deleted_at IS NULL
+             SELECT name FROM machines WHERE workspace_id = ? AND deleted_at IS NULL
              UNION ALL
-             SELECT id FROM services WHERE workspace_id = ? AND deleted_at IS NULL
+             SELECT name FROM services WHERE workspace_id = ? AND deleted_at IS NULL
              UNION ALL
-             SELECT c.id FROM containers c
+             SELECT c.name FROM containers c
              JOIN machines m
                ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
              WHERE c.workspace_id = ? AND c.deleted_at IS NULL
-           ) LIMIT ?
+           ) ${search ? "WHERE instr(lower(name), lower(?)) > 0" : ""} LIMIT ?
          )`,
       )
-      .bind(access.workspaceId, access.workspaceId, access.workspaceId, MAX_ENTRIES + 1)
+      .bind(
+        access.workspaceId,
+        access.workspaceId,
+        access.workspaceId,
+        ...(search ? [search] : []),
+        MAX_ENTRIES + 1,
+      )
       .first<{ count: number }>(),
   ]);
   if (!memberCount || !invitationCount || !resourceCount) {
@@ -227,12 +235,13 @@ export async function loadWorkspaceAccessPanel(
              JOIN machines m
                ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
              WHERE c.workspace_id = ? AND c.deleted_at IS NULL
-           ) ORDER BY resource_type, name, resource_id LIMIT ? OFFSET ?`,
+           ) ${search ? "WHERE instr(lower(name), lower(?)) > 0" : ""} ORDER BY resource_type, name, resource_id LIMIT ? OFFSET ?`,
         )
         .bind(
           access.workspaceId,
           access.workspaceId,
           access.workspaceId,
+          ...(search ? [search] : []),
           PAGE_SIZE,
           (resourcePagination.page - 1) * PAGE_SIZE,
         )

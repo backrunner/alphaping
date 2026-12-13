@@ -7,10 +7,9 @@
   let confirmation = $state("");
 </script>
 
-<section>
+<section class="panel">
   <header>
     <div>
-      <span>Workspace lifecycle</span>
       <h2>Delete workspace</h2>
     </div>
     <TriangleAlert size={17} />
@@ -40,7 +39,7 @@
 <style>
   section {
     padding-top: var(--space-5);
-    border-top: 1px solid color-mix(in srgb, var(--status-down) 35%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--status-down) 35%, var(--border));
   }
 
   header,
@@ -56,11 +55,10 @@
     margin-bottom: var(--space-4);
   }
 
-  header span {
+  header h2 {
     color: var(--status-down);
-    font-size: var(--text-xs);
     font-weight: 620;
-    text-transform: uppercase;
+    font-size: 16px;
   }
 
   header :global(svg) {
@@ -85,6 +83,8 @@
   }
 
   .content > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 52ch;
   }
 
@@ -114,7 +114,7 @@
 
   input {
     width: 200px;
-    height: 32px;
+    height: var(--control-size);
     padding: 0 var(--space-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);

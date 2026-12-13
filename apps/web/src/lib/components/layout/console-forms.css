@@ -1,0 +1,196 @@
+.shell form[aria-busy="true"] {
+  cursor: progress;
+}
+.shell form[aria-busy="true"] button[type="submit"] {
+  cursor: progress;
+  opacity: 0.62;
+}
+.shell .editor {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+.shell .editor :is(.fields, .segments) {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.shell .editor .two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shell .editor .three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.shell .editor .four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.shell .editor .url-row {
+  grid-template-columns: 112px minmax(0, 1fr);
+}
+.shell .editor label:not(.inline-check) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 20px;
+}
+.shell .editor :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
+.shell .editor .select-trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-size);
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 58%, var(--border));
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.shell .editor :is(input, select, textarea):hover {
+  border-color: var(--border-strong);
+}
+.shell .editor :is(input, select, textarea):focus {
+  border-color: var(--accent);
+}
+.shell .editor textarea {
+  resize: vertical;
+}
+.shell .editor :is(small, .hint) {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+.shell .editor h2,
+.shell .editor h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.shell .editor .inline-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.shell .editor .inline-check input {
+  height: 16px;
+  width: 16px;
+  margin: 0;
+  flex: none;
+}
+.shell .editor details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  min-width: 0;
+}
+.shell .editor summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 550;
+  font-size: 14px;
+  line-height: 26px;
+}
+.shell .editor summary::marker {
+  color: var(--text-muted);
+}
+.shell .editor summary:hover {
+  color: var(--accent);
+}
+.shell .editor details[open] > summary {
+  margin-bottom: 12px;
+}
+.shell .editor .segments {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.shell .editor .segments button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-size);
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--radius-button);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.shell .editor .segments button:hover {
+  color: var(--text);
+}
+.shell .editor .segments button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0/0.08);
+}
+.shell .editor footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.shell .editor footer .hint {
+  flex: 1 1 180px;
+}
+.shell .editor footer .button {
+  margin-left: auto;
+}
+@container (max-width:600px) {
+  .shell .editor .four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .editor .three {
+    gap: 8px;
+  }
+}
+@container (max-width:470px) {
+  .shell .editor :is(.two, .three, .url-row) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .shell .editor .segments button {
+    padding-inline: 2px;
+  }
+  .shell .editor footer .button {
+    width: 100%;
+  }
+}
+@container (max-width:315px) {
+  .shell .editor .four {
+    grid-template-columns: 1fr;
+  }
+  .shell .editor .segments svg {
+    display: none;
+  }
+}
+@media (max-width: 780px), (pointer: coarse) {
+  .shell
+    .editor
+    :is(select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea) {
+    font-size: 16px;
+  }
+}
+
+.shell main :is([role="alert"], [role="status"], [data-action-result]) {
+  scroll-margin-block: 90px 20px;
+}

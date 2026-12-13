@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, Trash2 } from "@lucide/svelte";
+  import { ArrowLeft } from "@lucide/svelte";
   import { Tabs } from "bits-ui";
   import type { LiveViewerSnapshot } from "@alphaping/contracts";
   import type { DashboardMachine } from "@alphaping/db";
@@ -13,11 +13,12 @@
   import MachineOverview from "#lib/components/machines/machine-overview.svelte";
   import MachineProbes from "#lib/components/machines/machine-probes.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
-  import Button from "#lib/components/ui/button/button.svelte";
+
   import {
     mergeMachineDurableFallback,
     mergeMachineLiveSnapshot,
   } from "#lib/state/machine-live.ts";
+  import ConfirmAction from "#lib/components/ui/confirm-action.svelte";
   import { formatRelativeTime } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
@@ -69,20 +70,12 @@
         <h1>{data.machine.name}</h1>
         <StatusLabel status={currentLatest.state} />
         {#if data.canManage}
-          <form
-            method="POST"
-            action="?/delete"
-            onsubmit={(event) => {
-              if (
-                !window.confirm(
-                  `Delete ${data.machine.name}? It can be restored during the recovery window.`,
-                )
-              ) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <Button type="submit" variant="secondary"><Trash2 size={13} />Delete machine</Button>
+          <form method="POST" action="?/delete">
+            <ConfirmAction
+              label="Delete machine"
+              title={`Delete ${data.machine.name}?`}
+              description="Monitoring will stop. You can restore this machine during the recovery window."
+            />
           </form>
         {/if}
       </div>

@@ -1,254 +1,200 @@
 <script lang="ts">
-  import { Server } from "@lucide/svelte";
-
+  import { page } from "$app/state";
+  import { ArrowRight, Terminal, Server, Activity } from "@lucide/svelte";
+  import Heading from "#lib/components/admin/page-heading.svelte";
   import DeletedResourceList from "#lib/components/admin/deleted-resource-list.svelte";
   import ServiceMonitorForm from "#lib/components/admin/service-monitor-form.svelte";
+  import MachineFields from "#lib/components/machines/machine-fields.svelte";
   import EnrollmentCommand from "#lib/components/machines/enrollment-command.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
+  import { saveForm } from "#lib/components/ui/save-form.ts";
 
   let { data, form } = $props();
+  const service = $derived(
+    form?.kind === "service" ||
+      (form?.kind !== "machine" &&
+        (page.url.searchParams.get("type") === "service" || page.url.hash === "#service-monitor")),
+  );
+  const root = $derived(`/${data.workspace}`);
 </script>
 
 <svelte:head><title>Resources · AlphaPing</title></svelte:head>
 
-<main class="admin">
+<main>
+  <Heading
+    title="Resources"
+    description="Add a machine with an Agent or monitor the availability of a service."
+  />
   {#if form?.kind === "machine" && form.machine}
-    <EnrollmentCommand
-      machineId={form.machine.machineId}
-      tokenId={form.machine.tokenId}
-      token={form.machine.token}
-      expiresAt={form.machine.expiresAt}
-      ingestOrigin={data.ingestOrigin}
-      installOrigin={data.installOrigin}
-      checksums={data.installerChecksums}
-      manageHref={`/${data.workspace}/machines/${form.machine.machineId}?tab=config`}
-    />
-  {/if}
-
-  <div class="admin__grid">
-    <section>
-      <header>
-        <Server size={18} />
-        <div>
-          <h2>Add machine</h2>
-          <p>Creates a 15 minute one-time enrollment token.</p>
-        </div>
-      </header>
-      <form method="POST" action="?/machine">
-        {#if form?.kind === "machine" && form.message}<p class="form-error" role="alert">
-            {form.message}
-          </p>{/if}
-        <label>
-          <span>Name</span><input name="name" required maxlength="80" placeholder="edge-01" />
-        </label>
-        <label>
-          <span>Expected host or IP</span><input
-            name="expectedHost"
-            maxlength="253"
-            placeholder="10.0.0.12"
-          />
-        </label>
-        <label>
-          <span>Description</span><textarea
-            name="description"
-            maxlength="500"
-            rows="3"
-            placeholder="Singapore edge gateway"></textarea>
-        </label>
-        <label>
-          <span>Labels</span><textarea
-            name="labels"
-            rows="3"
-            placeholder="region=ap-southeast-1&#10;role=gateway"></textarea><small>
-            One key=value label per line, up to 20.
-          </small>
-        </label>
-        <div class="intervals">
-          <label>
-            <span>Sample every</span><input
-              type="number"
-              name="samplingIntervalSeconds"
-              min="1"
-              max="300"
-              value={data.defaultSamplingIntervalSeconds}
-              required
-            /><small>seconds</small>
-          </label>
-          <label>
-            <span>Report every</span><input
-              type="number"
-              name="reportIntervalSeconds"
-              min="60"
-              max="900"
-              value="60"
-              required
-            /><small>seconds</small>
-          </label>
-          <label>
-            <span>Offline after</span><input
-              type="number"
-              name="offlineAfterSeconds"
-              min="60"
-              max="86400"
-              value="150"
-              required
-            /><small>seconds</small>
-          </label>
-        </div>
-        <label class="checkbox">
-          <input type="checkbox" name="containersEnabled" /><span>Enable container monitoring</span>
-        </label>
-        <Button type="submit">Create machine</Button>
-      </form>
-    </section>
-
-    <div class="service-monitor">
-      <ServiceMonitorForm
-        agents={data.agents}
-        agentPagination={data.agentPagination}
-        result={form}
+    <div class="complete" tabindex="-1" role="status" data-action-result>
+      <EnrollmentCommand
+        machineId={form.machine.machineId}
+        tokenId={form.machine.tokenId}
+        token={form.machine.token}
+        expiresAt={form.machine.expiresAt}
+        ingestOrigin={data.ingestOrigin}
+        installOrigin={data.installOrigin}
+        checksums={data.installerChecksums}
+        manageHref={`/${data.workspace}/machines/${form.machine.machineId}?tab=config`}
       />
+
+      <a href={`${root}/admin?type=machine`}>Add another machine <ArrowRight size={15} /></a>
     </div>
-  </div>
+  {:else if form?.kind === "service" && form.created}
+    <section class="panel complete" role="status" data-action-result>
+      <h2>Service monitor created</h2>
+      <a href={`${root}/services/${form.serviceId}`}>Open service <ArrowRight size={15} /></a>
+      <a href={`${root}/admin?type=service`}>Add another service</a>
+    </section>
+  {:else}
+    <div class="creation">
+      <div class="panel builder">
+        <nav aria-label="Monitor type">
+          <a
+            href="?type=machine"
+            aria-current={!service ? "page" : undefined}
+            data-sveltekit-reset={false}
+          >
+            <Server size={17} />Machine
+          </a>
+          <a
+            href="?type=service"
+            aria-current={service ? "page" : undefined}
+            data-sveltekit-reset={false}
+          >
+            <Activity size={17} />Service
+          </a>
+        </nav>
+        <div hidden={service}>
+          <form method="POST" action="?/machine" use:saveForm class="editor">
+            <MachineFields defaultInterval={data.defaultSamplingIntervalSeconds} />
+            {#if form?.kind === "machine" && form.message}<p role="alert" class="notice">
+                {form.message}
+              </p>{/if}
+            <footer>
+              <span class="hint">Next, install the Agent on the machine.</span>
+              <Button type="submit">Create machine <ArrowRight size={15} /></Button>
+            </footer>
+          </form>
+        </div>
+        <div hidden={!service} id="service-monitor">
+          <ServiceMonitorForm
+            agents={data.agents}
+            agentPagination={data.agentPagination}
+            result={form}
+          />
+        </div>
+      </div>
+      <aside>
+        {#if service}
+          <h2><Activity size={17} />Choosing an executor</h2>
+          <dl>
+            <dt>Cloudflare</dt>
+            <dd>Check public HTTP and TCP endpoints every 60 seconds or longer.</dd>
+            <dt>Agent</dt>
+            <dd>Run checks from a monitored machine. ICMP requires an Agent.</dd>
+          </dl>
+          {#if data.shell.navigation.services}<a href={`${root}/services`}>
+              View services <ArrowRight size={14} />
+            </a>{/if}
+        {:else}
+          <h2><Terminal size={17} />Agent installation</h2>
+          <dl>
+            <dt>Linux &amp; macOS</dt>
+            <dd>Run the Shell command as root or with sudo.</dd>
+            <dt>Windows</dt>
+            <dd>Run PowerShell as Administrator.</dd>
+          </dl>
+          <p>The installation command contains a single-use token that expires in 15 minutes.</p>
+          {#if data.shell.navigation.machines}<a href={`${root}/machines`}>
+              View machines <ArrowRight size={14} />
+            </a>{/if}
+        {/if}
+      </aside>
+    </div>
+  {/if}
   <DeletedResourceList resources={data.deletedResources} result={form ?? null} />
 </main>
 
 <style>
-  .admin {
-    width: 100%;
-    padding-bottom: var(--space-8);
-  }
-
-  section header p {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .admin__grid {
+  .creation {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-8);
-    padding-top: var(--space-2);
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 26%);
+    align-items: start;
+    gap: 32px;
   }
-
-  .admin__grid > .service-monitor {
-    padding-left: var(--space-8);
-    border-left: 1px solid var(--border);
-  }
-
-  section header {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin-bottom: var(--space-5);
-  }
-
-  section header > :global(svg) {
-    color: var(--accent);
-  }
-
-  h2 {
-    margin: 0 0 var(--space-1);
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  form {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  label > span {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 620;
-  }
-
-  input,
-  textarea {
-    width: 100%;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
-  textarea {
-    min-height: 72px;
-    padding-block: var(--space-2);
-    resize: vertical;
-  }
-
-  input:focus,
-  textarea:focus {
-    border-color: var(--accent);
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .checkbox {
+  nav {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 24px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  nav a {
     color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-size: 15px;
+    padding: 0 4px 14px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
   }
-
-  .checkbox input {
-    width: 14px;
-    height: 14px;
-    min-height: 14px;
+  nav a[aria-current] {
+    color: var(--accent);
+    border-color: currentColor;
   }
-
-  .checkbox span {
+  a,
+  aside h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+  }
+  a {
+    font-weight: 550;
+    color: var(--accent);
+  }
+  a:hover {
+    color: var(--accent-hover);
+  }
+  aside {
+    padding: 22px 8px 0 0;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  h2 {
+    font-size: 16px;
     margin: 0;
   }
-
-  label small {
-    display: block;
-    margin-top: var(--space-1);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
+  dl {
+    margin: 16px 0;
   }
-
-  .intervals {
+  dt {
+    margin: 14px 0 3px;
+    font-weight: 600;
+  }
+  dd,
+  p {
+    margin: 0;
+    color: var(--text-muted);
+  }
+  aside p {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    margin-bottom: 16px;
+  }
+  .complete {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-3);
+    gap: 16px;
   }
-
-  .form-error {
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-control);
-    color: var(--status-down);
-    background: var(--status-down-bg);
-    font-size: var(--text-sm);
-  }
-
-  @container (max-width: 760px) {
-    .admin__grid {
-      grid-template-columns: 1fr;
+  @container (max-width:880px) {
+    .creation {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
-
-    .admin__grid > .service-monitor {
-      padding-top: var(--space-8);
-      padding-left: 0;
-      border-top: 1px solid var(--border);
-      border-left: 0;
+    aside {
+      padding: 4px;
     }
-  }
-
-  @container (max-width: 420px) {
-    .intervals {
-      grid-template-columns: 1fr;
+    nav {
+      gap: 16px;
     }
   }
 </style>

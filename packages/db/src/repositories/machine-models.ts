@@ -1,6 +1,7 @@
 import type { WorkspaceRole } from "@alphaping/authz";
 import type { MachineState } from "@alphaping/contracts";
 
+import type { ResourcePagination } from "./resource-window.js";
 import type { DashboardMachine } from "./dashboard.js";
 
 export function resolveMachineState(
@@ -23,6 +24,7 @@ export function resolveMachineState(
 }
 
 export interface MachineCollection {
+  pagination: ResourcePagination;
   workspace: { id: string; name: string; slug: string; role: WorkspaceRole };
   machines: readonly DashboardMachine[];
 }

@@ -478,3 +478,7 @@ D1 storage overage at 0.75 USD/GB       4.1048 USD/month
 ## 2026-09 审查：Dashboard 历史读取
 
 Dashboard 的服务时间线只读取异常优先排序后的 10 个预览服务，每个 30 个已关闭的五分钟桶，同时添加上界。按每个桶一行估算，30/100/200/1000 个服务对应 900/3000/6000/30000 行降至最多 300 行/加载；1000 个服务是扩容评估场景，超过 V1 的每 workspace 200 个服务上限。此变更不增加 Worker 请求、D1/DO 写入或 R2 操作；汇总数字仍基于授权资源的 latest。实际 rows_read 应以 D1 meta 和性能 E2E 验证。
+
+### Console list navigation
+
+Machine collection reads at most 501 authorized control rows (500 displayed and one lookahead) per request. Latest telemetry remains capped at 500 machines. The notification picker reuses its existing 701-row query (700 displayed and one lookahead). Name and ID cursors avoid growing offsets. Explicit text searches in the console can scan the selected workspace's active resources and machine labels, with the same bounded response sizes. No per-keystroke requests, additional polling, history reads, writes or new indexes.

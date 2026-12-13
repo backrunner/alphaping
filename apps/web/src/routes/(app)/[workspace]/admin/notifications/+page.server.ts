@@ -38,7 +38,7 @@ function configFromForm(form: FormData): Record<string, unknown> {
   };
 }
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
   if (!locals.session) throw redirect(303, "/login");
   if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
   return {
@@ -47,6 +47,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
       env.CONTROL_DB,
       params.workspace,
       locals.session.user.id,
+      {
+        query: url.searchParams.get("q"),
+        cursor: url.searchParams.get("cursor"),
+        direction: url.searchParams.get("direction"),
+      },
     ),
   };
 };

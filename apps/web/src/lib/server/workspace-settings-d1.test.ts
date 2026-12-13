@@ -205,6 +205,19 @@ describe("workspace public resource pagination", () => {
       .run();
 
     const firstPage = await loadWorkspaceSettingsPanel(database, "operations", "admin-1");
+    const filtered = await loadWorkspaceSettingsPanel(database, "operations", "admin-1", {
+      resourceSearch: " machine 07 ",
+    });
+    expect(filtered.resources.map((row) => row.id)).toEqual([
+      "machine-070",
+      "machine-071",
+      "machine-072",
+      "machine-073",
+      "machine-074",
+      "machine-075",
+    ]);
+    expect(filtered.storageCounts).toEqual(firstPage.storageCounts);
+    expect(filtered.resourcePagination).toEqual({ previousCursor: null, nextCursor: null });
     expect(firstPage.resources).toHaveLength(50);
     expect(firstPage.resourcePagination).toMatchObject({ previousCursor: null });
     expect(firstPage.resourcePagination.nextCursor).not.toBeNull();

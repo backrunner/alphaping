@@ -3,12 +3,16 @@
   import { page } from "$app/state";
   import {
     Activity,
-    Bell,
     BellRing,
     CircleGauge,
+    Database,
+    FileClock,
     LogOut,
-    MonitorCog,
+    Palette,
+    PlusCircle,
     Server,
+    Siren,
+    Users,
     X,
   } from "@lucide/svelte";
   import type { WorkspaceShellData } from "@alphaping/db";
@@ -18,14 +22,26 @@
 
   const rootPath = $derived(`/${shell.workspace.slug}`);
 
-  function isActive(path: string, exact = false): boolean {
-    return exact
-      ? page.url.pathname === path
-      : page.url.pathname === path || page.url.pathname.startsWith(`${path}/`);
-  }
+  const monitoring = $derived([
+    { path: "", label: "Overview", icon: CircleGauge },
+    ...(shell.navigation.machines ? [{ path: "/machines", label: "Machines", icon: Server }] : []),
+    ...(shell.navigation.services
+      ? [{ path: "/services", label: "Services", icon: Activity }]
+      : []),
+    { path: "/incidents", label: "Incidents", icon: Siren },
+  ]);
+  const administration = [
+    { path: "/admin", label: "Resources", icon: PlusCircle },
+    { path: "/admin/access", label: "Members & access", icon: Users },
+    { path: "/admin/settings", label: "Data & visibility", icon: Database },
+    { path: "/admin/appearance", label: "Appearance", icon: Palette },
+    { path: "/admin/notifications", label: "Notifications", icon: BellRing },
+    { path: "/admin/audit", label: "Audit log", icon: FileClock },
+  ];
 </script>
 
-{#if open}<button class="backdrop" aria-label="Close navigation" onclick={onclose}></button>{/if}
+{#if open}<button class="backdrop" aria-label="Close navigation" tabindex="-1" onclick={onclose}
+  ></button>{/if}
 
 <aside id="workspace-navigation" class:open class="sidebar">
   <div class="brand">
@@ -33,59 +49,29 @@
     <button
       id="workspace-navigation-close"
       class="close"
+      title="Close navigation"
       aria-label="Close navigation"
       onclick={onclose}
     >
       <X size={16} />
     </button>
   </div>
-  <nav aria-label="Primary navigation">
-    <a class:active={isActive(rootPath, true)} href={rootPath} onclick={onclose}>
-      <CircleGauge size={16} />Overview
-    </a>
-    {#if shell.navigation.machines}
-      <a
-        class:active={isActive(`${rootPath}/machines`)}
-        href={`${rootPath}/machines`}
-        onclick={onclose}
-      >
-        <Server size={16} />Machines
-      </a>
-    {/if}
-    {#if shell.navigation.services}
-      <a
-        class:active={isActive(`${rootPath}/services`)}
-        href={`${rootPath}/services`}
-        onclick={onclose}
-      >
-        <Activity size={16} />Services
-      </a>
-    {/if}
-    <a
-      class:active={isActive(`${rootPath}/incidents`)}
-      href={`${rootPath}/incidents`}
-      onclick={onclose}
-    >
-      <Bell size={16} />Incidents
-    </a>
-  </nav>
-  <nav class="sidebar__bottom" aria-label="Administration">
-    {#if shell.navigation.developer}
-      <a
-        class:active={isActive(`${rootPath}/admin`) && !isActive(`${rootPath}/admin/notifications`)}
-        href={`${rootPath}/admin`}
-        onclick={onclose}
-      >
-        <MonitorCog size={16} />Admin
-      </a>
-      <a
-        class:active={isActive(`${rootPath}/admin/notifications`)}
-        href={`${rootPath}/admin/notifications`}
-        onclick={onclose}
-      >
-        <BellRing size={16} />Notifications
-      </a>
-    {/if}
+
+  {#each [{ name: "Monitoring", items: monitoring }, ...(shell.navigation.developer ? [{ name: "Admin", items: administration }] : [])] as group}
+    <nav aria-label={group.name}>
+      <span class="group-label">{group.name}</span>
+      {#each group.items as item (item.path)}
+        {@const href = rootPath + item.path}
+        {@const active =
+          page.url.pathname === href ||
+          (item.path !== "" && item.path !== "/admin" && page.url.pathname.startsWith(href + "/"))}
+        <a aria-current={active ? "page" : undefined} {href} onclick={onclose}>
+          <item.icon size={17} strokeWidth={1.75} />{item.label}
+        </a>
+      {/each}
+    </nav>
+  {/each}
+  <nav class="sidebar__bottom" aria-label="Account">
     <form method="POST" action={`${rootPath}?/logout`}>
       <button><LogOut size={16} />Sign out</button>
     </form>
@@ -112,14 +98,14 @@
 
   .brand {
     display: flex;
-    height: 64px;
+    min-height: 64px;
     align-items: center;
-    gap: var(--space-2);
+    gap: 10px;
     padding: 0 var(--space-2);
   }
 
   .brand strong {
-    font-size: var(--text-base);
+    font-size: 17px;
   }
 
   .close {
@@ -144,24 +130,34 @@
 
   nav {
     display: grid;
-    gap: 6px;
-    margin-top: var(--space-2);
+    gap: 3px;
+    padding-bottom: 16px;
+  }
+  .group-label {
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--text-faint);
+    padding: 12px 10px 5px;
+  }
+  nav + nav {
+    border-top: 1px solid var(--border);
   }
 
   nav a,
   nav button {
     display: flex;
     width: 100%;
-    height: 42px;
+    height: 38px;
     align-items: center;
-    gap: var(--space-2);
+    gap: 10px;
     padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-button);
     color: var(--text-muted);
     background: transparent;
     font: inherit;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
+    font-weight: 500;
     text-decoration: none;
     cursor: pointer;
     transition:
@@ -176,18 +172,19 @@
     background: var(--surface-subtle);
   }
 
-  nav a.active {
+  nav a[aria-current] {
     color: var(--accent);
     background: var(--accent-soft);
     box-shadow: none;
     font-weight: 620;
   }
 
-  nav a.active:hover {
+  nav a[aria-current]:hover {
     background: color-mix(in srgb, var(--accent) 13%, transparent);
   }
 
   .sidebar__bottom {
+    padding: 10px 0 0;
     margin-top: auto;
   }
 

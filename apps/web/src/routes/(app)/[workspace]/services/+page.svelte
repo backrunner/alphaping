@@ -1,13 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import {
-    ArrowLeft,
-    ChevronLeft,
-    ChevronRight,
-    Plus,
-    Search,
-    SquareActivity,
-  } from "@lucide/svelte";
+  import { ChevronLeft, ChevronRight, Plus, Search, SquareActivity } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import ServiceMonitorTable from "#lib/components/services/service-monitor-table.svelte";
@@ -83,14 +76,11 @@
 <main>
   <header class="page-header">
     <div>
-      <a href={`/${data.workspace.slug}`}><ArrowLeft size={14} />Overview</a>
       <h1>Services</h1>
       <p>{data.services.length} monitored services</p>
     </div>
     {#if data.workspace.role === "admin"}
-      <Button
-        onclick={() => (window.location.href = `/${data.workspace.slug}/admin#service-monitor`)}
-      >
+      <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin?type=service`)}>
         <Plus size={14} />Add service
       </Button>
     {/if}
@@ -126,7 +116,18 @@
         )} of {filtered.length}
       </span>
     </div>
-    <ServiceMonitorTable services={visibleServices} workspaceSlug={data.workspace.slug} />
+    {#if visibleServices.length}
+      <ServiceMonitorTable services={visibleServices} workspaceSlug={data.workspace.slug} />
+    {:else}
+      <EmptyState
+        compact
+        icon={Search}
+        title="No matching services"
+        description="Try another service name or remove the status filter."
+      >
+        <a href={page.url.pathname}>Clear filters</a>
+      </EmptyState>
+    {/if}
     {#if pageCount > 1}
       <nav class="pagination" aria-label="Service pages">
         {#if currentPage > 1}
@@ -149,31 +150,18 @@
 
 <style>
   main {
-    width: min(100% - 24px, var(--content-wide));
+    width: min(100% - 48px, var(--content-wide));
     margin: 0 auto;
     padding: var(--space-6) 0 var(--space-8);
   }
 
   .page-header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
     padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--border);
-  }
-
-  .page-header a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-decoration: none;
-  }
-
-  .page-header a:hover {
-    color: var(--accent);
   }
 
   h1,
@@ -182,7 +170,6 @@
   }
 
   h1 {
-    margin-top: var(--space-2);
     font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-xl);

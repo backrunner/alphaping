@@ -1,3 +1,4 @@
+import { resourceWindow, type ResourceWindowRequest, type ResourcePagination } from "@alphaping/db";
 import { wrapNotificationConfig } from "@alphaping/contracts";
 import { error } from "@sveltejs/kit";
 
@@ -48,6 +49,7 @@ interface ResourceRow {
 }
 
 export interface NotificationPanel {
+  pagination: ResourcePagination;
   channels: readonly {
     id: string;
     name: string;
@@ -358,7 +360,10 @@ export async function loadNotificationPanel(
   db: D1Database,
   workspaceSlug: string,
   userId: string,
+  request: ResourceWindowRequest = {},
 ): Promise<NotificationPanel> {
+  const window = resourceWindow(request);
+  const { order, comparison, key, query } = window;
   const access = await requireWorkspaceAdmin(db, workspaceSlug, userId);
   const [channels, rules, resources] = await Promise.all([
     db
@@ -394,17 +399,25 @@ export async function loadNotificationPanel(
            UNION ALL
            SELECT id, 'service' AS type, name FROM services
            WHERE workspace_id = ? AND deleted_at IS NULL
-         ) ORDER BY type, name, id LIMIT ?`,
+         ) WHERE 1=1
+          ${key ? `AND (name,id,type) ${comparison} (?,?,?)` : ""}
+          ${query ? "AND instr(lower(name),lower(?)) > 0" : ""}
+          ORDER BY name ${order}, id ${order}, type ${order} LIMIT ?`,
       )
-      .bind(access.workspaceId, access.workspaceId, MAX_RESOURCES + 1)
+      .bind(
+        access.workspaceId,
+        access.workspaceId,
+        ...(key ?? []),
+        ...(query ? [query] : []),
+        MAX_RESOURCES + 1,
+      )
       .all<ResourceRow>(),
   ]);
   if (channels.results.length > MAX_CHANNELS) throw error(409, "Too many notification channels");
   if (rules.results.length > MAX_RULES) throw error(409, "Too many notification rules");
-  if (resources.results.length > MAX_RESOURCES) {
-    throw error(409, "Notification rules support up to 700 active resources per workspace");
-  }
+  const { rows, pagination } = window.page(resources.results, MAX_RESOURCES);
   return {
+    pagination,
     channels: channels.results.map((row) => ({
       id: row.id,
       name: row.name,
@@ -423,7 +436,7 @@ export async function loadNotificationPanel(
       channelName: row.channel_name,
       enabled: row.enabled === 1,
     })),
-    resources: resources.results,
+    resources: rows,
   };
 }
 

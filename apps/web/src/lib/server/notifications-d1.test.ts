@@ -208,5 +208,18 @@ describe("notification management persistence", () => {
         channelId,
       }),
     ).rejects.toMatchObject({ status: 409 });
+
+    const panel = await loadNotificationPanel(database, "operations", "admin-1");
+    expect(panel.resources).toHaveLength(700);
+    expect(panel.rules).toHaveLength(1000);
+    const second = await loadNotificationPanel(database, "operations", "admin-1", {
+      cursor: panel.pagination.nextCursor,
+    });
+    expect(second.resources).toHaveLength(301);
+    expect(second.pagination.nextCursor).toBeNull();
+    const match = await loadNotificationPanel(database, "operations", "admin-1", {
+      query: "EDGE-1000",
+    });
+    expect(match.resources.map((row) => row.id)).toEqual(["machine-1000"]);
   });
 });

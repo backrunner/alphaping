@@ -1,4 +1,5 @@
 import { canAccessIncident, canAccessResource } from "@alphaping/authz";
+import { MAX_INCIDENT_SERVICES } from "../utils/incident-limits.js";
 import { error } from "@sveltejs/kit";
 
 import {
@@ -12,8 +13,6 @@ import {
 
 type IncidentState = "investigating" | "identified" | "monitoring" | "resolved";
 type IncidentSeverity = "minor" | "major" | "critical";
-
-const MAX_INCIDENT_SERVICES = 20;
 
 interface IncidentResourceRow {
   resource_id: string;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Send } from "@lucide/svelte";
 
+  import { saveForm } from "#lib/components/ui/save-form.ts";
   import Button from "#lib/components/ui/button/button.svelte";
 
   type Incident = {
@@ -30,7 +31,7 @@
       </span>{/each}
   </div>
   {#if incident.canManage}
-    <form method="POST" action="?/update">
+    <form method="POST" action="?/update" use:saveForm={true}>
       <input type="hidden" name="incidentId" value={incident.id} />
       <select name="state" value={incident.state} aria-label="Incident state">
         <option value="investigating">Investigating</option><option value="identified">
@@ -42,11 +43,17 @@
       <input
         name="body"
         required
+        minlength="2"
         maxlength="4000"
         aria-label="Progress update"
         placeholder="Add progress update"
       />
-      <Button type="submit" class="icon-submit" aria-label="Publish progress update">
+      <Button
+        type="submit"
+        class="icon-submit"
+        title="Publish progress update"
+        aria-label="Publish progress update"
+      >
         <Send size={13} />
       </Button>
     </form>

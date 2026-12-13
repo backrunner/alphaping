@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { ArrowLeft, Bell, Megaphone, Plus } from "@lucide/svelte";
+  import { Bell, Megaphone, Plus } from "@lucide/svelte";
 
   import AnnouncementCreateForm from "#lib/components/incidents/announcement-create-form.svelte";
   import IncidentCreateForm from "#lib/components/incidents/incident-create-form.svelte";
@@ -51,7 +51,6 @@
 <main>
   <header class="page-header">
     <div>
-      <a href={`/${data.workspace.slug}`}><ArrowLeft size={14} />Overview</a>
       <h1>Incidents</h1>
       <p>Operational updates and time-bound announcements</p>
     </div>
@@ -74,6 +73,11 @@
     </div>
   </header>
 
+  {#if form && "created" in form && form.created && !showCreateIncident && !showCreateAnnouncement}
+    <p class="success" role="status" data-action-result>
+      {form.kind === "incident" ? "Incident created." : "Announcement published."}
+    </p>
+  {/if}
   {#if showCreateIncident}
     <IncidentCreateForm
       services={data.services}
@@ -127,8 +131,18 @@
         <span>{activeOnly ? "Active incidents" : "Newest incidents first"}</span>
       </div>
       <nav aria-label="Filter incidents">
-        <a class:active={!activeOnly} href={`/${data.workspace.slug}/incidents`}>All</a>
-        <a class:active={activeOnly} href={`/${data.workspace.slug}/incidents?state=active`}>
+        <a
+          aria-current={!activeOnly ? "page" : undefined}
+          class:active={!activeOnly}
+          href={`/${data.workspace.slug}/incidents`}
+        >
+          All
+        </a>
+        <a
+          aria-current={activeOnly ? "page" : undefined}
+          class:active={activeOnly}
+          href={`/${data.workspace.slug}/incidents?state=active`}
+        >
           Active
         </a>
       </nav>
@@ -148,37 +162,31 @@
 </main>
 
 <style>
+  .success {
+    color: var(--status-healthy);
+    margin-top: 16px;
+    font-size: 14px;
+  }
   main {
-    width: min(100% - 24px, var(--content-wide));
+    width: min(100% - 48px, var(--content-wide));
     margin: 0 auto;
     padding: var(--space-6) 0 var(--space-8);
   }
   .page-header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
     padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--border);
   }
-  .page-header a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-decoration: none;
-  }
-  .page-header a:hover {
-    color: var(--accent);
-  }
+
   h1,
   h2,
   p {
     margin: 0;
   }
   h1 {
-    margin-top: var(--space-2);
     font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-xl);
@@ -189,13 +197,20 @@
     font-size: var(--text-sm);
   }
   .actions {
+    flex-wrap: wrap;
     display: flex;
     gap: var(--space-2);
   }
   section {
-    margin-top: var(--space-6);
+    margin-top: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: 18px 20px 4px;
+    overflow-wrap: anywhere;
   }
   section > header {
+    flex-wrap: wrap;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -203,12 +218,13 @@
     margin-bottom: var(--space-3);
   }
   section > header > div {
+    flex-wrap: wrap;
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
   }
   section h2 {
-    font-size: 14px;
+    font-size: 17px;
     font-weight: 600;
   }
   section header span {
@@ -277,6 +293,12 @@
     font-size: var(--text-sm);
   }
   @container (max-width: 720px) {
+    main {
+      width: calc(100% - 28px);
+    }
+    section {
+      padding: 14px 14px 2px;
+    }
     .page-header {
       align-items: flex-start;
       flex-direction: column;

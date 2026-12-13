@@ -1,3 +1,4 @@
+import { estimateTelemetryStorageGb } from "../utils/telemetry-storage.js";
 import { error } from "@sveltejs/kit";
 
 import {
@@ -60,6 +61,7 @@ export interface WorkspaceSettingsPanel {
   resources: readonly PublicResourceSetting[];
   resourcePagination: PublicResourcePagination;
   retention: RetentionSettings;
+  storageCounts: { machineCount: number; checkCount: number };
   estimatedStorageGb: number;
   estimatedStorageCapped: boolean;
 }
@@ -71,6 +73,7 @@ export interface PublicResourcePagination {
 
 export interface WorkspaceSettingsRequest {
   resourceCursor?: string | null;
+  resourceSearch?: string | null;
   resourceDirection?: "after" | "before";
 }
 
@@ -106,22 +109,7 @@ function parsePublicResourceCursor(value: string | null | undefined): PublicReso
   }
 }
 
-export function estimateTelemetryStorageGb(input: {
-  machineCount: number;
-  checkCount: number;
-  retention: Pick<RetentionSettings, "rawDays" | "rollup5mDays" | "rollup1hDays">;
-}): number {
-  const rawBytesPerDay = input.machineCount * 1_440 * 2_048 + input.checkCount * 1_440 * 512;
-  const rollup5mBytesPerDay = (input.machineCount + input.checkCount) * 288 * 320;
-  const rollup1hBytesPerDay = (input.machineCount + input.checkCount) * 24 * 320;
-  return (
-    (rawBytesPerDay * input.retention.rawDays +
-      rollup5mBytesPerDay * input.retention.rollup5mDays +
-      rollup1hBytesPerDay * input.retention.rollup1hDays) /
-    1_000_000_000
-  );
-}
-
+export { estimateTelemetryStorageGb };
 export async function loadWorkspaceSettingsPanel(
   db: D1Database,
   workspaceSlug: string,
@@ -129,6 +117,7 @@ export async function loadWorkspaceSettingsPanel(
   request: WorkspaceSettingsRequest = {},
 ): Promise<WorkspaceSettingsPanel> {
   const access = await requireWorkspaceAdmin(db, workspaceSlug, userId);
+  const search = request.resourceSearch?.trim().slice(0, 100) ?? "";
   const resourceCursor = parsePublicResourceCursor(request.resourceCursor);
   const resourceDirection =
     resourceCursor && request.resourceDirection === "before" ? "before" : "after";
@@ -160,6 +149,7 @@ export async function loadWorkspaceSettingsPanel(
          LEFT JOIN resource_public_policies p
            ON p.workspace_id = ? AND p.resource_type = r.resource_type AND p.resource_id = r.resource_id
          WHERE (? IS NULL OR (r.resource_type, r.name, r.resource_id) ${comparison} (?, ?, ?))
+         ${search ? "AND instr(lower(r.name), lower(?)) > 0" : ""}
          ORDER BY r.resource_type ${ordering}, r.name ${ordering}, r.resource_id ${ordering}
          LIMIT ?`,
       )
@@ -172,6 +162,7 @@ export async function loadWorkspaceSettingsPanel(
         resourceCursor?.type ?? null,
         resourceCursor?.name ?? null,
         resourceCursor?.id ?? null,
+        ...(search ? [search] : []),
         PUBLIC_RESOURCE_PAGE_SIZE + 1,
       )
       .all<PublicResourceRow>(),
@@ -220,7 +211,12 @@ export async function loadWorkspaceSettingsPanel(
     expiredAnnouncementGraceDays: retention.expired_announcement_grace_days,
     softDeleteGraceDays: retention.soft_delete_grace_days,
   };
+  const storageCounts = {
+    machineCount: Math.min(counts.machines, STORAGE_ESTIMATE_RESOURCE_LIMIT),
+    checkCount: Math.min(counts.checks, STORAGE_ESTIMATE_RESOURCE_LIMIT),
+  };
   return {
+    storageCounts,
     dashboardVisibility: dashboard.visibility,
     resources: pageResources.map((resource) => ({
       id: resource.resource_id,
@@ -251,8 +247,7 @@ export async function loadWorkspaceSettingsPanel(
     },
     retention: retentionSettings,
     estimatedStorageGb: estimateTelemetryStorageGb({
-      machineCount: Math.min(counts.machines, STORAGE_ESTIMATE_RESOURCE_LIMIT),
-      checkCount: Math.min(counts.checks, STORAGE_ESTIMATE_RESOURCE_LIMIT),
+      ...storageCounts,
       retention: retentionSettings,
     }),
     estimatedStorageCapped:
