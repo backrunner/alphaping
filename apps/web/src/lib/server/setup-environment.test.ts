@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { evaluateSetupEnvironment, type SetupEnvironmentSnapshot } from "./setup-environment";
+import {
+  inspectSetupEnvironment,
+  evaluateSetupEnvironment,
+  type SetupEnvironmentSnapshot,
+} from "./setup-environment";
 
 const readySnapshot: SetupEnvironmentSnapshot = {
   controlTables: [
@@ -33,6 +37,13 @@ const readySnapshot: SetupEnvironmentSnapshot = {
 };
 
 describe("setup environment", () => {
+  it("reports missing Worker bindings without crashing the setup page", async () => {
+    const report = await inspectSetupEnvironment({} as Env);
+    expect(report.ready).toBe(false);
+    expect(report.checks).toHaveLength(6);
+    expect(report.checks.every((check) => !check.ready)).toBe(true);
+  });
+
   it("requires both migrated databases and every security boundary", () => {
     const report = evaluateSetupEnvironment(readySnapshot);
     expect(report.ready).toBe(true);

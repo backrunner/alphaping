@@ -456,6 +456,19 @@ describe("workspace membership pagination", () => {
       ),
     ]);
 
+    const match = await listUserWorkspacePage(database, "user-1", {
+      query: " /WORKSPACE-100 ",
+      page: 3,
+    });
+    expect(match).toMatchObject({ page: 1, pages: 1, activeCount: 1, total: 1 });
+    expect(match.workspaces.map((row) => row.id)).toEqual(["workspace-100"]);
+    const deleted = await listUserWorkspacePage(database, "user-1", { query: "workspace 120" });
+    expect(deleted).toMatchObject({ activeCount: 0, total: 1 });
+    const other = await listUserWorkspacePage(database, "user-2", { query: "workspace 100" });
+    expect(other.total).toBe(0);
+    const literal = await listUserWorkspacePage(database, "user-1", { query: "%" });
+    expect(literal.total).toBe(0);
+
     const result = await listUserWorkspacePage(database, "user-1", { page: 999 });
 
     expect(result).toMatchObject({

@@ -482,3 +482,5 @@ Dashboard 的服务时间线只读取异常优先排序后的 10 个预览服务
 ### Console list navigation
 
 Machine collection reads at most 501 authorized control rows (500 displayed and one lookahead) per request. Latest telemetry remains capped at 500 machines. The notification picker reuses its existing 701-row query (700 displayed and one lookahead). Name and ID cursors avoid growing offsets. Explicit text searches in the console can scan the selected workspace's active resources and machine labels, with the same bounded response sizes. No per-keystroke requests, additional polling, history reads, writes or new indexes.
+
+工作区选择器仅在提交搜索时将名称和路径条件加入原有成员计数与当前页查询。仅在当前用户的有效成员关系内匹配，仍按 50 行分页，计数上限 5000 加一行探测。显式搜索可能扫描该用户更多成员行，无新增轮询、写入、表或索引。安装环境重试由用户触发，复用原有检查。

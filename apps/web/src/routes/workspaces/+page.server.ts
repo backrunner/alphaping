@@ -13,13 +13,30 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals, url }) => {
   if (!locals.session) throw redirect(303, "/login?returnTo=%2Fworkspaces");
   if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
+  const query = url.searchParams.get("q")?.trim().slice(0, 80) ?? "";
+  const requested = url.searchParams.get("add");
+  const add = requested === "machine" || requested === "service" ? requested : null;
   const [workspaces, canCreateWorkspace] = await Promise.all([
     listUserWorkspacePage(env.CONTROL_DB, locals.session.user.id, {
+      query,
       page: Number(url.searchParams.get("page") ?? "1"),
     }),
     canUserCreateWorkspace(env.CONTROL_DB, locals.session.user.id),
   ]);
+  const first = workspaces.workspaces[0];
+  if (
+    add &&
+    !query &&
+    workspaces.activeCount === 1 &&
+    first?.role === "admin" &&
+    first.deletedAt === null
+  ) {
+    throw redirect(303, `/${first.slug}/admin?type=${add}`);
+  }
   return {
+    email: locals.session.user.email,
+    query,
+    add,
     now: Date.now(),
     canCreateWorkspace,
     workspaces,
@@ -40,7 +57,11 @@ export const actions: Actions = {
         dashboardVisibility: String(form.get("dashboardVisibility")) as
           "private" | "authenticated" | "public",
       });
-      throw redirect(303, `/${workspace.slug}`);
+      const add = form.get("add");
+      throw redirect(
+        303,
+        `/${workspace.slug}${add === "machine" || add === "service" ? `/admin?type=${add}` : ""}`,
+      );
     } catch (cause) {
       if (isRedirect(cause)) throw cause;
       const message = isHttpError(cause) ? cause.body.message : "Workspace creation failed";

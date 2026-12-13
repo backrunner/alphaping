@@ -60,6 +60,21 @@ describe("installation setup validation", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it("identifies the setup step for administrator and workspace errors", async () => {
+    await expect(
+      initializeInstallation(uninitializedDatabase, setupToken, {
+        ...validInput,
+        email: "admin@invalid",
+      }),
+    ).rejects.toMatchObject({ status: 400, body: { step: 3 } });
+    await expect(
+      initializeInstallation(uninitializedDatabase, setupToken, {
+        ...validInput,
+        workspaceSlug: "Bad Path",
+      }),
+    ).rejects.toMatchObject({ status: 400, body: { step: 4 } });
+  });
+
   it("rejects an oversized setup token before mutating D1", async () => {
     await expect(
       initializeInstallation(uninitializedDatabase, setupToken, {

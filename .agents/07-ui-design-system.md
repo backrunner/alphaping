@@ -393,3 +393,9 @@ The user clarified that copy edits should only trim redundant supporting text, t
 - Keep notification delivery and routing distinct. Explain missing prerequisites, hide unrelated provider fields and never echo saved credentials. Keep audit rows scannable with full identifiers and digests available on demand.
 - Validate shared console components at narrow, tablet and desktop widths in both themes. Public pages, telemetry, authorization, deployment and storage contracts are unchanged.
 - Large workspaces keep the same per-request limits. A name/ID cursor makes later machine and notification choices reachable, and explicit searches run before the limit. Current-page filters and sorting are labelled when the workspace spans multiple sets. A full picker must never block channel and rule management.
+
+### 登录、首次安装与工作区选择
+
+- 独立入口复用产品标志、主题开关、表单尺寸和反馈样式。登录、邀请及安装期间不显示控制台导航。密码可临时查看，错误信息就地呈现，禁止把凭据写入 URL、持久化存储或返回页面数据。
+- 安装保留五步流程与单独的完成页面。桌面展示完整步骤名，窄屏保留当前位置和进度。令牌随最后一步提交，环境检查失败时能重新检查。完成后的操作只携带机器或服务类型，登录后按实际成员身份选择工作区。
+- 选择工作区时显示当前账号、角色和路径，区分可进入和待恢复的工作区。较长列表按工作区名称或路径提交搜索，沿用当前用户成员关系和分页边界。初始化与日常新建工作区共用名称、路径和默认设置表单。

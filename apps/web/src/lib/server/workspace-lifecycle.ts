@@ -207,6 +207,7 @@ export interface WorkspaceMembershipPage {
 }
 
 export interface WorkspaceMembershipPageRequest {
+  query?: string | null;
   page?: number;
 }
 
@@ -246,6 +247,9 @@ export async function listUserWorkspacePage(
   userId: string,
   request: WorkspaceMembershipPageRequest = {},
 ): Promise<WorkspaceMembershipPage> {
+  const query = request.query?.trim().slice(0, 80);
+  const filter = query ? "AND (instr(lower(w.name),lower(?))>0 OR instr(w.slug,lower(?))>0)" : "";
+  const values = query ? [query, query.replace(/^\//, "") || query] : [];
   const count = await db
     .prepare(
       `SELECT COUNT(*) AS count,
@@ -253,12 +257,12 @@ export async function listUserWorkspacePage(
        FROM (
          SELECT w.deleted_at
          FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
-         WHERE m.user_id = ? AND m.status = 'active'
+         WHERE m.user_id = ? AND m.status = 'active' ${filter}
          ORDER BY w.deleted_at IS NOT NULL, w.name, w.id
          LIMIT ?
        )`,
     )
-    .bind(userId, WORKSPACE_MAX_ENTRIES + 1)
+    .bind(userId, ...values, WORKSPACE_MAX_ENTRIES + 1)
     .first<{ count: number; active_count: number }>();
   if (!count) throw error(500, "Workspace list count is unavailable");
   const totalCapped = count.count > WORKSPACE_MAX_ENTRIES;
@@ -272,10 +276,10 @@ export async function listUserWorkspacePage(
       `SELECT w.id, w.name, w.slug, m.role, w.deleted_at, p.soft_delete_grace_days
        FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
        LEFT JOIN retention_policies p ON p.workspace_id = w.id
-       WHERE m.user_id = ? AND m.status = 'active'
+       WHERE m.user_id = ? AND m.status = 'active' ${filter}
        ORDER BY w.deleted_at IS NOT NULL, w.name, w.id LIMIT ? OFFSET ?`,
     )
-    .bind(userId, WORKSPACE_PAGE_SIZE, (page - 1) * WORKSPACE_PAGE_SIZE)
+    .bind(userId, ...values, WORKSPACE_PAGE_SIZE, (page - 1) * WORKSPACE_PAGE_SIZE)
     .all<WorkspaceMembershipRow>();
   return {
     workspaces: rows.results.map(mapWorkspaceMembership),

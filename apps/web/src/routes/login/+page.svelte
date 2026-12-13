@@ -1,115 +1,61 @@
 <script lang="ts">
-  import SiteLogo from "#lib/components/layout/site-logo.svelte";
-
+  import { ArrowRight, CircleAlert } from "@lucide/svelte";
+  import EntryShell from "#lib/components/entry/entry-shell.svelte";
+  import SecretField from "#lib/components/entry/secret-field.svelte";
+  import { entrySubmit } from "#lib/components/entry/entry-submit.ts";
   import Button from "#lib/components/ui/button/button.svelte";
 
   let { data, form } = $props();
+  let pending = $state(false);
+  let message = $derived(form?.message);
+  const hint = $derived(
+    data.returnTo.startsWith("/invite/")
+      ? "Use the email address that received the invitation."
+      : data.returnTo === "/workspaces?add=machine"
+        ? "Sign in as an administrator to add your first machine."
+        : data.returnTo === "/workspaces?add=service"
+          ? "Sign in as an administrator to add a service monitor."
+          : "Use your AlphaPing account to continue.",
+  );
 </script>
 
 <svelte:head><title>Sign in · AlphaPing</title></svelte:head>
-
-<main class="login">
-  <section class="login__card">
-    <div class="login__brand"><SiteLogo /><strong>AlphaPing</strong></div>
-    <h1>Sign in</h1>
-    <form method="POST">
+<EntryShell>
+  <section class="sheet" aria-labelledby="login-title">
+    <header>
+      <h1 id="login-title">Sign in</h1>
+      <p class="lead">{hint}</p>
+    </header>
+    <form
+      method="POST"
+      class="stack"
+      aria-busy={pending}
+      use:entrySubmit={{ busy: (value) => (pending = value) }}
+      oninput={() => (message = undefined)}
+    >
       <input type="hidden" name="returnTo" value={data.returnTo} />
-      {#if form?.message}<p class="login__error" role="alert">{form.message}</p>{/if}
-      <label>
-        <span>Email</span><input
+      <label class="field">
+        <span>Email address</span><input
           type="email"
           name="email"
           maxlength="254"
-          autocomplete="email"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="you@example.com"
           required
         />
       </label>
-      <label>
-        <span>Password</span><input
-          type="password"
-          name="password"
-          maxlength="128"
-          autocomplete="current-password"
-          required
-        />
-      </label>
-      <Button type="submit">Sign in</Button>
+      <SecretField kind="current" />
+      {#if message}<p class="notice" role="alert" tabindex="-1">
+          <CircleAlert size={17} />{message}
+        </p>{/if}
+      <Button type="submit" class="wide-action" disabled={pending}>
+        {#if pending}Signing in…{:else}Sign in <ArrowRight size={17} />{/if}
+      </Button>
     </form>
+    {#if !data.returnTo.startsWith("/invite/")}<p class="hint">
+        Need access? Ask your workspace administrator for an invitation.
+      </p>{/if}
   </section>
-</main>
-
-<style>
-  .login {
-    display: grid;
-    min-height: 100dvh;
-    place-items: center;
-    padding: 24px;
-    background: var(--bg);
-  }
-
-  .login__card {
-    width: min(100%, 420px);
-    padding: 32px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    box-shadow: var(--shadow-panel);
-  }
-
-  .login__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text);
-  }
-
-  .login__brand strong {
-    font-size: var(--text-base);
-  }
-
-  h1 {
-    margin: 28px 0 24px;
-    font-size: var(--text-xl);
-    font-weight: 600;
-    line-height: var(--leading-xl);
-  }
-
-  form {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  label span {
-    display: block;
-    margin-bottom: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-
-  input {
-    width: 100%;
-    height: 44px;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-  }
-
-  form > :global(button) {
-    width: 100%;
-    height: 44px;
-  }
-
-  .login__error {
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-button);
-    color: var(--status-down);
-    background: var(--status-down-bg);
-    font-size: var(--text-sm);
-    line-height: var(--leading-sm);
-  }
-</style>
+</EntryShell>

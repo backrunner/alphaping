@@ -60,6 +60,7 @@ function hasRequiredTables(actual: readonly string[] | null, required: readonly 
 
 function configuredTextSecret(value: string): boolean {
   return (
+    typeof value === "string" &&
     value.length >= 32 &&
     value.length <= 512 &&
     !/(change[-_ ]?me|example|placeholder|replace)/i.test(value)
@@ -71,7 +72,7 @@ function configuredHexSecret(value: string): boolean {
 }
 
 function validOrigin(value: string, protocol: "https:" | "wss:"): boolean {
-  if (value.length === 0 || value.length > 256) return false;
+  if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
   try {
     const parsed = new URL(value);
     return (
@@ -97,7 +98,7 @@ export function evaluateSetupEnvironment(
       label: "Control database",
       detail: hasRequiredTables(snapshot.controlTables, CONTROL_TABLES)
         ? "D1 is reachable and control migrations are present"
-        : "CONTROL_DB is unavailable or requires migrations",
+        : "Bind CONTROL_DB and apply the control database migrations.",
       ready: hasRequiredTables(snapshot.controlTables, CONTROL_TABLES),
     },
     {
@@ -105,7 +106,7 @@ export function evaluateSetupEnvironment(
       label: "Telemetry database",
       detail: hasRequiredTables(snapshot.telemetryTables, TELEMETRY_TABLES)
         ? "D1 is reachable and telemetry migrations are present"
-        : "TELEMETRY_DB is unavailable or requires migrations",
+        : "Bind TELEMETRY_DB and apply the telemetry database migrations.",
       ready: hasRequiredTables(snapshot.telemetryTables, TELEMETRY_TABLES),
     },
     {
@@ -114,7 +115,7 @@ export function evaluateSetupEnvironment(
       detail:
         configuredTextSecret(snapshot.betterAuthSecret) && configuredTextSecret(snapshot.setupToken)
           ? "Setup and authentication secrets meet the minimum length"
-          : "SETUP_TOKEN and BETTER_AUTH_SECRET must be configured",
+          : "Set SETUP_TOKEN and BETTER_AUTH_SECRET to 32–512 characters each. Replace sample values.",
       ready:
         configuredTextSecret(snapshot.betterAuthSecret) &&
         configuredTextSecret(snapshot.setupToken),
@@ -124,7 +125,7 @@ export function evaluateSetupEnvironment(
       label: "Authentication rate limits",
       detail: snapshot.authRateLimitersAvailable
         ? "Client and account credential rate limiters are available"
-        : "AUTH_EDGE_RATE_LIMITER or AUTH_ACCOUNT_RATE_LIMITER is unavailable",
+        : "Bind both AUTH_EDGE_RATE_LIMITER and AUTH_ACCOUNT_RATE_LIMITER.",
       ready: snapshot.authRateLimitersAvailable,
     },
     {
@@ -136,7 +137,7 @@ export function evaluateSetupEnvironment(
         configuredHexSecret(snapshot.notificationSecretWrappingKey) &&
         configuredTextSecret(snapshot.liveTicketSecret)
           ? "Enrollment, check, notification, and live channel secrets are configured"
-          : "Enrollment, check, notification, or live channel secrets are missing",
+          : "Check enrollment, check and notification keys, and the live ticket secret.",
       ready:
         configuredHexSecret(snapshot.enrollmentTokenPepper) &&
         configuredHexSecret(snapshot.checkSecretWrappingKey) &&
@@ -151,7 +152,7 @@ export function evaluateSetupEnvironment(
         validOrigin(snapshot.ingestOrigin, "https:") &&
         validOrigin(snapshot.liveOrigin, "wss:")
           ? "Web Crypto and secure ingest/live origins are available"
-          : "Worker crypto or secure service origins are unavailable",
+          : "Check Web Crypto, INGEST_ORIGIN (https) and LIVE_ORIGIN (wss). Use origins without paths.",
       ready:
         snapshot.webCryptoAvailable &&
         validOrigin(snapshot.ingestOrigin, "https:") &&
@@ -205,7 +206,7 @@ export function unavailableSetupEnvironment(): SetupEnvironmentReport {
       {
         id: "worker-runtime",
         label: "Cloudflare runtime",
-        detail: "Cloudflare bindings are unavailable in this environment",
+        detail: "Bind CONTROL_DB to the Web Worker, then check again.",
         ready: false,
       },
     ],

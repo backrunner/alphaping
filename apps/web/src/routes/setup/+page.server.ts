@@ -14,7 +14,6 @@ export const load: PageServerLoad = async () => {
   if (!env.CONTROL_DB)
     return {
       installed: false,
-      workspaceSlug: null,
       environment: unavailableSetupEnvironment(),
     };
   const installation = await env.CONTROL_DB.prepare(
@@ -25,7 +24,6 @@ export const load: PageServerLoad = async () => {
   const installed = Boolean(installation);
   return {
     installed,
-    workspaceSlug: null,
     environment: installed ? null : await inspectSetupEnvironment(env),
   };
 };
@@ -45,6 +43,7 @@ export const actions: Actions = {
     if (installation) {
       return fail(409, {
         message: "AlphaPing is already initialized",
+        installed: true,
         step: 5,
       });
     }
@@ -81,7 +80,13 @@ export const actions: Actions = {
       if (isHttpError(cause)) {
         return fail(cause.status, {
           message: cause.body.message,
-          step: cause.status === 403 ? 2 : 5,
+          installed: cause.status === 409,
+          step:
+            cause.status === 403
+              ? 2
+              : "step" in cause.body && (cause.body.step === 3 || cause.body.step === 4)
+                ? cause.body.step
+                : 5,
         });
       }
       return fail(500, { message: "Initialization failed", step: 5 });

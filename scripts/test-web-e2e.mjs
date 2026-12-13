@@ -272,7 +272,7 @@ try {
     throw new Error("setup page omitted browser security headers");
   }
   const setupPage = await response.text();
-  if (!setupPage.includes("Initialize this AlphaPing deployment")) {
+  if (!setupPage.includes("Set up AlphaPing")) {
     throw new Error("setup page did not render initialization UI");
   }
   for (const expected of [
@@ -362,7 +362,13 @@ try {
   response = await fetch(`${baseUrl}/setup`);
   assertResponse(response, 200, "setup completion");
   const completionPage = await response.text();
-  for (const expected of ["Initialization complete", "Add first machine", "Add service monitor"]) {
+  for (const expected of [
+    "Initialization complete",
+    "Add first machine",
+    "Add service monitor",
+    "/login?returnTo=%2Fworkspaces%3Fadd%3Dmachine",
+    "/login?returnTo=%2Fworkspaces%3Fadd%3Dservice",
+  ]) {
     if (!completionPage.includes(expected)) {
       throw new Error(`setup completion omitted ${expected}`);
     }
@@ -417,6 +423,16 @@ try {
   assertResponse(response, 303, "authenticated root");
   if (response.headers.get("location") !== "/operations") {
     throw new Error("authenticated root did not select the initialized workspace");
+  }
+  for (const type of ["machine", "service"]) {
+    response = await fetch(`${baseUrl}/workspaces?add=${type}`, {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    assertResponse(response, 303, "setup continuation");
+    if (response.headers.get("location") !== `/operations/admin?type=${type}`) {
+      throw new Error("setup continuation lost the selected monitor type");
+    }
   }
   response = await fetch(`${baseUrl}/operations`, { headers: { cookie } });
   assertResponse(response, 200, "authenticated dashboard");

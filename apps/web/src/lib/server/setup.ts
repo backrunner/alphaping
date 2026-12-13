@@ -41,25 +41,30 @@ async function validSetupToken(submitted: string, expected: string): Promise<boo
   return timingSafeEqual(new Uint8Array(left), new Uint8Array(right));
 }
 
+function setupFieldError(message: string, step: 3 | 4): never {
+  const detail = { message, step };
+  throw error(400, detail);
+}
+
 function normalizeSetupInput(input: SetupInput): SetupInput {
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
   const workspaceName = input.workspaceName.trim();
   const workspaceSlug = input.workspaceSlug.trim();
   if (name.length < 2 || name.length > 80) {
-    throw error(400, "Administrator name must contain 2 to 80 characters");
+    setupFieldError("Administrator name must contain 2 to 80 characters", 3);
   }
   if (email.length < 3 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw error(400, "A valid administrator email address is required");
+    setupFieldError("A valid administrator email address is required", 3);
   }
   if (input.password.length < 12 || input.password.length > 128) {
-    throw error(400, "Password must contain 12 to 128 characters");
+    setupFieldError("Password must contain 12 to 128 characters", 3);
   }
   if (workspaceName.length < 2 || workspaceName.length > 80) {
-    throw error(400, "Workspace name must contain 2 to 80 characters");
+    setupFieldError("Workspace name must contain 2 to 80 characters", 4);
   }
   if (!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(workspaceSlug)) {
-    throw error(400, "Workspace slug is invalid");
+    setupFieldError("Workspace slug is invalid", 4);
   }
   if (!Number.isInteger(input.rawDays) || input.rawDays < 1 || input.rawDays > 90) {
     throw error(400, "Raw retention must be between 1 and 90 days");
