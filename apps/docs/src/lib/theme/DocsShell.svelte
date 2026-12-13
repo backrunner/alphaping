@@ -19,9 +19,9 @@
     <nav><Sidebar items={navigationTree} currentPath={page.routePath} /></nav>
     <div class="ap-sidebar-help">
       <span>{context.t("ap.sidebar.help")}</span>
-      <a href="https://github.com/BackRunner/alphaping/issues"
-        >{context.t("ap.sidebar.feedback")}<ArrowUpRight size={14} /></a
-      >
+      <a href="https://github.com/BackRunner/alphaping/issues">
+        {context.t("ap.sidebar.feedback")}<ArrowUpRight size={14} />
+      </a>
     </div>
   </aside>
   <TableOfContents {page} controller={tocController} {context} />

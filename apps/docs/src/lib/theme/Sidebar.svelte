@@ -23,8 +23,9 @@
                 class="ap-sidebar-link"
                 href={item.path}
                 aria-current={active(item) ? "page" : undefined}
-                >{$theme.t("ap.sidebar.overview")}</a
               >
+                {$theme.t("ap.sidebar.overview")}
+              </a>
             {/if}
             {@render branch(item.children, level + 1)}
           </details>
@@ -32,8 +33,10 @@
           <a
             class="ap-sidebar-link"
             href={item.path}
-            aria-current={active(item) ? "page" : undefined}>{item.title}</a
+            aria-current={active(item) ? "page" : undefined}
           >
+            {item.title}
+          </a>
         {:else}
           <span class="ap-sidebar-label">{item.title}</span>
         {/if}

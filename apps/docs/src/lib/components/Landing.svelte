@@ -36,17 +36,17 @@
       </h1>
       <p class="ap-hero-description">{context.t("ap.hero.description")}</p>
       <div class="ap-actions">
-        <a class="ap-button ap-button-primary" href={href("/docs/start/deployment")}
-          >{context.t("ap.start")}<ArrowRight size={18} /></a
-        >
-        <a class="ap-button ap-button-secondary" href="https://github.com/BackRunner/alphaping"
-          ><CodeXml size={18} />{context.t("ap.source")}</a
-        >
+        <a class="ap-button ap-button-primary" href={href("/docs/start/deployment")}>
+          {context.t("ap.start")}<ArrowRight size={18} />
+        </a>
+        <a class="ap-button ap-button-secondary" href="https://github.com/BackRunner/alphaping">
+          <CodeXml size={18} />{context.t("ap.source")}
+        </a>
       </div>
       <div class="ap-hero-notes">
-        <span><Check size={14} />{context.t("ap.hero.platforms")}</span><span
-          >{context.t("ap.hero.license")}</span
-        >
+        <span><Check size={14} />{context.t("ap.hero.platforms")}</span><span>
+          {context.t("ap.hero.license")}
+        </span>
       </div>
     </div>
     <div class="ap-orbit" aria-hidden="true">
@@ -68,9 +68,9 @@
         <h2 id="preview-title">{context.t("ap.preview.title")}</h2>
         <p>{context.t("ap.preview.description")}</p>
       </div>
-      <a class="ap-text-link" href={href("/docs/guides/status-pages")}
-        >{context.t("ap.preview.link")}<ArrowUpRight size={16} /></a
-      >
+      <a class="ap-text-link" href={href("/docs/guides/status-pages")}>
+        {context.t("ap.preview.link")}<ArrowUpRight size={16} />
+      </a>
     </div>
     <figure class="ap-product-preview">
       <div class="ap-browser-bar">
@@ -127,14 +127,14 @@
     </div>
     <div class="ap-detail-list">
       {#each details as detail (detail.key)}
-        <a href={href(detail.href)}
-          ><detail.icon size={23} strokeWidth={1.75} />
+        <a href={href(detail.href)}>
+          <detail.icon size={23} strokeWidth={1.75} />
           <div>
             <h3>{context.t(`ap.details.${detail.key}.title`)}</h3>
             <p>{context.t(`ap.details.${detail.key}.text`)}</p>
           </div>
-          <ArrowUpRight size={17} /></a
-        >
+          <ArrowUpRight size={17} />
+        </a>
       {/each}
     </div>
   </section>
@@ -144,8 +144,8 @@
       <h2 id="cta-title">{context.t("ap.cta.title")}</h2>
       <p>{context.t("ap.cta.text")}</p>
     </div>
-    <a class="ap-button ap-button-primary" href={href("/docs")}
-      >{context.t("nav.docs")}<ArrowRight size={18} /></a
-    >
+    <a class="ap-button ap-button-primary" href={href("/docs")}>
+      {context.t("nav.docs")}<ArrowRight size={18} />
+    </a>
   </section>
 </div>

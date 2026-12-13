@@ -30,8 +30,9 @@
         <a
           href={href(item.href)}
           aria-current={context.activeNavHref === href(item.href) ? "page" : undefined}
-          >{resolveLocalizedText(item.label, item.labelKey, context)}</a
         >
+          {resolveLocalizedText(item.label, item.labelKey, context)}
+        </a>
       {/each}
     </nav>
     <div class="ap-nav-tools">
@@ -53,16 +54,19 @@
         aria-label={context.t("search.dialog")}
         aria-haspopup="dialog"
         onclick={() => window.dispatchEvent(new Event("svedocs:open-search"))}
-        ><Search size={19} /></button
       >
+        <Search size={19} />
+      </button>
       <LocaleSwitch {context} />
       <ThemeToggle {context} />
       <a
         class="ap-icon-button ap-github"
         href="https://github.com/BackRunner/alphaping"
         aria-label="GitHub"
-        title="GitHub"><CodeXml size={19} /></a
+        title="GitHub"
       >
+        <CodeXml size={19} />
+      </a>
       <button
         class="ap-icon-button ap-menu-button"
         type="button"
@@ -78,9 +82,9 @@
   <div id={mobileMenuId} class="ap-mobile-menu" class:ap-open={mobileMenuOpen}>
     <nav aria-label={context.t("nav.primary")}>
       {#each context.config.theme.nav as item (item.href)}
-        <a href={href(item.href)} onclick={onCloseMobileMenu}
-          >{resolveLocalizedText(item.label, item.labelKey, context)}<ArrowUpRight size={16} /></a
-        >
+        <a href={href(item.href)} onclick={onCloseMobileMenu}>
+          {resolveLocalizedText(item.label, item.labelKey, context)}<ArrowUpRight size={16} />
+        </a>
       {/each}
     </nav>
     {#if context.isDocsPage}

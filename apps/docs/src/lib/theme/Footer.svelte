@@ -7,9 +7,9 @@
 
 <footer class="ap-footer">
   <div class="ap-footer-top">
-    <a class="ap-brand" href={resolveLocalizedHref("/", context)}
-      ><img src="/alphaping.svg" alt="" width="32" height="32" /><span>AlphaPing</span></a
-    >
+    <a class="ap-brand" href={resolveLocalizedHref("/", context)}>
+      <img src="/alphaping.svg" alt="" width="32" height="32" /><span>AlphaPing</span>
+    </a>
     <p>{context.t("ap.footer.description")}</p>
     <nav aria-label={context.t("nav.footer")}>
       <a href={resolveLocalizedHref("/docs", context)}>{context.t("nav.docs")}</a>
@@ -18,8 +18,8 @@
     </nav>
   </div>
   <div class="ap-footer-bottom">
-    <span>{context.t("ap.footer.copyright")}</span><a href="https://github.com/BackRunner/svedocs"
-      >{context.t("ap.footer.built")}</a
-    >
+    <span>{context.t("ap.footer.copyright")}</span><a href="https://github.com/BackRunner/svedocs">
+      {context.t("ap.footer.built")}
+    </a>
   </div>
 </footer>
