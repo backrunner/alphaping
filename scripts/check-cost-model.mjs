@@ -1,4 +1,6 @@
 const MONTH_MINUTES = 43_200;
+const AGENT_HEARTBEAT_INTERVAL_MINUTES = 15;
+const AGENT_HEARTBEAT_WRITES = MONTH_MINUTES / AGENT_HEARTBEAT_INTERVAL_MINUTES;
 const FIVE_MINUTE_BUCKETS = MONTH_MINUTES / 5;
 const HOUR_BUCKETS = MONTH_MINUTES / 60;
 const D1_INCLUDED_WRITES = 50_000_000;
@@ -51,7 +53,7 @@ const R2_ARTIFACT_LIST_OPERATIONS = 2 * HOURLY_RUNS;
 const MACHINE_NON_RAW_STORAGE_GB =
   0.0262 - (REPORTS_PER_MACHINE_7D * TYPICAL_REPORT_BYTES) / 1_000_000_000;
 
-function writesPerMachine() {
+function commonResourceWrites() {
   return (
     MONTH_MINUTES +
     FIVE_MINUTE_BUCKETS +
@@ -62,8 +64,12 @@ function writesPerMachine() {
   );
 }
 
+function writesPerMachine() {
+  return commonResourceWrites() + AGENT_HEARTBEAT_WRITES;
+}
+
 function writesPerCheck() {
-  return writesPerMachine() + FIVE_MINUTE_BUCKETS * 2;
+  return commonResourceWrites() + FIVE_MINUTE_BUCKETS * 2;
 }
 
 function reportBytesForContainers(containersPerMachine) {
@@ -124,28 +130,15 @@ function publicStatusLedger(
     incidentRows * PUBLIC_STATUS_INCIDENT_UPDATES_PER_INCIDENT_LIMIT +
     PUBLIC_STATUS_ANNOUNCEMENT_LIMIT;
   const actualPageCount = Math.max(1, Math.ceil(visibleServices / PUBLIC_STATUS_SERVICE_PAGE_SIZE));
-  let timelineRowsPerRefreshWindow = 0;
-  for (
-    let requestedPage = 1;
-    requestedPage <= PUBLIC_STATUS_MAX_SERVICE_PAGES;
-    requestedPage += 1
-  ) {
-    const actualPage = Math.min(requestedPage, actualPageCount);
-    const pageOffset = (actualPage - 1) * PUBLIC_STATUS_SERVICE_PAGE_SIZE;
-    const servicesOnPage = Math.max(
-      0,
-      Math.min(PUBLIC_STATUS_SERVICE_PAGE_SIZE, visibleServices - pageOffset),
-    );
-    timelineRowsPerRefreshWindow += servicesOnPage * PUBLIC_STATUS_BUCKETS_PER_SERVICE;
-  }
+  const timelineRowsPerRefreshWindow = visibleServices * PUBLIC_STATUS_BUCKETS_PER_SERVICE;
   const boundedEdgeLocations = Math.max(0, Math.floor(activeEdgeLocations));
   const boundedRefreshesPerWindow = Math.max(1, Math.floor(refreshesPerWindow));
   const refreshWindows = (MONTH_MINUTES * 60) / PUBLIC_STATUS_CACHE_TTL_SECONDS;
-  const routeCacheKeys = PUBLIC_STATUS_MAX_SERVICE_PAGES;
+  const routeCacheKeys = actualPageCount;
   const rowsPerRefreshWindow =
     fixedRowsPerProjection * routeCacheKeys + timelineRowsPerRefreshWindow;
-  const liveProjections =
-    refreshWindows * routeCacheKeys * boundedEdgeLocations * boundedRefreshesPerWindow;
+  const requestedWindows = refreshWindows * boundedEdgeLocations * boundedRefreshesPerWindow;
+  const liveProjections = requestedWindows * routeCacheKeys;
   return {
     activeEdgeLocations: boundedEdgeLocations,
     refreshesPerWindow: boundedRefreshesPerWindow,
@@ -153,9 +146,8 @@ function publicStatusLedger(
     fixedRowsPerProjection,
     rowsPerRefreshWindow,
     liveProjections,
-    readRows:
-      rowsPerRefreshWindow * boundedEdgeLocations * boundedRefreshesPerWindow * refreshWindows,
-    workerRequests: liveProjections,
+    readRows: rowsPerRefreshWindow * requestedWindows,
+    workerRequests: PUBLIC_STATUS_MAX_SERVICE_PAGES * requestedWindows,
   };
 }
 
@@ -320,11 +312,11 @@ if (baseline.workersRequests !== 5_703_394 || baseline.durableObjectRequests !==
 }
 if (
   baseline.controlPlaneReads !== 72_811_200 ||
-  baseline.publicStatusRouteCacheKeys !== 8 ||
-  baseline.publicStatusRowsPerRefreshWindow !== 74_288 ||
-  baseline.publicStatusLiveProjections !== 691_200 ||
-  baseline.publicStatusReadRows !== 6_418_483_200 ||
-  baseline.modeledReads !== 6_491_294_400
+  baseline.publicStatusRouteCacheKeys !== 4 ||
+  baseline.publicStatusRowsPerRefreshWindow !== 37_144 ||
+  baseline.publicStatusLiveProjections !== 345_600 ||
+  baseline.publicStatusReadRows !== 3_209_241_600 ||
+  baseline.modeledReads !== 3_282_052_800
 ) {
   throw new Error(`D1 read ledger drifted: ${baseline.modeledReads}`);
 }
@@ -342,10 +334,9 @@ const regionalPublicStatus = estimateScale(100, 100, {
   publicStatusActiveEdgeLocations: 5,
 });
 if (
-  regionalPublicStatus.publicStatusReadRows !== 32_092_416_000 ||
+  regionalPublicStatus.publicStatusReadRows !== 16_046_208_000 ||
   regionalPublicStatus.workersRequests !== 8_468_194 ||
-  regionalPublicStatus.platformOverage < 7.16 ||
-  regionalPublicStatus.platformOverage > 7.17
+  regionalPublicStatus.platformOverage !== 0
 ) {
   throw new Error("regional public status cost ledger drifted");
 }
@@ -353,9 +344,9 @@ const publicStatusRefreshBurst = estimateScale(100, 100, {
   publicStatusRefreshesPerWindow: 2,
 });
 if (
-  publicStatusRefreshBurst.publicStatusReadRows !== 12_836_966_400 ||
+  publicStatusRefreshBurst.publicStatusReadRows !== 6_418_483_200 ||
   publicStatusRefreshBurst.publicStatusWorkerRequests !== 1_382_400 ||
-  publicStatusRefreshBurst.modeledReads !== 12_909_777_600
+  publicStatusRefreshBurst.modeledReads !== 6_491_294_400
 ) {
   throw new Error("public status refresh burst ledger drifted");
 }
@@ -374,7 +365,7 @@ const maximumContainerDensity = estimateScale(100, 100, {
 if (maximumContainerDensity.catalogWrites !== 387_000) {
   throw new Error(`container catalog ledger drifted: ${maximumContainerDensity.catalogWrites}`);
 }
-if (writesPerMachine() !== 156_960 || writesPerCheck() !== 174_240) {
+if (writesPerMachine() !== 159_840 || writesPerCheck() !== 174_240) {
   throw new Error(
     `cost ledger drifted: ${writesPerMachine()} machine / ${writesPerCheck()} check writes`,
   );

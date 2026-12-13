@@ -49,6 +49,10 @@
 - 包含 30 million CPU milliseconds/月，超出 0.02 USD/million CPU-ms。
 - 静态资源请求免费；Worker 发出的 subrequest 不单独计 dynamic request。
 
+### Observability
+
+自 2026-12-01 起，Cloudflare Observability 按账户汇总未压缩的数据摄入量和存储量。Paid 每周期包含 50 GB 摄入和 10 GB-month 存储，超出分别为 0.25 USD/GB 和 0.10 USD/GB-month。Worker 模板采用 10% 采样。日志、追踪和账户内其他服务共享配额，实际开销以 Billable Usage 为准，本页请求和 D1 账本不计入该项。[Cloudflare Observability 定价](https://developers.cloudflare.com/observability/pricing/)
+
 ### D1 Paid
 
 来源：
@@ -91,6 +95,10 @@ one-minute Cron invocations/month       43,200
 
 以保留窗口已填满后的稳态月份计算，因此同时计入 INSERT 和过期 DELETE。
 
+Agent 的控制面心跳按 15 分钟写入一次。版本或已应用配置变更时立即记录，机器详情优先采用同一 Agent 的遥测接收时间。离线检测仍由每分钟的遥测最新态和离线阈值驱动。
+
+公开状态页把超出实际页数的请求映射到最后一页的边缘快照。30 秒的新鲜度适用于分页映射和投影。持续访问全部 8 个入口时，D1 投影数量按实际页数计，Worker 请求仍按入口请求量计。
+
 ### Machine report path
 
 ```text
@@ -100,7 +108,8 @@ machine_latest UPDATE                1,296,000
 agent_replay_state UPDATE            1,296,000
 machine_rollup_5m INSERT + DELETE      518,400
 machine_rollup_1h INSERT + DELETE       43,200
-subtotal                             4,708,800
+agent heartbeat UPDATE                  86,400
+subtotal                             4,795,200
 ```
 
 ### Central check path
@@ -119,14 +128,14 @@ subtotal                             5,227,200
 Agent executor 即使配置 5/10 秒周期，也把同一 check/minute 的 observation 合并到一个 `check_result_blocks_5m` slot，因此 raw/latest/rollup 写入与 60 秒中央检查相同。Agent path 不写 `last_claimed_slot`，上表把所有检查都按更贵的 central path 计算，属于保守上界；任务创建、重指派和 config revision 写入是低频管理写，不随 probe 周期增长。
 
 ```text
-machine/check known rows written     9,936,000/month
+machine/check known rows written    10,022,400/month
 check scheduler cursor writes           86,400/month
 fixed retention/cursor writes           14,400/month
-combined known rows written         10,036,800/month
-25% implementation/retry margin      2,509,200/month
-budgeted total                      12,546,000/month
+combined known rows written         10,123,200/month
+25% implementation/retry margin      2,530,800/month
+budgeted total                      12,654,000/month
 Paid included                       50,000,000/month
-remaining headroom                  37,454,000/month
+remaining headroom                  37,346,000/month
 D1 write overage                          0.00 USD
 ```
 
@@ -176,24 +185,24 @@ Admin settings 的公开资源表使用 50 行 URL-backed keyset pagination，�
 - 一个完整页最多读取 `25 * 289 = 7,225` 个 `status_buckets` rows；289 包含 24 小时的 288 个完整区间和 SQL inclusive boundary 最多一行。
 - machine/service 各最多 200，container 查询考虑 90 项 D1 bind batch 和每批 500 行上限。
 - incident 最多 20 个、每个最多 20 个受影响 service；公开 update 每个 incident 最多读取 20 条候选后全局合并 200 条；announcement 最多 20。
-- 每个活跃 edge location 的 8 个允许 cache key 在每个 30 秒窗口各触发一次 live projection；同一窗口的额外 fresh-cache hit 只增加 Worker request。并发过期造成多次 live projection 时，以 `publicStatusRefreshesPerWindow` 线性放大。
+- 每个活跃 edge location 在每个 30 秒窗口按实际页数触发 live projections；所有 8 个分页入口和额外 fresh-cache hit 仍计入 Worker requests。并发过期造成多次 live projection 时，以 `publicStatusRefreshesPerWindow` 线性放大。
 
 按上述最坏 route-key fanout：
 
 | 规模与持续活跃位置 | Public D1 reads | 全部 D1 reads | Worker requests | 平台 overage，不含 5 USD 基础费/CPU |
 | --- | ---: | ---: | ---: | ---: |
-| 30+30，1 edge location | 2.411b | 2.437b | 2.334m | 0.00 USD |
-| 100+100，1 edge location | 6.418b | 6.491b | 5.660m | 0.00 USD |
-| 100+100，5 edge locations | 32.092b | 32.165b | 8.425m | 7.17 USD |
-| 100+100，20 edge locations | 128.370b | 128.442b | 18.793m | 106.08 USD |
+| 30+30，1 edge location | 0.977b | 1.003b | 2.377m | 0.00 USD |
+| 100+100，1 edge location | 3.209b | 3.282b | 5.703m | 0.00 USD |
+| 100+100，5 edge locations | 16.046b | 16.119b | 8.468m | 0.00 USD |
+| 100+100，20 edge locations | 64.185b | 64.258b | 18.836m | 41.91 USD |
 
-一个 location 的 30+30 模型在一个 30 秒窗口内最多读取 27,908 行，100+100 为 74,288 行；每月各有 86,400 个窗口。这里的 location 是“8 个分页 key 每 30 秒都至少收到一次请求的数据中心”，不是访问者人数。真实流量只访问实际分页时会更低，但跨区域流量、cache expiry burst 或蓄意轮询会更高。发布后必须用 D1 `meta.rows_read` 和 Worker Analytics 分别观测 live projection 与 fresh-cache hit，不能把 5 分钟 fallback TTL 当成全球共享的读取缓存或即时撤销机制。
+一个 location 的 30+30 模型在一个 30 秒窗口内最多读取 11,312 行，100+100 为 37,144 行；每月各有 86,400 个窗口。这里的 location 是“8 个分页 key 每 30 秒都至少收到一次请求的数据中心”，不是访问者人数。真实流量只访问实际分页时会更低，但跨区域流量、cache expiry burst 或蓄意轮询会更高。发布后必须用 D1 `meta.rows_read` 和 Worker Analytics 分别观测 live projection 与 fresh-cache hit，不能把 5 分钟 fallback TTL 当成全球共享的读取缓存或即时撤销机制。
 
 中央检查执行结束后按 check 主键验证 `config_revision,last_claimed_slot`，防止配置替换期间的在途旧结果覆盖 latest；30/100 个每分钟检查分别增加 1.296m/4.32m rows read/月，不增加 Worker request 或稳态 rows written。Agent command delivery 在每个 report 增加一次 `(agent_id,state,not_before)` 有界索引读取，空队列不产生写入。100 台 Agent 按每分钟一个 report 约增加 4.32m rows read/月，仍只占 Paid 25bn included reads 的 0.0173%。Agent 版本合并进既有 `last_seen_at` 更新，不增加稳态 D1 write；只有创建、实际投递和完成命令时才新增低频 writes。
 
 服务状态并发收敛把原有事务外 `check_latest WHERE service_pk` 读取移动到 check latest 条件写之后的同一 D1 batch，并使用单次 `MAX(severity rank)` 扫描；event/service 后续只按现有复合主键点查。它不新增服务集合扫描、Worker request、稳态 service latest/event write 或热表二级索引，因此上述 rows-read/write 基线不变。
 
-机器离线收敛复用 Checks Worker 现有每分钟 Cron，不增加 Worker request。每台每分钟最多读取一条 CONTROL_DB 配置和一条 TELEMETRY_DB latest；100 台增加 8.64m rows read/月。按 100+100 的 dashboard、scheduler、中央 revision fence、Agent path、liveness 和 5m reserve，非公开页控制面合计约 72.68m rows read/月；加入一个持续活跃 edge location 的公开状态页后为 6.491b，占 Paid included reads 的 25.96%。离线/恢复只在状态转换时写 latest/event，低频写入由 25% margin 覆盖。
+机器离线收敛复用 Checks Worker 现有每分钟 Cron，不增加 Worker request。每台每分钟最多读取一条 CONTROL_DB 配置和一条 TELEMETRY_DB latest；100 台增加 8.64m rows read/月。按 100+100 的 dashboard、scheduler、中央 revision fence、Agent path、liveness 和 5m reserve，非公开页控制面（含通知）合计约 72.81m rows read/月；加入一个持续活跃 edge location 的公开状态页后为 3.282b，占 Paid included reads 的 13.13%。离线/恢复只在状态转换时写 latest/event，低频写入由 25% margin 覆盖。
 
 `service_state_sync_jobs` 复用 Checks Worker 的既有每分钟 Cron，不增加 Worker request。每次 check target/policy/delete/maintenance mutation 写一个按 check 或 service 合并的 CONTROL_DB job，并在 15 分钟保护窗内重复重放；扫描和处理每轮上限 50，每次尝试在同一行更新 `next_attempt_at,last_attempted_at` 以轮转积压。长维护窗口在保护窗成功收敛后休眠到结束时间，不产生窗口全程的每分钟写入。该负载只随人工配置 mutation 产生，不随 report/check 周期增长，因此不进入稳态账本，由 25% 配置/重试 margin 覆盖。
 
@@ -271,7 +280,7 @@ Cloudflare 对 DO 入站 WebSocket 消息按 20:1 折算 request；WebSocket upg
 
 | 方案 | 30 machines + 30 checks | 100 machines + 100 checks |
 | --- | ---: | ---: |
-| 按需 10s Live Hub + 60s durable D1 writes | 10.037m | 33.221m |
+| 按需 10s Live Hub + 60s durable D1 writes | 10.123m | 33.509m |
 | 每 10s 全部 durable D1 writes | 28.858m | 96.192m |
 | 每 10s 全部 durable 的估算总费 | 约 5.24 USD | 至少 58.20 USD，未计 storage |
 
@@ -319,7 +328,7 @@ Cloudflare 对 DO 入站 WebSocket 消息按 20:1 折算 request；WebSocket upg
 | Live Durable Object | 0.00 USD |
 | **预计总额** | **5.00 USD/month** |
 
-这是在一个 edge location 持续访问全部 8 个公开状态分页 key 的保守模型下，不影响在线查询、Agent 可靠补报、服务检查和一年历史图表的最低可持续方案。30+30 的公开页及控制面总 D1 reads 约 2.437b/月，仍在 25b included 内。Free 计划每日只有 100,000 D1 rows written，与本项目约 331,200 known rows written/day 不兼容，不能作为 30 台生产方案。
+这是在一个 edge location 持续访问全部 8 个公开状态分页 key 的保守模型下，不影响在线查询、Agent 可靠补报、服务检查和一年历史图表的最低可持续方案。30+30 的公开页及控制面总 D1 reads 约 1.003b/月，仍在 25b included 内。Free 计划每日只有 100,000 D1 rows written，与本项目约 337,440 known rows written/day 不兼容，不能作为 30 台生产方案。
 
 ## 9. 其他方案的同规模价格
 
@@ -354,7 +363,7 @@ Durable Object 对比只计 request：
 
 | 新增资源 | D1 known writes/月 | Worker requests/月 | 目标 storage |
 | --- | ---: | ---: | ---: |
-| 1 台 60s report machine | 156,960 | 43,200 | 约 26.2 MB |
+| 1 台 60s report machine | 159,840 | 43,200 | 约 26.2 MB |
 | 1 个 60s centralized check | 174,240 | 0 | 约 11.6 MB |
 
 中央 check 的 outbound `fetch`/TCP 是同一 Cron invocation 的 subrequest，因此不增加 Workers request 计费，但会增加 CPU 和 D1 rows。上表 storage 要求：
@@ -412,7 +421,7 @@ total target                           4.284 GB
 storage overage                         0.00 USD
 ```
 
-结论：按上述 payload/rollup 预算、CPU 目标、5 个 machine detail session 每天可见 8 小时，并让全部 8 个公开状态分页 key 在一个 edge location 持续活跃，**100 台机器 + 100 个每分钟服务检查仍可完整覆盖在 5 USD Workers Paid included usage 内**。5 个持续活跃 location 会让 D1 read overage 增至约 7.17 USD/月；20 个 location 的平台 overage 约 106.08 USD/月，因此 5 USD 结论不能外推到全球持续流量。即使 100 个 topic 每天都持续可见 8 小时，DO request overage 也约为 0.0697 USD；若 CPU 只达到保守基准，再增加约 0.4512 USD/月。这些结论必须由实际 Worker/DO 基准、D1 page size fixture 和公开页 edge 分布验证。
+结论：按上述 payload/rollup 预算、CPU 目标、5 个 machine detail session 每天可见 8 小时，并让全部 8 个公开状态分页 key 在一个 edge location 持续活跃，**100 台机器 + 100 个每分钟服务检查仍可完整覆盖在 5 USD Workers Paid included usage 内**。5 个持续活跃 location 仍低于 D1 read included usage；20 个 location 的平台 overage 约 41.91 USD/月，不含 CPU，因此 5 USD 结论不能外推到全球持续流量。即使 100 个 topic 每天都持续可见 8 小时，DO request overage 也约为 0.0697 USD；若 CPU 只达到保守基准，再增加约 0.4512 USD/月。这些结论必须由实际 Worker/DO 基准、D1 page size fixture 和公开页 edge 分布验证。
 
 ### 容器密度的存储拐点
 
@@ -432,7 +441,7 @@ D1 storage overage at 0.75 USD/GB       4.1048 USD/month
 
 这个极端档位的总费约为 9.10 USD/月，加上保守 CPU 约为 9.56 USD/月；同时单 TELEMETRY_DB 会在到达硬上限前触发 8 GB 分片门槛。产品必须在预测接近该档位时缩短 raw retention、限制单机高频容器数或按 workspace/resource hash 分片，不能等到 D1 10 GB 硬上限。
 
-即使按每台 64 个容器每天发生一次完整 catalog 变化，100 台每月最多约增加 387,000 CONTROL_DB logical writes（每次最多 64 upsert、soft-delete sweep 更新 64 行，再更新一次 machine digest），仍被 100+100 的 8.30m 写入 margin 覆盖。catalog report 相比常规 report 的额外存储上限约 24.6 MB/月，不改变上述价格档位。
+即使按每台 64 个容器每天发生一次完整 catalog 变化，100 台每月最多约增加 387,000 CONTROL_DB logical writes（每次最多 64 upsert、soft-delete sweep 更新 64 行，再更新一次 machine digest），仍被 100+100 的 8.41m 写入 margin 覆盖。catalog report 相比常规 report 的额外存储上限约 24.6 MB/月，不改变上述价格档位。
 
 ### 更大规模
 
@@ -440,13 +449,13 @@ D1 storage overage at 0.75 USD/GB       4.1048 USD/month
 
 | Machines + checks | D1 known writes | Requests | Target storage | 估算总费 |
 | --- | ---: | ---: | ---: | ---: |
-| 30 + 30 | 10.037m | 2.33m | 约 1.63 GB | 5.00 USD |
-| 100 + 100 | 33.221m | 5.66m | 约 4.28 GB | 5.00-5.45 USD |
-| 150 + 150 | 49.781m | 8.04m | 约 6.17 GB | 约 19.09 USD，含 25% write margin 与保守 CPU |
-| 200 + 200 | 66.341m | 10.41m | 约 8.06 GB | 约 41.85 USD，含 25% write margin、请求与保守 CPU |
-| 300 + 300 | 99.461m | 15.16m | 约 11.84 GB | 约 88.63 USD，含 25% write margin、请求与保守 CPU |
+| 30 + 30 | 10.198m | 2.377m | 约 1.63 GB | 5.00 USD |
+| 100 + 100 | 33.656m | 5.703m | 约 4.28 GB | 5.00-5.45 USD |
+| 150 + 150 | 50.412m | 8.079m | 约 6.17 GB | 约 19.87 USD，含 25% write margin 与保守 CPU |
+| 200 + 200 | 67.168m | 10.455m | 约 8.06 GB | 约 42.78 USD，含 25% write margin、请求与保守 CPU |
+| 300 + 300 | 100.680m | 15.207m | 约 11.84 GB | 约 90.10 USD，含 25% write margin、请求与保守 CPU |
 
-增长最终由 D1 rows written 主导，大约在 100+100 之后开始逼近 included 边界。每台 60 秒 machine report 将已知月写入增加 156,960；每个 60 秒 centralized check 因增加可直接查询的 5 分钟 service status bucket，将已知月写入增加 174,240。将 interval 从 60 秒改为 300 秒时，该 check 的执行、CPU 和主要写入约降为五分之一。
+增长最终由 D1 rows written 主导，大约在 100+100 之后开始逼近 included 边界。每台 60 秒 machine report 将已知月写入增加 159,840；每个 60 秒 centralized check 因增加可直接查询的 5 分钟 service status bucket，将已知月写入增加 174,240。将 interval 从 60 秒改为 300 秒时，该 check 的执行、CPU 和主要写入约降为五分之一。
 
 ## 11. 性能和扩展门槛
 
@@ -461,7 +470,7 @@ D1 storage overage at 0.75 USD/GB       4.1048 USD/month
 - 单库持续出现 D1 overloaded、存储达 8 GB 或预测含 margin 的月写入超 40 million 时，启动按 workspace/resource hash 分片评估。分片提升容量和并发，但不会重置账户级 included usage。
 - 需要子分钟中央调度时才评估 Durable Objects alarms；一分钟以下 ICMP/HTTP/TCP 优先由 Agent 执行。
 - 10 秒 live update 由 Durable Objects WebSocket Hibernation 提供；D1 始终是 60 秒 durable latest/history 的权威回退。
-- 公开状态页 Cache API 是 per-data-center 缓存。100+100 在 5 个持续活跃 edge location 时已经产生约 7.17 USD D1 read overage；观测到更多 location、30 秒窗口内重复 live projection 或持续访问多个分页 key 时，必须提高 freshness TTL、合并分页快照刷新或引入可验证的全局 single-flight，不能假设 Cache API 自动跨区域去重。不能为了节省读取成本再次把 stale fallback 放宽到小时级，因为那会扩大公开策略撤销窗口。
+- 公开状态页 Cache API 是 per-data-center 缓存。100+100 在 20 个持续活跃 edge location 时预计产生约 39.26 USD D1 read overage；观测到更多 location、30 秒窗口内重复 live projection 或持续访问多个分页 key 时，必须提高 freshness TTL、合并分页快照刷新或引入可验证的全局 single-flight，不能假设 Cache API 自动跨区域去重。不能为了节省读取成本再次把 stale fallback 放宽到小时级，因为那会扩大公开策略撤销窗口。
 - 系统默认将“含 25% margin 的预测 D1 writes”软上限设为 40 million/月。超出前管理界面必须要求调 check/report 周期、关闭不需要的高分辨率 rollup，或显式接受 overage。单纯缩短保留期只降低 storage，稳态 INSERT/DELETE 频率不会下降。
 
 ## 12. 上线前成本验证
