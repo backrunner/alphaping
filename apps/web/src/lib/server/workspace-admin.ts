@@ -79,12 +79,20 @@ export async function requireWorkspaceResource(
   resourceType: WorkspaceResourceType,
   resourceId: string,
 ): Promise<void> {
-  const table =
-    resourceType === "machine"
-      ? "machines"
-      : resourceType === "service"
-        ? "services"
-        : "containers";
+  if (resourceType === "container") {
+    const container = await db
+      .prepare(
+        `SELECT 1 AS present FROM containers c
+         JOIN machines m
+           ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+         WHERE c.id = ? AND c.workspace_id = ? AND c.deleted_at IS NULL`,
+      )
+      .bind(resourceId, workspaceId)
+      .first<{ present: number }>();
+    if (!container) throw error(404, "Resource not found");
+    return;
+  }
+  const table = resourceType === "machine" ? "machines" : "services";
   const resource = await db
     .prepare(
       `SELECT 1 AS present FROM ${table} WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,

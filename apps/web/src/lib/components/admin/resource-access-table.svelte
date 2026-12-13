@@ -11,16 +11,21 @@
 
   let {
     members,
+    selectableMembers,
     selectedMemberId,
     resources,
     pagination,
   }: {
     members: readonly WorkspaceAccessMember[];
+    selectableMembers?: readonly WorkspaceAccessMember[];
     selectedMemberId: string | null;
     resources: readonly WorkspaceAccessResource[];
     pagination: WorkspaceAccessPagination;
   } = $props();
-  const selectable = $derived(members.filter((member) => member.role === "member"));
+  const selectable = $derived(
+    selectableMembers ??
+      members.filter((member) => member.role === "member" && member.status === "active"),
+  );
 
   function memberHref(memberId: string): string {
     const params = new SvelteURLSearchParams(page.url.searchParams.toString());
@@ -46,30 +51,32 @@
       <p>Explicit permissions for normal users</p>
     </div>
     {#if selectable.length > 0}
-      <label
-        ><span>Member</span><select
+      <label>
+        <span>Member</span><select
           onchange={(event) => location.assign(memberHref(event.currentTarget.value))}
         >
           {#each selectable as member (member.id)}<option
               value={member.id}
-              selected={member.id === selectedMemberId}>{member.name}</option
-            >{/each}
-        </select></label
-      >
+              selected={member.id === selectedMemberId}
+            >
+              {member.name}
+            </option>{/each}
+        </select>
+      </label>
     {/if}
   </header>
 
   {#if !selectedMemberId}
     <div class="empty">
-      <ShieldCheck size={18} /><strong>No member accounts</strong><span
-        >Invite a member before assigning resource access.</span
-      >
+      <ShieldCheck size={18} /><strong>No member accounts</strong><span>
+        Invite a member before assigning resource access.
+      </span>
     </div>
   {:else if resources.length === 0}
     <div class="empty">
-      <ShieldCheck size={18} /><strong>No resources</strong><span
-        >Add a machine or service first.</span
-      >
+      <ShieldCheck size={18} /><strong>No resources</strong><span>
+        Add a machine or service first.
+      </span>
     </div>
   {:else}
     <div class="table-wrap">
@@ -85,25 +92,26 @@
                   <input type="hidden" name="memberId" value={selectedMemberId} />
                   <input type="hidden" name="resourceType" value={resource.type} />
                   <input type="hidden" name="resourceId" value={resource.id} />
-                  <label class="permission"
-                    ><span>Permission</span><select
+                  <label class="permission">
+                    <span>Permission</span><select
                       name="permission"
                       aria-label={`Permission for ${resource.name}`}
                     >
-                      <option value="none" selected={resource.permission === "none"}
-                        >No access</option
-                      >
+                      <option value="none" selected={resource.permission === "none"}>
+                        No access
+                      </option>
                       <option value="view" selected={resource.permission === "view"}>View</option>
-                      <option value="manage" selected={resource.permission === "manage"}
-                        >Manage</option
-                      >
-                      <option value="deny" selected={resource.permission === "deny"}
-                        >Explicit deny</option
-                      >
-                    </select></label
-                  >
-                  <button aria-label={`Save access for ${resource.name}`}><Save size={14} /></button
-                  >
+                      <option value="manage" selected={resource.permission === "manage"}>
+                        Manage
+                      </option>
+                      <option value="deny" selected={resource.permission === "deny"}>
+                        Explicit deny
+                      </option>
+                    </select>
+                  </label>
+                  <button aria-label={`Save access for ${resource.name}`}>
+                    <Save size={14} />
+                  </button>
                 </form>
               </td>
             </tr>

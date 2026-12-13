@@ -152,8 +152,10 @@ export async function loadWorkspaceSettingsPanel(
            SELECT 'service' AS resource_type, id AS resource_id, name FROM services
            WHERE workspace_id = ? AND deleted_at IS NULL
            UNION ALL
-           SELECT 'container' AS resource_type, id AS resource_id, name FROM containers
-           WHERE workspace_id = ? AND deleted_at IS NULL
+           SELECT 'container' AS resource_type, c.id AS resource_id, c.name FROM containers c
+           JOIN machines m
+             ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+           WHERE c.workspace_id = ? AND c.deleted_at IS NULL
          ) r
          LEFT JOIN resource_public_policies p
            ON p.workspace_id = ? AND p.resource_type = r.resource_type AND p.resource_id = r.resource_id
@@ -189,8 +191,10 @@ export async function loadWorkspaceSettingsPanel(
               WHERE workspace_id = ? AND deleted_at IS NULL LIMIT ?
             )) AS machines,
            (SELECT COUNT(*) FROM (
-              SELECT 1 FROM check_configs
-              WHERE workspace_id = ? AND enabled = 1 LIMIT ?
+              SELECT 1 FROM check_configs c
+              JOIN services s
+                ON s.id = c.service_id AND s.workspace_id = c.workspace_id AND s.deleted_at IS NULL
+              WHERE c.workspace_id = ? AND c.enabled = 1 LIMIT ?
             )) AS checks`,
       )
       .bind(
@@ -340,6 +344,14 @@ export async function updateResourcePublicPolicy(
     WHERE actor.workspace_id = ? AND actor.user_id = ?
       AND actor.role = 'admin' AND actor.status = 'active'
   )`;
+  const resourceExistsSql =
+    input.resourceType === "container"
+      ? `SELECT 1 FROM containers c
+         JOIN machines m
+           ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+         WHERE c.id = ? AND c.workspace_id = ? AND c.deleted_at IS NULL`
+      : `SELECT 1 FROM ${resourceTable} resource
+         WHERE resource.id = ? AND resource.workspace_id = ? AND resource.deleted_at IS NULL`;
   const statements: D1PreparedStatement[] = [
     db
       .prepare(
@@ -347,10 +359,7 @@ export async function updateResourcePublicPolicy(
           (workspace_id, resource_type, resource_id, effect, projection_profile, updated_at)
          SELECT ?, ?, ?, ?, ?, ?
          WHERE ${authorizationSql}
-           AND EXISTS (
-             SELECT 1 FROM ${resourceTable} resource
-             WHERE resource.id = ? AND resource.workspace_id = ? AND resource.deleted_at IS NULL
-           )
+           AND EXISTS (${resourceExistsSql})
          ON CONFLICT(workspace_id, resource_type, resource_id) DO UPDATE SET
            effect = excluded.effect, projection_profile = excluded.projection_profile,
            updated_at = excluded.updated_at`,

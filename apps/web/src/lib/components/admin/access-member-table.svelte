@@ -61,29 +61,29 @@
   </header>
 
   <form class="invite-form" method="POST" action="?/invite">
-    <label
-      ><span>Email</span><input
+    <label>
+      <span>Email</span><input
         type="email"
         name="email"
         required
         maxlength="254"
         autocomplete="off"
-      /></label
-    >
-    <label
-      ><span>Role</span><select name="role"
-        ><option value="member">Member</option><option value="admin">Administrator</option></select
-      ></label
-    >
+      />
+    </label>
+    <label>
+      <span>Role</span><select name="role">
+        <option value="member">Member</option><option value="admin">Administrator</option>
+      </select>
+    </label>
     <Button type="submit"><UserPlus size={14} />Invite</Button>
   </form>
 
   {#if invitationUrl}
     <div class="invite-result" aria-live="polite">
       <div>
-        <strong>Invitation ready</strong><span
-          >Expires {new Date(invitationExpiresAt ?? 0).toLocaleString()}</span
-        >
+        <strong>Invitation ready</strong><span>
+          Expires {new Date(invitationExpiresAt ?? 0).toLocaleString()}
+        </span>
       </div>
       <input
         class="invitation-link"
@@ -92,9 +92,9 @@
         value={invitationUrl}
         onclick={(event) => event.currentTarget.select()}
       />
-      <Button variant="secondary" onclick={copyInvitation}
-        ><Copy size={14} />{copied ? "Copied" : "Copy"}</Button
-      >
+      <Button variant="secondary" onclick={copyInvitation}>
+        <Copy size={14} />{copied ? "Copied" : "Copy"}
+      </Button>
       {#if copyError}<p class="copy-error" role="status">
           Copy is unavailable. Select the invitation link to copy it manually.
         </p>{/if}
@@ -107,16 +107,16 @@
       <tbody>
         {#each members as member (member.id)}
           <tr>
-            <td
-              ><strong>{member.name}</strong><span
-                >{member.email}{member.current ? " · you" : ""}</span
-              ></td
-            >
+            <td>
+              <strong>{member.name}</strong><span>
+                {member.email}{member.current ? " · you" : ""}
+              </span>
+            </td>
             <td>
               <form class="member-form" method="POST" action="?/membership">
                 <input type="hidden" name="memberId" value={member.id} />
-                <label
-                  ><span>Role</span>
+                <label>
+                  <span>Role</span>
                   <select
                     name="role"
                     aria-label={`Role for ${member.name}`}
@@ -126,24 +126,26 @@
                     <option value="member" selected={member.role === "member"}>Member</option>
                   </select>
                 </label>
-                <label
-                  ><span>Status</span>
+                <label>
+                  <span>Status</span>
                   <select
                     name="status"
                     aria-label={`Status for ${member.name}`}
                     disabled={member.current}
                   >
                     <option value="active" selected={member.status === "active"}>Active</option>
-                    <option value="suspended" selected={member.status === "suspended"}
-                      >Suspended</option
-                    >
+                    <option value="suspended" selected={member.status === "suspended"}>
+                      Suspended
+                    </option>
                   </select>
                 </label>
                 <button
                   class="icon-action"
                   aria-label={`Save ${member.name}`}
-                  disabled={member.current}><Save size={14} /></button
+                  disabled={member.current}
                 >
+                  <Save size={14} />
+                </button>
               </form>
             </td>
           </tr>
@@ -155,15 +157,15 @@
   {#if memberPagination.pages > 1}
     <nav class="pagination" aria-label="Workspace member pages">
       {#if memberPagination.page > 1}
-        <a href={paginationHref("memberPage", memberPagination.page - 1)}
-          ><ChevronLeft size={13} />Previous</a
-        >
+        <a href={paginationHref("memberPage", memberPagination.page - 1)}>
+          <ChevronLeft size={13} />Previous
+        </a>
       {:else}<span><ChevronLeft size={13} />Previous</span>{/if}
       <strong>Page {memberPagination.page} of {memberPagination.pages}</strong>
       {#if memberPagination.page < memberPagination.pages}
-        <a href={paginationHref("memberPage", memberPagination.page + 1)}
-          >Next<ChevronRight size={13} /></a
-        >
+        <a href={paginationHref("memberPage", memberPagination.page + 1)}>
+          Next<ChevronRight size={13} />
+        </a>
       {:else}<span>Next<ChevronRight size={13} /></span>{/if}
     </nav>
   {/if}
@@ -178,32 +180,32 @@
       {#each invitations as invitation (invitation.id)}
         <div class="pending__row">
           <div>
-            <strong>{invitation.email}</strong><span
-              >{invitation.role} · {invitation.expired
+            <strong>{invitation.email}</strong><span>
+              {invitation.role} · {invitation.expired
                 ? "expired"
-                : `expires ${new Date(invitation.expiresAt).toLocaleDateString()}`}</span
-            >
+                : `expires ${new Date(invitation.expiresAt).toLocaleDateString()}`}
+            </span>
           </div>
           <form method="POST" action="?/revokeInvite">
             <input type="hidden" name="invitationId" value={invitation.id} />
-            <button class="icon-action" aria-label={`Revoke invitation for ${invitation.email}`}
-              ><RotateCcw size={14} /></button
-            >
+            <button class="icon-action" aria-label={`Revoke invitation for ${invitation.email}`}>
+              <RotateCcw size={14} />
+            </button>
           </form>
         </div>
       {/each}
       {#if invitationPagination.pages > 1}
         <nav class="pagination" aria-label="Pending invitation pages">
           {#if invitationPagination.page > 1}
-            <a href={paginationHref("invitationPage", invitationPagination.page - 1)}
-              ><ChevronLeft size={13} />Previous</a
-            >
+            <a href={paginationHref("invitationPage", invitationPagination.page - 1)}>
+              <ChevronLeft size={13} />Previous
+            </a>
           {:else}<span><ChevronLeft size={13} />Previous</span>{/if}
           <strong>Page {invitationPagination.page} of {invitationPagination.pages}</strong>
           {#if invitationPagination.page < invitationPagination.pages}
-            <a href={paginationHref("invitationPage", invitationPagination.page + 1)}
-              >Next<ChevronRight size={13} /></a
-            >
+            <a href={paginationHref("invitationPage", invitationPagination.page + 1)}>
+              Next<ChevronRight size={13} />
+            </a>
           {:else}<span>Next<ChevronRight size={13} /></span>{/if}
         </nav>
       {/if}

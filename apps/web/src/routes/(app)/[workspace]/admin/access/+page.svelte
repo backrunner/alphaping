@@ -23,6 +23,7 @@
   />
   <ResourceAccessTable
     members={data.access.members}
+    selectableMembers={data.access.selectableMembers}
     selectedMemberId={data.access.selectedMemberId}
     resources={data.access.resources}
     pagination={data.access.resourcePagination}

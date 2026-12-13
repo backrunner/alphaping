@@ -221,11 +221,13 @@ export async function appendIncidentUpdate(
   if (!incident) throw error(404, "Incident not found");
   const resources = await db
     .prepare(
-      `SELECT resource_id FROM incident_resources
-     WHERE incident_id = ? AND resource_type = 'service'
-     LIMIT ${MAX_INCIDENT_SERVICES + 1}`,
+      `SELECT ir.resource_id FROM incident_resources ir
+       JOIN services s
+         ON s.id = ir.resource_id AND s.workspace_id = ? AND s.deleted_at IS NULL
+       WHERE ir.incident_id = ? AND ir.resource_type = 'service'
+       LIMIT ${MAX_INCIDENT_SERVICES + 1}`,
     )
-    .bind(incidentId)
+    .bind(access.workspaceId, incidentId)
     .all<IncidentResourceRow>();
   if (resources.results.length > MAX_INCIDENT_SERVICES) {
     throw error(503, "Incident resource scope exceeds the supported limit");

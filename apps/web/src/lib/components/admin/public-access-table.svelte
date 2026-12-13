@@ -53,49 +53,49 @@
       <h2 id="visibility-title">Dashboard visibility</h2>
       <p>Default workspace dashboard</p>
     </div>
-    {#if visibility === "public"}<a href={`/status/${workspace}`} target="_blank" rel="noreferrer"
-        >Open status page <ExternalLink size={12} /></a
-      >{/if}
+    {#if visibility === "public"}<a href={`/status/${workspace}`} target="_blank" rel="noreferrer">
+        Open status page <ExternalLink size={12} />
+      </a>{/if}
   </header>
   <form class="visibility-form" method="POST" action={actionHref("visibility")}>
-    <label
-      ><input
+    <label>
+      <input
         type="radio"
         name="visibility"
         value="private"
         checked={visibility === "private"}
-      /><span><strong>Private</strong><small>Workspace members only</small></span></label
-    >
-    <label
-      ><input
+      /><span><strong>Private</strong><small>Workspace members only</small></span>
+    </label>
+    <label>
+      <input
         type="radio"
         name="visibility"
         value="authenticated"
         checked={visibility === "authenticated"}
-      /><span><strong>Authenticated</strong><small>Signed-in users with grants</small></span></label
-    >
-    <label
-      ><input
+      /><span><strong>Authenticated</strong><small>Signed-in users with grants</small></span>
+    </label>
+    <label>
+      <input
         type="radio"
         name="visibility"
         value="public"
         checked={visibility === "public"}
-      /><span><strong>Public</strong><small>Explicitly allowed resources</small></span></label
-    >
+      /><span><strong>Public</strong><small>Explicitly allowed resources</small></span>
+    </label>
     <Button type="submit" variant="secondary"><Save size={14} />Save visibility</Button>
   </form>
 
   <div class="resource-heading">
     <h3>Public resources</h3>
-    <span
-      >{resources.filter((resource) => resource.effect === "allow").length} visible on this page</span
-    >
+    <span>
+      {resources.filter((resource) => resource.effect === "allow").length} visible on this page
+    </span>
   </div>
   {#if resources.length === 0}
     <div class="empty" role="status">
-      <ShieldCheck size={18} /><strong>No resources on this page</strong><span
-        >The resource list changed or this page is empty.</span
-      >
+      <ShieldCheck size={18} /><strong>No resources on this page</strong><span>
+        The resource list changed or this page is empty.
+      </span>
     </div>
   {:else}
     <div class="table-wrap">
@@ -110,27 +110,27 @@
                 <form method="POST" action={actionHref("publicResource")}>
                   <input type="hidden" name="resourceId" value={resource.id} />
                   <input type="hidden" name="resourceType" value={resource.type} />
-                  <label
-                    ><span>Guest access</span>
+                  <label>
+                    <span>Guest access</span>
                     <select name="effect" aria-label={`Guest access for ${resource.name}`}>
                       <option value="deny" selected={resource.effect === "deny"}>Hidden</option>
                       <option value="allow" selected={resource.effect === "allow"}>Visible</option>
                     </select>
                   </label>
-                  <label
-                    ><span>Projection</span>
+                  <label>
+                    <span>Projection</span>
                     <select name="projectionProfile" aria-label={`Projection for ${resource.name}`}>
-                      <option value="summary" selected={resource.projectionProfile === "summary"}
-                        >Summary</option
-                      >
-                      <option value="detailed" selected={resource.projectionProfile === "detailed"}
-                        >Detailed</option
-                      >
+                      <option value="summary" selected={resource.projectionProfile === "summary"}>
+                        Summary
+                      </option>
+                      <option value="detailed" selected={resource.projectionProfile === "detailed"}>
+                        Detailed
+                      </option>
                     </select>
                   </label>
-                  <button aria-label={`Save public access for ${resource.name}`} type="submit"
-                    ><Save size={14} /></button
-                  >
+                  <button aria-label={`Save public access for ${resource.name}`} type="submit">
+                    <Save size={14} />
+                  </button>
                 </form>
               </td>
             </tr>
@@ -142,15 +142,15 @@
   {#if resourcePagination.previousCursor || resourcePagination.nextCursor}
     <nav class="pagination" aria-label="Public resource pages">
       {#if resourcePagination.previousCursor}
-        <a href={paginationHref(resourcePagination.previousCursor, "before")}
-          ><ChevronLeft size={13} />Previous</a
-        >
+        <a href={paginationHref(resourcePagination.previousCursor, "before")}>
+          <ChevronLeft size={13} />Previous
+        </a>
       {:else}<span><ChevronLeft size={13} />Previous</span>{/if}
       <strong>Showing {resources.length} resources</strong>
       {#if resourcePagination.nextCursor}
-        <a href={paginationHref(resourcePagination.nextCursor, "after")}
-          >Next<ChevronRight size={13} /></a
-        >
+        <a href={paginationHref(resourcePagination.nextCursor, "after")}>
+          Next<ChevronRight size={13} />
+        </a>
       {:else}<span>Next<ChevronRight size={13} /></span>{/if}
     </nav>
   {/if}

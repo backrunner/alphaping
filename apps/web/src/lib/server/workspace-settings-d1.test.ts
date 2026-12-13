@@ -66,12 +66,14 @@ beforeEach(async () => {
     ),
     database.prepare(
       `CREATE TABLE containers (
-        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL, deleted_at INTEGER
+        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, machine_id TEXT NOT NULL,
+        name TEXT NOT NULL, deleted_at INTEGER
       )`,
     ),
     database.prepare(
       `CREATE TABLE check_configs (
-        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, enabled INTEGER NOT NULL
+        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, service_id TEXT NOT NULL,
+        enabled INTEGER NOT NULL
       )`,
     ),
     database.prepare(
@@ -241,23 +243,60 @@ describe("workspace public resource pagination", () => {
 
 describe("workspace storage estimate bounds", () => {
   it("marks estimates as minimums after the modeled resource limit", async () => {
-    await database
-      .prepare(
+    await database.batch([
+      database.prepare(
+        `INSERT INTO services VALUES ('service-1', 'workspace-1', 'API', NULL),
+                                     ('service-deleted', 'workspace-1', 'Old API', 10)`,
+      ),
+      database.prepare(
+        `INSERT INTO machines VALUES ('machine-deleted', 'workspace-1', 'Deleted Edge', 10)`,
+      ),
+      database.prepare(
+        `INSERT INTO containers VALUES
+          ('container-active', 'workspace-1', 'machine-1', 'web', NULL),
+          ('container-orphaned', 'workspace-1', 'machine-deleted', 'old-web', NULL)`,
+      ),
+      database.prepare(
+        `INSERT INTO check_configs (id, workspace_id, service_id, enabled)
+         VALUES ('check-deleted-service', 'workspace-1', 'service-deleted', 1)`,
+      ),
+      database.prepare(
         `WITH RECURSIVE sequence(value) AS (
            SELECT 1 UNION ALL SELECT value + 1 FROM sequence WHERE value < 1001
          )
-         INSERT INTO check_configs (id, workspace_id, enabled)
-         SELECT printf('check-%04d', value), 'workspace-1', 1 FROM sequence`,
-      )
-      .run();
+         INSERT INTO check_configs (id, workspace_id, service_id, enabled)
+         SELECT printf('check-%04d', value), 'workspace-1', 'service-1', 1 FROM sequence`,
+      ),
+    ]);
 
     const panel = await loadWorkspaceSettingsPanel(database, "operations", "admin-1");
+    expect(panel.resources.map((resource) => resource.id)).toContain("container-active");
+    expect(panel.resources.map((resource) => resource.id)).not.toContain("container-orphaned");
+    await expect(
+      updateResourcePublicPolicy(database, "operations", "admin-1", {
+        resourceType: "container",
+        resourceId: "container-orphaned",
+        effect: "allow",
+        projectionProfile: "summary",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
     expect(panel.estimatedStorageCapped).toBe(true);
     expect(panel.estimatedStorageGb).toBe(
       estimateTelemetryStorageGb({
         machineCount: 1,
         checkCount: 1_000,
         retention: panel.retention,
+      }),
+    );
+
+    await database.prepare(`UPDATE services SET deleted_at = 20 WHERE id = 'service-1'`).run();
+    const afterDelete = await loadWorkspaceSettingsPanel(database, "operations", "admin-1");
+    expect(afterDelete.estimatedStorageCapped).toBe(false);
+    expect(afterDelete.estimatedStorageGb).toBe(
+      estimateTelemetryStorageGb({
+        machineCount: 1,
+        checkCount: 0,
+        retention: afterDelete.retention,
       }),
     );
   });

@@ -39,6 +39,7 @@ beforeEach(async () => {
       `CREATE TABLE containers (
         id TEXT PRIMARY KEY,
         workspace_id TEXT NOT NULL,
+        machine_id TEXT NOT NULL,
         name TEXT NOT NULL,
         deleted_at INTEGER
       )`,
@@ -323,5 +324,44 @@ describe("workspace access pagination", () => {
       name: "Machine 220",
       permission: "manage",
     });
+
+    const offPageMember = await loadWorkspaceAccessPanel(database, "operations", "admin-a", {
+      memberId: "member-120",
+      memberPage: 1,
+      resourcePage: 5,
+      now: 1_000,
+    });
+    expect(offPageMember.selectedMemberId).toBe("member-120");
+    expect(offPageMember.selectableMembers.some((member) => member.id === "member-120")).toBe(true);
+    expect(offPageMember.resources).toContainEqual({
+      id: "machine-220",
+      type: "machine",
+      name: "Machine 220",
+      permission: "manage",
+    });
+
+    await database.batch([
+      database.prepare(`INSERT INTO machines VALUES ('machine-deleted', 'workspace-1', 'Old', 10)`),
+      database.prepare(
+        `INSERT INTO containers VALUES
+          ('container-live', 'workspace-1', 'machine-1', 'api', NULL),
+          ('container-deleted-machine', 'workspace-1', 'machine-deleted', 'ghost', NULL)`,
+      ),
+    ]);
+    const containerPage = await loadWorkspaceAccessPanel(database, "operations", "admin-a", {
+      resourcePage: 1,
+    });
+    expect(containerPage.resources.map((resource) => resource.id)).toContain("container-live");
+    expect(containerPage.resources.map((resource) => resource.id)).not.toContain(
+      "container-deleted-machine",
+    );
+    await expect(
+      setMemberResourcePermission(database, "operations", "admin-a", {
+        memberId: "member-a",
+        resourceType: "container",
+        resourceId: "container-deleted-machine",
+        permission: "view",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

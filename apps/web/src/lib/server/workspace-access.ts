@@ -71,6 +71,7 @@ export interface WorkspaceAccessResource {
 
 export interface WorkspaceAccessPanel {
   members: readonly WorkspaceAccessMember[];
+  selectableMembers: readonly WorkspaceAccessMember[];
   invitations: readonly WorkspaceAccessInvitation[];
   selectedMemberId: string | null;
   resources: readonly WorkspaceAccessResource[];
@@ -149,7 +150,10 @@ export async function loadWorkspaceAccessPanel(
              UNION ALL
              SELECT id FROM services WHERE workspace_id = ? AND deleted_at IS NULL
              UNION ALL
-             SELECT id FROM containers WHERE workspace_id = ? AND deleted_at IS NULL
+             SELECT c.id FROM containers c
+             JOIN machines m
+               ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+             WHERE c.workspace_id = ? AND c.deleted_at IS NULL
            ) LIMIT ?
          )`,
       )
@@ -162,48 +166,79 @@ export async function loadWorkspaceAccessPanel(
   const memberPagination = pagination(memberCount.count, request.memberPage);
   const invitationPagination = pagination(invitationCount.count, request.invitationPage);
   const resourcePagination = pagination(resourceCount.count, request.resourcePage);
-  const [memberRows, invitationRows, resourceRows] = await Promise.all([
-    db
-      .prepare(
-        `SELECT m.user_id, u.name, u.email, m.role, m.status, m.created_at
-         FROM memberships m JOIN user u ON u.id = m.user_id
-         WHERE m.workspace_id = ? AND m.status IN ('active', 'suspended')
-         ORDER BY CASE m.role WHEN 'admin' THEN 0 ELSE 1 END, u.name, u.email, m.user_id
-         LIMIT ? OFFSET ?`,
-      )
-      .bind(access.workspaceId, PAGE_SIZE, (memberPagination.page - 1) * PAGE_SIZE)
-      .all<MemberRow>(),
-    db
-      .prepare(
-        `SELECT id, email, role, expires_at, created_at FROM workspace_invitations
-         WHERE workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL
-         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-      )
-      .bind(access.workspaceId, PAGE_SIZE, (invitationPagination.page - 1) * PAGE_SIZE)
-      .all<InvitationRow>(),
-    db
-      .prepare(
-        `SELECT resource_type, resource_id, name FROM (
-           SELECT 'machine' AS resource_type, id AS resource_id, name FROM machines
-           WHERE workspace_id = ? AND deleted_at IS NULL
-           UNION ALL
-           SELECT 'service' AS resource_type, id AS resource_id, name FROM services
-           WHERE workspace_id = ? AND deleted_at IS NULL
-           UNION ALL
-           SELECT 'container' AS resource_type, id AS resource_id, name FROM containers
-           WHERE workspace_id = ? AND deleted_at IS NULL
-         ) ORDER BY resource_type, name, resource_id LIMIT ? OFFSET ?`,
-      )
-      .bind(
-        access.workspaceId,
-        access.workspaceId,
-        access.workspaceId,
-        PAGE_SIZE,
-        (resourcePagination.page - 1) * PAGE_SIZE,
-      )
-      .all<ResourceRow>(),
-  ]);
-  const members = memberRows.results.map<WorkspaceAccessMember>((member) => ({
+  const requestedMemberId =
+    typeof request.memberId === "string" &&
+    request.memberId.length > 0 &&
+    request.memberId.length <= 128
+      ? request.memberId
+      : null;
+  const [memberRows, activeMemberRows, requestedMemberRow, invitationRows, resourceRows] =
+    await Promise.all([
+      db
+        .prepare(
+          `SELECT m.user_id, u.name, u.email, m.role, m.status, m.created_at
+           FROM memberships m JOIN user u ON u.id = m.user_id
+           WHERE m.workspace_id = ? AND m.status IN ('active', 'suspended')
+           ORDER BY CASE m.role WHEN 'admin' THEN 0 ELSE 1 END, u.name, u.email, m.user_id
+           LIMIT ? OFFSET ?`,
+        )
+        .bind(access.workspaceId, PAGE_SIZE, (memberPagination.page - 1) * PAGE_SIZE)
+        .all<MemberRow>(),
+      db
+        .prepare(
+          `SELECT m.user_id, u.name, u.email, m.role, m.status, m.created_at
+           FROM memberships m JOIN user u ON u.id = m.user_id
+           WHERE m.workspace_id = ? AND m.role = 'member' AND m.status = 'active'
+           ORDER BY u.name, u.email, m.user_id
+           LIMIT 200`,
+        )
+        .bind(access.workspaceId)
+        .all<MemberRow>(),
+      requestedMemberId
+        ? db
+            .prepare(
+              `SELECT m.user_id, u.name, u.email, m.role, m.status, m.created_at
+               FROM memberships m JOIN user u ON u.id = m.user_id
+               WHERE m.workspace_id = ? AND m.user_id = ?
+                 AND m.role = 'member' AND m.status = 'active'
+               LIMIT 1`,
+            )
+            .bind(access.workspaceId, requestedMemberId)
+            .first<MemberRow>()
+        : Promise.resolve(null),
+      db
+        .prepare(
+          `SELECT id, email, role, expires_at, created_at FROM workspace_invitations
+           WHERE workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL
+           ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+        )
+        .bind(access.workspaceId, PAGE_SIZE, (invitationPagination.page - 1) * PAGE_SIZE)
+        .all<InvitationRow>(),
+      db
+        .prepare(
+          `SELECT resource_type, resource_id, name FROM (
+             SELECT 'machine' AS resource_type, id AS resource_id, name FROM machines
+             WHERE workspace_id = ? AND deleted_at IS NULL
+             UNION ALL
+             SELECT 'service' AS resource_type, id AS resource_id, name FROM services
+             WHERE workspace_id = ? AND deleted_at IS NULL
+             UNION ALL
+             SELECT 'container' AS resource_type, c.id AS resource_id, c.name FROM containers c
+             JOIN machines m
+               ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+             WHERE c.workspace_id = ? AND c.deleted_at IS NULL
+           ) ORDER BY resource_type, name, resource_id LIMIT ? OFFSET ?`,
+        )
+        .bind(
+          access.workspaceId,
+          access.workspaceId,
+          access.workspaceId,
+          PAGE_SIZE,
+          (resourcePagination.page - 1) * PAGE_SIZE,
+        )
+        .all<ResourceRow>(),
+    ]);
+  const mapMember = (member: MemberRow): WorkspaceAccessMember => ({
     id: member.user_id,
     name: member.name,
     email: member.email,
@@ -211,11 +246,20 @@ export async function loadWorkspaceAccessPanel(
     status: member.status,
     createdAt: member.created_at,
     current: member.user_id === userId,
-  }));
-  const selectableMembers = members.filter((member) => member.role === "member");
-  const selectedMemberId = selectableMembers.some((member) => member.id === request.memberId)
-    ? (request.memberId ?? null)
-    : (selectableMembers[0]?.id ?? null);
+  });
+  const members = memberRows.results.map(mapMember);
+  const baseSelectableMembers = activeMemberRows.results.map(mapMember);
+  const selectableMembers =
+    requestedMemberRow &&
+    !baseSelectableMembers.some((member) => member.id === requestedMemberRow.user_id)
+      ? [...baseSelectableMembers, mapMember(requestedMemberRow)]
+      : baseSelectableMembers;
+  const pageActiveMembers = members.filter(
+    (member) => member.role === "member" && member.status === "active",
+  );
+  const selectedMemberId = requestedMemberRow
+    ? requestedMemberRow.user_id
+    : (pageActiveMembers[0]?.id ?? selectableMembers[0]?.id ?? null);
   const resourceIds = resourceRows.results.map((resource) => resource.resource_id);
   const grantRows =
     selectedMemberId && resourceIds.length > 0
@@ -238,6 +282,7 @@ export async function loadWorkspaceAccessPanel(
   }
   return {
     members,
+    selectableMembers,
     invitations: invitationRows.results.map((invitation) => ({
       id: invitation.id,
       email: invitation.email,
@@ -394,6 +439,14 @@ export async function setMemberResourcePermission(
       : input.resourceType === "service"
         ? "services"
         : "containers";
+  const resourceExistsSql =
+    input.resourceType === "container"
+      ? `SELECT 1 FROM containers c
+         JOIN machines m
+           ON m.id = c.machine_id AND m.workspace_id = c.workspace_id AND m.deleted_at IS NULL
+         WHERE c.id = ? AND c.workspace_id = ? AND c.deleted_at IS NULL`
+      : `SELECT 1 FROM ${resourceTable} resource
+         WHERE resource.id = ? AND resource.workspace_id = ? AND resource.deleted_at IS NULL`;
   const authorizationSql = `EXISTS (
     SELECT 1 FROM memberships actor
     WHERE actor.workspace_id = ? AND actor.user_id = ?
@@ -405,8 +458,7 @@ export async function setMemberResourcePermission(
       AND subject.role = 'member' AND subject.status IN ('active', 'suspended')
   )
   AND EXISTS (
-    SELECT 1 FROM ${resourceTable} resource
-    WHERE resource.id = ? AND resource.workspace_id = ? AND resource.deleted_at IS NULL
+    ${resourceExistsSql}
   )`;
   const authorizationBinds = [
     access.workspaceId,
