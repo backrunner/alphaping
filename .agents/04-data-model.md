@@ -282,7 +282,8 @@ V1 默认不生成每容器长保留 rollup。七天内原始容器数据由 mac
 
 ### `services`
 
-- `id`, `workspace_id`, `name`, `slug`, `description`
+- `id`, `workspace_id`, `name`, `slug`, `public_slug`, `description`
+- `public_slug` 为独立随机的 128 位公开标识。迁移回填旧记录，创建服务时在同一次插入中生成，滚动部署后检查并补齐空值。访客链接只输出此标识，兼容安全的旧 slug 入站查询。
 - `aggregation_policy`
 - `maintenance_until`
 - `created_at`, `updated_at`, `deleted_at`

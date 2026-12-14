@@ -154,7 +154,7 @@ try {
             "machine.example.test": {
               kind: "machine",
               workspace: "operations",
-              resource: "edge-e2e",
+              resource: "aabbccdd00112233445566778899aabb",
             },
             "service.example.test": {
               kind: "service",

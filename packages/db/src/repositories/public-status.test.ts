@@ -56,7 +56,7 @@ describe("public status projection", () => {
         id: "service-internal-id",
         telemetry_pk: 7,
         name: "Public API",
-        slug: "public-api",
+        public_slug: "a".repeat(32),
         description: "Customer API",
         projection_profile: "detailed",
       },
@@ -94,7 +94,7 @@ describe("public status projection", () => {
         id: "service-7",
         telemetry_pk: 7,
         name: "Public API",
-        slug: "public-api",
+        public_slug: "a".repeat(32),
         description: "Customer API",
         projection_profile: "summary",
       },
@@ -107,7 +107,6 @@ describe("public status projection", () => {
           state: "healthy",
           availability_permille: 1_000,
           latency_avg_ms: 10,
-          summary_code: "healthy",
         },
         {
           resource_pk: 8,
@@ -115,7 +114,6 @@ describe("public status projection", () => {
           state: "down",
           availability_permille: 0,
           latency_avg_ms: 999,
-          summary_code: "other-service-down",
         },
         {
           resource_pk: 7,
@@ -123,7 +121,6 @@ describe("public status projection", () => {
           state: "degraded",
           availability_permille: 800,
           latency_avg_ms: 30,
-          summary_code: "latency-warning",
         },
         {
           resource_pk: 7,
@@ -131,7 +128,6 @@ describe("public status projection", () => {
           state: "degraded",
           availability_permille: 900,
           latency_avg_ms: null,
-          summary_code: "later-warning",
         },
       ],
       now: 24 * 60 * 60_000 + halfHourMs / 2,
@@ -143,7 +139,6 @@ describe("public status projection", () => {
       state: "degraded",
       availabilityPermille: 900,
       latencyMs: 20,
-      summaryCode: "latency-warning",
     });
     expect(projected.timeline[1]?.state).toBe("unknown");
   });
@@ -152,7 +147,7 @@ describe("public status projection", () => {
     const projected = projectPublicStatusMachine({
       machine: {
         id: "machine-internal-id",
-        public_slug: "public-machine-slug",
+        public_slug: "b".repeat(32),
         telemetry_pk: 9,
         name: "Edge node",
         description: "Public edge capacity",
@@ -208,10 +203,10 @@ describe("public status projection", () => {
     });
 
     expect(projected.name).toBe("Edge node");
-    expect(projected.slug).toBe("public-machine-slug");
+    expect(projected.slug).toBe("b".repeat(32));
     expect(projected.containers).toEqual([
       {
-        name: "web",
+        name: "Container 1",
         state: "running",
         health: "healthy",
         cpuPermille: null,
@@ -234,7 +229,7 @@ describe("public status projection", () => {
       id: "service-1",
       telemetry_pk: 7,
       name: "Public API",
-      slug: "public-api",
+      public_slug: "a".repeat(32),
       description: "Customer API",
       projection_profile: "summary" as const,
     };
@@ -269,7 +264,7 @@ describe("public status projection", () => {
     const disabledContainers = projectPublicStatusMachine({
       machine: {
         id: "machine-1",
-        public_slug: "edge-1",
+        public_slug: "c".repeat(32),
         telemetry_pk: 9,
         name: "Edge node",
         description: "",

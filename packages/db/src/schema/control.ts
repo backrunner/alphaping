@@ -370,6 +370,7 @@ export const services = sqliteTable(
     workspaceId: text("workspace_id").notNull(),
     name: text("name").notNull(),
     slug: text("slug"),
+    publicSlug: text("public_slug"),
     description: text("description").notNull().default(""),
     statusRuleJson: text("status_rule_json").notNull().default("{}"),
     maintenanceUntil: integer("maintenance_until"),
@@ -382,6 +383,7 @@ export const services = sqliteTable(
   (table) => [
     uniqueIndex("services_telemetry_pk_uq").on(table.telemetryPk),
     uniqueIndex("services_workspace_slug_uq").on(table.workspaceId, table.slug),
+    uniqueIndex("services_workspace_public_slug_uq").on(table.workspaceId, table.publicSlug),
   ],
 );
 

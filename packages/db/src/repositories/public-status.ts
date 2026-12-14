@@ -1,4 +1,12 @@
-import { parseSiteAppearance, type SiteAppearance } from "@alphaping/contracts";
+import {
+  parseSiteAppearance,
+  type SiteAppearance,
+  publicStatusAppearance,
+  publicStatusText,
+  publicIncidentState,
+  isPublicWorkspaceSlug,
+  isPublicResourceSlug,
+} from "@alphaping/contracts";
 import {
   projectPublicStatusMachine,
   projectPublicStatusService,
@@ -62,13 +70,13 @@ interface IncidentRow {
 }
 
 interface IncidentResourceRow {
+  resource_type: string;
   incident_id: string;
   resource_id: string;
   impact: "degraded" | "down";
 }
 
 interface AnnouncementRow {
-  id: string;
   title: string;
   body: string;
   severity: "info" | "maintenance" | "minor" | "major" | "critical";
@@ -167,6 +175,17 @@ export interface PublicServiceStatusPage {
   updatedAt: number | null;
 }
 
+function publicIdentity(name: string, slug: string, dashboard: string, appearance: string) {
+  if (!isPublicWorkspaceSlug(slug)) throw new PublicStatusNotFoundError();
+  return {
+    workspace: { name: publicStatusText(name, "Status"), slug },
+    dashboard: {
+      name: publicStatusText(dashboard, "Status"),
+      appearance: publicStatusAppearance(parseSiteAppearance(appearance)),
+    },
+  };
+}
+
 function placeholders(length: number): string {
   return Array.from({ length }, () => "?").join(", ");
 }
@@ -174,6 +193,17 @@ function placeholders(length: number): string {
 function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
+
+// Compare even single-label hostnames inside D1. The configured endpoint
+// itself must never enter a guest row, including the detailed projection.
+const PUBLIC_MACHINE_COLUMNS = `m.id, m.public_slug, m.telemetry_pk,
+  CASE WHEN length(trim(m.expected_host)) > 0
+         AND instr(lower(m.name), lower(trim(m.expected_host))) > 0
+       THEN '' ELSE m.name END AS name,
+  CASE WHEN length(trim(m.expected_host)) > 0
+         AND instr(lower(m.description), lower(trim(m.expected_host))) > 0
+       THEN '' ELSE m.description END AS description,
+  m.offline_after_seconds, m.maintenance_until, m.container_monitoring_enabled`;
 
 async function loadPublicMachineProjection(
   controlDb: D1Database,
@@ -187,8 +217,7 @@ async function loadPublicMachineProjection(
   const machines = (
     await controlDb
       .prepare(
-        `SELECT m.id, m.public_slug, m.telemetry_pk, m.name, m.description, m.offline_after_seconds,
-              m.maintenance_until, m.container_monitoring_enabled,
+        `SELECT ${PUBLIC_MACHINE_COLUMNS},
                 p.projection_profile
          FROM dashboard_resources dr
          JOIN machines m ON m.id = dr.resource_id AND m.workspace_id = ? AND m.deleted_at IS NULL
@@ -293,11 +322,12 @@ export async function loadPublicMachinesStatusPage(
     now,
   );
   return {
-    workspace: { name: workspace.name, slug: workspace.slug },
-    dashboard: {
-      name: workspace.dashboard_name,
-      appearance: parseSiteAppearance(workspace.appearance_json),
-    },
+    ...publicIdentity(
+      workspace.name,
+      workspace.slug,
+      workspace.dashboard_name,
+      workspace.appearance_json,
+    ),
     machines,
     overallState: summarizePublicStatusState(machines.map((machine) => machine.state)),
     updatedAt: latest.reduce<number | null>(
@@ -314,12 +344,12 @@ export async function loadPublicMachineStatusPage(
   machineSlug: string,
   now = Date.now(),
 ): Promise<PublicMachineStatusPage> {
+  if (!isPublicResourceSlug(machineSlug)) throw new PublicStatusNotFoundError();
   const machine = await controlDb
     .prepare(
       `SELECT w.id AS workspace_id, w.name AS workspace_name, w.slug AS workspace_slug,
               w.telemetry_pk AS workspace_pk, d.name AS dashboard_name, d.appearance_json,
-              m.id, m.public_slug, m.telemetry_pk, m.name, m.description, m.offline_after_seconds,
-              m.maintenance_until, m.container_monitoring_enabled,
+              ${PUBLIC_MACHINE_COLUMNS},
               p.projection_profile
        FROM workspaces w
        JOIN dashboards d ON d.id = w.default_dashboard_id
@@ -372,11 +402,12 @@ export async function loadPublicMachineStatusPage(
     now,
   });
   return {
-    workspace: { name: machine.workspace_name, slug: machine.workspace_slug },
-    dashboard: {
-      name: machine.dashboard_name,
-      appearance: parseSiteAppearance(machine.appearance_json),
-    },
+    ...publicIdentity(
+      machine.workspace_name,
+      machine.workspace_slug,
+      machine.dashboard_name,
+      machine.appearance_json,
+    ),
     machine: projected,
     updatedAt: projected.observedAt,
   };
@@ -389,11 +420,16 @@ export async function loadPublicServiceStatusPage(
   serviceSlug: string,
   now = Date.now(),
 ): Promise<PublicServiceStatusPage> {
+  // Older bookmarks may use a human-readable slug. Never resolve an internal ID.
+  const useAlias = isPublicResourceSlug(serviceSlug);
+  if (!useAlias && (!/^[a-z0-9-]{1,64}$/.test(serviceSlug) || !publicStatusText(serviceSlug))) {
+    throw new PublicStatusNotFoundError();
+  }
   const service = await controlDb
     .prepare(
       `SELECT w.id AS workspace_id, w.name AS workspace_name, w.slug AS workspace_slug,
               w.telemetry_pk AS workspace_pk, d.name AS dashboard_name, d.appearance_json,
-              s.id, s.telemetry_pk, s.name, s.slug, s.description, s.maintenance_until,
+              s.id, s.telemetry_pk, s.name, s.public_slug, s.description, s.maintenance_until,
               p.projection_profile
        FROM workspaces w
        JOIN dashboards d ON d.id = w.default_dashboard_id
@@ -402,12 +438,12 @@ export async function loadPublicServiceStatusPage(
        JOIN resource_public_policies p
          ON p.workspace_id = w.id AND p.resource_type = 'service'
         AND p.resource_id = s.id AND p.effect = 'allow'
-       WHERE w.slug = ? AND (s.slug = ? OR (s.slug IS NULL AND s.id = ?))
+       WHERE w.slug = ? AND ${useAlias ? "s.public_slug = ?" : "s.slug = ? AND s.slug != s.id"}
          AND w.deleted_at IS NULL AND d.deleted_at IS NULL AND d.visibility = 'public'
-         AND s.deleted_at IS NULL AND dr.public_override != 'deny'
+         AND s.deleted_at IS NULL AND s.public_slug IS NOT NULL AND dr.public_override != 'deny'
        LIMIT 1`,
     )
-    .bind(workspaceSlug, serviceSlug, serviceSlug)
+    .bind(workspaceSlug, serviceSlug)
     .first<PublicServiceContextRow>();
   if (!service) throw new PublicStatusNotFoundError();
 
@@ -441,7 +477,7 @@ export async function loadPublicServiceStatusPage(
     telemetryDb
       .prepare(
         `SELECT resource_pk, bucket_start, state, availability_permille,
-                latency_avg_ms, summary_code
+                latency_avg_ms
          FROM status_buckets WHERE workspace_pk = ? AND resource_type = 2
            AND resource_pk = ? AND bucket_seconds = 300 AND bucket_start >= ?
          ORDER BY bucket_start LIMIT 288`,
@@ -461,11 +497,12 @@ export async function loadPublicServiceStatusPage(
     now,
   });
   return {
-    workspace: { name: service.workspace_name, slug: service.workspace_slug },
-    dashboard: {
-      name: service.dashboard_name,
-      appearance: parseSiteAppearance(service.appearance_json),
-    },
+    ...publicIdentity(
+      service.workspace_name,
+      service.workspace_slug,
+      service.dashboard_name,
+      service.appearance_json,
+    ),
     service: projected,
     updatedAt: projected.lastCheckedAt,
   };
@@ -525,7 +562,7 @@ export async function loadPublicStatusPage(
   const services = (
     await controlDb
       .prepare(
-        `SELECT s.id, s.telemetry_pk, s.name, s.slug, s.description, s.maintenance_until,
+        `SELECT s.id, s.telemetry_pk, s.name, s.public_slug, s.description, s.maintenance_until,
                 p.projection_profile
      FROM dashboard_resources dr
      JOIN services s ON s.id = dr.resource_id AND s.workspace_id = ? AND s.deleted_at IS NULL
@@ -533,7 +570,7 @@ export async function loadPublicStatusPage(
        ON p.workspace_id = s.workspace_id AND p.resource_type = 'service'
       AND p.resource_id = s.id AND p.effect = 'allow'
      WHERE dr.dashboard_id = ? AND dr.resource_type = 'service'
-       AND dr.public_override != 'deny'
+       AND s.public_slug IS NOT NULL AND dr.public_override != 'deny'
      ORDER BY dr.sort_order, s.name LIMIT 200`,
       )
       .bind(workspace.id, workspace.dashboard_id)
@@ -580,7 +617,7 @@ export async function loadPublicStatusPage(
       telemetryDb
         .prepare(
           `SELECT resource_pk, bucket_start, state, availability_permille,
-                  latency_avg_ms, summary_code
+                  latency_avg_ms
                FROM status_buckets WHERE workspace_pk = ? AND resource_type = 2
                  AND bucket_seconds = 300 AND resource_pk IN (${placeholders(batch.length)})
                  AND bucket_start >= ? ORDER BY bucket_start`,
@@ -643,8 +680,8 @@ export async function loadPublicStatusPage(
           queryEachInBatches<IncidentResourceRow, string>(controlDb, incidentIds, (incidentId) =>
             controlDb
               .prepare(
-                `SELECT incident_id, resource_id, impact FROM incident_resources
-                   WHERE resource_type = 'service' AND incident_id = ?
+                `SELECT incident_id, resource_type, resource_id, impact FROM incident_resources
+                   WHERE incident_id = ?
                    ORDER BY resource_id LIMIT ${INCIDENT_SERVICES_LIMIT + 1}`,
               )
               .bind(incidentId),
@@ -654,6 +691,7 @@ export async function loadPublicStatusPage(
             incidentIds,
             PUBLIC_INCIDENT_UPDATES_PER_INCIDENT_LIMIT,
             PUBLIC_INCIDENT_UPDATES_GLOBAL_LIMIT,
+            now,
           ),
         ]);
   const incidentResourceCounts = new Map<string, number>();
@@ -666,7 +704,7 @@ export async function loadPublicStatusPage(
   const announcements = (
     await controlDb
       .prepare(
-        `SELECT id, title, body, severity, starts_at, expires_at FROM announcements
+        `SELECT title, body, severity, starts_at, expires_at FROM announcements
      WHERE workspace_id = ? AND visibility = 'public' AND deleted_at IS NULL
        AND starts_at <= ? AND expires_at > ?
      ORDER BY starts_at DESC LIMIT 20`,
@@ -674,32 +712,45 @@ export async function loadPublicStatusPage(
       .bind(workspace.id, now, now)
       .all<AnnouncementRow>()
   ).results;
-  const incidents = incidentRows.map((incident) => ({
-    id: incident.id,
-    title: incident.title,
-    summary: incident.summary,
-    severity: incident.severity,
-    state: incident.state,
-    startsAt: incident.starts_at,
-    resolvedAt: incident.resolved_at,
-    affectedServices: incidentResources
+  // A mixed incident can name a private resource even when its tag is omitted.
+  const hiddenIncidents = new Set(
+    incidentResources
       .filter(
         (resource) =>
-          resource.incident_id === incident.id && serviceNameById.has(resource.resource_id),
+          resource.resource_type !== "service" || !serviceNameById.has(resource.resource_id),
       )
-      .map((resource) => ({
-        name: serviceNameById.get(resource.resource_id) ?? "Service",
-        impact: resource.impact,
-      })),
-    updates: incidentUpdates
-      .filter((update) => update.incident_id === incident.id)
-      .map((update) => ({
-        id: update.id,
-        state: update.state,
-        body: update.body,
-        publishedAt: update.published_at ?? update.created_at,
-      })),
-  }));
+      .map((resource) => resource.incident_id),
+  );
+  const incidents = incidentRows
+    .filter(
+      (incident) => incidentResourceCounts.has(incident.id) && !hiddenIncidents.has(incident.id),
+    )
+    .map((incident, index) => ({
+      id: String(index),
+      title: publicStatusText(incident.title, "Service incident"),
+      summary: publicStatusText(incident.summary),
+      severity: incident.severity,
+      state: publicIncidentState(incident.state),
+      startsAt: incident.starts_at,
+      resolvedAt: incident.resolved_at,
+      affectedServices: incidentResources
+        .filter(
+          (resource) =>
+            resource.incident_id === incident.id && serviceNameById.has(resource.resource_id),
+        )
+        .map((resource) => ({
+          name: publicStatusText(serviceNameById.get(resource.resource_id) ?? "", "Service"),
+          impact: resource.impact,
+        })),
+      updates: incidentUpdates
+        .filter((update) => update.incident_id === incident.id)
+        .map((update, updateIndex) => ({
+          id: String(updateIndex),
+          state: publicIncidentState(update.state),
+          body: publicStatusText(update.body),
+          publishedAt: update.published_at ?? update.created_at,
+        })),
+    }));
   const serviceUpdatedAt = latestChecks.reduce<number | null>(
     (latest, check) => Math.max(latest ?? 0, check.observed_at),
     null,
@@ -709,18 +760,19 @@ export async function loadPublicStatusPage(
     serviceUpdatedAt,
   );
   return {
-    workspace: { name: workspace.name, slug: workspace.slug },
-    dashboard: {
-      name: workspace.dashboard_name,
-      appearance: parseSiteAppearance(workspace.appearance_json),
-    },
+    ...publicIdentity(
+      workspace.name,
+      workspace.slug,
+      workspace.dashboard_name,
+      workspace.appearance_json,
+    ),
     machines: publicMachines,
     services: publicServices,
     incidents,
-    announcements: announcements.map((announcement) => ({
-      id: announcement.id,
-      title: announcement.title,
-      body: announcement.body,
+    announcements: announcements.map((announcement, index) => ({
+      id: String(index),
+      title: publicStatusText(announcement.title, "Announcement"),
+      body: publicStatusText(announcement.body),
       severity: announcement.severity,
       startsAt: announcement.starts_at,
       expiresAt: announcement.expires_at,

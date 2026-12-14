@@ -1,4 +1,10 @@
-import type { MachineState } from "@alphaping/contracts";
+import {
+  type MachineState,
+  isPublicResourceSlug,
+  publicStatusText,
+  publicContainerState,
+  publicContainerHealth,
+} from "@alphaping/contracts";
 
 import { resolveMachineState, type MachineContainerInventory } from "./machine-models.js";
 import {
@@ -66,7 +72,7 @@ export interface PublicServiceRow {
   id: string;
   telemetry_pk: number;
   name: string;
-  slug: string | null;
+  public_slug: string;
   description: string;
   maintenance_until?: number | null;
   projection_profile: "summary" | "detailed";
@@ -84,7 +90,6 @@ export interface PublicStatusBucketRow {
   state: string;
   availability_permille: number;
   latency_avg_ms: number | null;
-  summary_code: string;
 }
 
 export interface PublicStatusService {
@@ -95,7 +100,7 @@ export interface PublicStatusService {
   lastCheckedAt: number | null;
   lastTransitionAt: number | null;
   availability24hPermille: number | null;
-  timeline: readonly ServiceTimelineBucket[];
+  timeline: readonly Omit<ServiceTimelineBucket, "summaryCode">[];
 }
 
 function normalizeState(value: string): MonitorState {
@@ -112,6 +117,11 @@ export function projectPublicStatusMachine(input: {
   publicContainers: readonly PublicContainerRow[];
   now: number;
 }): PublicStatusMachine {
+  if (
+    !isPublicResourceSlug(input.machine.public_slug) ||
+    input.machine.public_slug === input.machine.id
+  )
+    throw new Error("invalid_public_machine_slug");
   const detailed = input.machine.projection_profile === "detailed";
   const containersEnabled = input.machine.container_monitoring_enabled !== 0;
   const containerById = new Map(
@@ -122,8 +132,8 @@ export function projectPublicStatusMachine(input: {
   );
   return {
     slug: input.machine.public_slug,
-    name: input.machine.name,
-    description: detailed ? input.machine.description : "",
+    name: publicStatusText(input.machine.name, "Machine"),
+    description: detailed ? publicStatusText(input.machine.description) : "",
     state: resolveMachineState(input.machine, input.latest, input.now),
     observedAt: input.latest?.observed_at ?? null,
     cpuPermille: detailed ? (input.latest?.cpu_permille ?? null) : null,
@@ -133,20 +143,21 @@ export function projectPublicStatusMachine(input: {
     storageTotalBytes: detailed ? (input.latest?.storage_total_bytes ?? null) : null,
     networkRxBps: detailed ? (input.latest?.network_rx_bps ?? null) : null,
     networkTxBps: detailed ? (input.latest?.network_tx_bps ?? null) : null,
-    containers: input.publicContainers.flatMap((policy) => {
-      const container = containerById.get(policy.id);
-      if (!container) return [];
-      const containerDetailed = policy.projection_profile === "detailed";
-      return [
-        {
-          name: container.name,
-          state: container.state,
-          health: container.health,
-          cpuPermille: containerDetailed ? container.cpuPermille : null,
-          memoryUsedBytes: containerDetailed ? container.memoryUsedBytes : null,
-        },
-      ];
-    }),
+    containers: input.publicContainers
+      .flatMap((policy) => {
+        const container = containerById.get(policy.id);
+        if (!container) return [];
+        const containerDetailed = policy.projection_profile === "detailed";
+        return [
+          {
+            state: publicContainerState(container.state),
+            health: publicContainerHealth(container.health),
+            cpuPermille: containerDetailed ? container.cpuPermille : null,
+            memoryUsedBytes: containerDetailed ? container.memoryUsedBytes : null,
+          },
+        ];
+      })
+      .map((container, index) => ({ ...container, name: `Container ${index + 1}` })),
   };
 }
 
@@ -158,7 +169,7 @@ function buildTimeline(
   servicePk: number,
   buckets: readonly PublicStatusBucketRow[],
   now: number,
-): readonly ServiceTimelineBucket[] {
+): readonly Omit<ServiceTimelineBucket, "summaryCode">[] {
   const bucketMs = 30 * 60_000;
   const count = 48;
   const end = Math.floor(now / bucketMs) * bucketMs + bucketMs;
@@ -171,7 +182,6 @@ function buildTimeline(
     availabilityCount: 0,
     latencyTotal: 0,
     latencyCount: 0,
-    summaryCode: null as string | null,
   }));
   for (const row of buckets) {
     if (row.resource_pk !== servicePk) continue;
@@ -181,7 +191,6 @@ function buildTimeline(
     const candidate = normalizeState(row.state);
     if (!bucket.hasRows || stateRank(candidate) > stateRank(bucket.state)) {
       bucket.state = candidate;
-      bucket.summaryCode = row.summary_code;
     }
     bucket.hasRows = true;
     bucket.availabilityTotal += row.availability_permille;
@@ -200,7 +209,6 @@ function buildTimeline(
         : Math.round(bucket.availabilityTotal / bucket.availabilityCount),
     latencyMs:
       bucket.latencyCount === 0 ? null : Math.round(bucket.latencyTotal / bucket.latencyCount),
-    summaryCode: bucket.summaryCode,
   }));
 }
 
@@ -211,13 +219,21 @@ export function projectPublicStatusService(input: {
   buckets: readonly PublicStatusBucketRow[];
   now: number;
 }): PublicStatusService {
+  if (
+    !isPublicResourceSlug(input.service.public_slug) ||
+    input.service.public_slug === input.service.id
+  )
+    throw new Error("invalid_public_service_slug");
   const serviceBuckets = input.buckets.filter(
     (row) => row.resource_pk === input.service.telemetry_pk,
   );
   return {
-    name: input.service.name,
-    slug: input.service.slug ?? input.service.id,
-    description: input.service.projection_profile === "detailed" ? input.service.description : "",
+    name: publicStatusText(input.service.name, "Service"),
+    slug: input.service.public_slug,
+    description:
+      input.service.projection_profile === "detailed"
+        ? publicStatusText(input.service.description)
+        : "",
     state: resolveServiceState(input.service, input.latest, input.now),
     lastCheckedAt: input.lastCheckedAt,
     lastTransitionAt: input.latest?.last_transition_at ?? null,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ProductAttribution from "#lib/components/layout/product-attribution.svelte";
+  import { publicStatusText } from "@alphaping/contracts";
   import { tick } from "svelte";
   import PublicSurface from "#lib/components/status/public-surface.svelte";
   import PublicNavigation from "#lib/components/status/public-navigation.svelte";
@@ -48,24 +49,31 @@
     document.querySelector<HTMLFormElement>(".filters")?.requestSubmit();
   }
 
+  function filterParams() {
+    const params = new SvelteURLSearchParams();
+    if (queryValue) params.set("q", queryValue);
+    if (status !== "all") params.set("status", status);
+    if (sort !== "priority") params.set("sort", sort);
+    return params;
+  }
+
   function filterHref(name: string, value: string): string {
-    const params = new SvelteURLSearchParams(page.url.searchParams.toString());
+    const params = filterParams();
     if (value === "" || value === "all" || value === "priority") params.delete(name);
     else params.set(name, value);
-    params.delete("page");
     const query = params.toString();
     return `${page.url.pathname}${query ? `?${query}` : ""}`;
   }
 
   function paginationHref(value: number): string {
-    const params = new SvelteURLSearchParams(page.url.searchParams.toString());
+    const params = filterParams();
     if (value <= 1) params.delete("page");
     else params.set("page", String(value));
     const query = params.toString();
     return `${page.url.pathname}${query ? `?${query}` : ""}`;
   }
 
-  const queryValue = $derived(page.url.searchParams.get("q")?.trim() ?? "");
+  const queryValue = $derived(publicStatusText(page.url.searchParams.get("q")?.trim() ?? ""));
   const query = $derived(queryValue.toLowerCase());
   const status = $derived(selected<StatusFilter>("status", statusOptions, "all"));
   const sort = $derived(selected<SortOption>("sort", sortOptions, "priority"));

@@ -405,9 +405,9 @@ export async function createServiceMonitor(
     db
       .prepare(
         `INSERT INTO services
-        (id, telemetry_pk, workspace_id, name, slug, description, status_rule_json,
+        (id, telemetry_pk, workspace_id, name, slug, public_slug, description, status_rule_json,
          created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${creationAuthorizationSql}`,
+       SELECT ?, ?, ?, ?, ?, lower(hex(randomblob(16))), ?, ?, ?, ? WHERE ${creationAuthorizationSql}`,
       )
       .bind(
         serviceId,

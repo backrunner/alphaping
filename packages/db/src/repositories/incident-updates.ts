@@ -14,6 +14,7 @@ export async function loadLatestIncidentUpdates(
   incidentIds: readonly string[],
   perIncidentLimit: number,
   globalLimit: number,
+  publishedBy?: number,
 ): Promise<IncidentUpdateRecord[]> {
   if (
     !Number.isSafeInteger(perIncidentLimit) ||
@@ -31,9 +32,10 @@ export async function loadLatestIncidentUpdates(
         .prepare(
           `SELECT id, incident_id, state, body, published_at, created_at
            FROM incident_updates WHERE incident_id = ?
+           ${publishedBy === undefined ? "" : "AND published_at IS NOT NULL AND published_at <= ?"}
            ORDER BY COALESCE(published_at, created_at) DESC, id LIMIT ?`,
         )
-        .bind(incidentId, perIncidentLimit),
+        .bind(incidentId, ...(publishedBy === undefined ? [] : [publishedBy]), perIncidentLimit),
   );
   return candidates
     .sort((left, right) => {

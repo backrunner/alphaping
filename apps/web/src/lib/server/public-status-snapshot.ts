@@ -1,4 +1,13 @@
-import { normalizeSiteAppearance } from "@alphaping/contracts";
+import {
+  normalizeSiteAppearance,
+  publicStatusAppearance,
+  publicStatusText,
+  isPublicWorkspaceSlug,
+  isPublicResourceSlug,
+  publicContainerHealth,
+  publicContainerState,
+  publicIncidentState,
+} from "@alphaping/contracts";
 import {
   loadPublicStatusPage,
   PublicStatusDataError,
@@ -16,14 +25,14 @@ import {
 
 export const PUBLIC_STATUS_SNAPSHOT_TTL_SECONDS = 5 * 60;
 export const PUBLIC_STATUS_FRESH_CACHE_TTL_SECONDS = 30;
-export const PUBLIC_STATUS_SNAPSHOT_CACHE = "alphaping-public-status-v2";
+export const PUBLIC_STATUS_SNAPSHOT_CACHE = "alphaping-public-status-v3";
 
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const serviceStates = new Set(["healthy", "degraded", "down", "maintenance", "unknown"]);
 const machineStates = new Set(["healthy", "degraded", "down", "offline", "maintenance", "unknown"]);
 
 interface PublicStatusSnapshot {
-  version: 2;
+  version: 3;
   cachedAt: number;
   page: PublicStatusView;
 }
@@ -58,12 +67,12 @@ function nullableInteger(
 function boundedArray<T>(
   value: unknown,
   maximum: number,
-  sanitize: (item: unknown) => T | null,
+  sanitize: (item: unknown, index: number) => T | null,
 ): readonly T[] | null {
   if (!Array.isArray(value) || value.length > maximum) return null;
   const result: T[] = [];
   for (const item of value) {
-    const sanitized = sanitize(item);
+    const sanitized = sanitize(item, result.length);
     if (sanitized === null) return null;
     result.push(sanitized);
   }
@@ -83,7 +92,7 @@ function sanitizeMachine(value: unknown): PublicStatusPage["machines"][number] |
   const storageTotalBytes = nullableInteger(value.storageTotalBytes);
   const networkRxBps = nullableInteger(value.networkRxBps);
   const networkTxBps = nullableInteger(value.networkTxBps);
-  const containers = boundedArray(value.containers, 500, (item) => {
+  const containers = boundedArray(value.containers, 500, (item, index) => {
     if (!isRecord(item)) return null;
     const containerName = boundedString(item.name, 200, false);
     const state = boundedString(item.state, 64, false);
@@ -100,15 +109,16 @@ function sanitizeMachine(value: unknown): PublicStatusPage["machines"][number] |
       return null;
     }
     return {
-      name: containerName,
-      state,
-      health,
+      name: `Container ${index + 1}`,
+      state: publicContainerState(state),
+      health: publicContainerHealth(health),
       cpuPermille: containerCpu,
       memoryUsedBytes: containerMemory,
     };
   });
   if (
     slug === null ||
+    !isPublicResourceSlug(slug) ||
     name === null ||
     description === null ||
     typeof value.state !== "string" ||
@@ -127,8 +137,8 @@ function sanitizeMachine(value: unknown): PublicStatusPage["machines"][number] |
   }
   return {
     slug,
-    name,
-    description,
+    name: publicStatusText(name, "Machine"),
+    description: publicStatusText(description),
     state: value.state as PublicStatusPage["machines"][number]["state"],
     observedAt,
     cpuPermille,
@@ -155,15 +165,12 @@ function sanitizeService(value: unknown): PublicStatusPage["services"][number] |
     const bucketStart = integer(item.bucketStart);
     const bucketAvailability = nullableInteger(item.availabilityPermille, 0, 1_000);
     const latencyMs = nullableInteger(item.latencyMs, 0, 120_000);
-    const summaryCode =
-      item.summaryCode === null ? null : boundedString(item.summaryCode, 128, false);
     if (
       bucketStart === null ||
       typeof item.state !== "string" ||
       !serviceStates.has(item.state) ||
       bucketAvailability === undefined ||
-      latencyMs === undefined ||
-      (summaryCode === null && item.summaryCode !== null)
+      latencyMs === undefined
     ) {
       return null;
     }
@@ -172,12 +179,12 @@ function sanitizeService(value: unknown): PublicStatusPage["services"][number] |
       state: item.state as PublicStatusPage["services"][number]["timeline"][number]["state"],
       availabilityPermille: bucketAvailability,
       latencyMs,
-      summaryCode,
     };
   });
   if (
     name === null ||
     slug === null ||
+    !isPublicResourceSlug(slug) ||
     description === null ||
     typeof value.state !== "string" ||
     !serviceStates.has(value.state) ||
@@ -189,9 +196,9 @@ function sanitizeService(value: unknown): PublicStatusPage["services"][number] |
     return null;
   }
   return {
-    name,
+    name: publicStatusText(name, "Service"),
     slug,
-    description,
+    description: publicStatusText(description),
     state: value.state as PublicStatusPage["services"][number]["state"],
     lastCheckedAt,
     lastTransitionAt,
@@ -200,7 +207,10 @@ function sanitizeService(value: unknown): PublicStatusPage["services"][number] |
   };
 }
 
-function sanitizeIncident(value: unknown): PublicStatusPage["incidents"][number] | null {
+function sanitizeIncident(
+  value: unknown,
+  index: number,
+): PublicStatusPage["incidents"][number] | null {
   if (!isRecord(value)) return null;
   const id = boundedString(value.id, 128, false);
   const title = boundedString(value.title, 300, false);
@@ -212,16 +222,21 @@ function sanitizeIncident(value: unknown): PublicStatusPage["incidents"][number]
     const name = boundedString(item.name, 200, false);
     const impact = item.impact;
     if (name === null || (impact !== "degraded" && impact !== "down")) return null;
-    return { name, impact } as const;
+    return { name: publicStatusText(name, "Service"), impact } as const;
   });
-  const updates = boundedArray(value.updates, 20, (item) => {
+  const updates = boundedArray(value.updates, 20, (item, updateIndex) => {
     if (!isRecord(item)) return null;
     const updateId = boundedString(item.id, 128, false);
     const state = boundedString(item.state, 64, false);
     const body = boundedString(item.body, 8_000);
     const publishedAt = integer(item.publishedAt);
     if (updateId === null || state === null || body === null || publishedAt === null) return null;
-    return { id: updateId, state, body, publishedAt };
+    return {
+      id: String(updateIndex),
+      state: publicIncidentState(state),
+      body: publicStatusText(body),
+      publishedAt,
+    };
   });
   if (
     id === null ||
@@ -240,9 +255,9 @@ function sanitizeIncident(value: unknown): PublicStatusPage["incidents"][number]
     return null;
   }
   return {
-    id,
-    title,
-    summary,
+    id: String(index),
+    title: publicStatusText(title, "Service incident"),
+    summary: publicStatusText(summary),
     severity: value.severity,
     state: value.state,
     startsAt,
@@ -252,7 +267,10 @@ function sanitizeIncident(value: unknown): PublicStatusPage["incidents"][number]
   };
 }
 
-function sanitizeAnnouncement(value: unknown): PublicStatusPage["announcements"][number] | null {
+function sanitizeAnnouncement(
+  value: unknown,
+  index: number,
+): PublicStatusPage["announcements"][number] | null {
   if (!isRecord(value)) return null;
   const id = boundedString(value.id, 128, false);
   const title = boundedString(value.title, 300, false);
@@ -273,7 +291,14 @@ function sanitizeAnnouncement(value: unknown): PublicStatusPage["announcements"]
   ) {
     return null;
   }
-  return { id, title, body, severity: value.severity, startsAt, expiresAt };
+  return {
+    id: String(index),
+    title: publicStatusText(title, "Announcement"),
+    body: publicStatusText(body),
+    severity: value.severity,
+    startsAt,
+    expiresAt,
+  };
 }
 
 function sanitizePage(value: unknown, workspaceSlug: string): PublicStatusPage | null {
@@ -290,6 +315,7 @@ function sanitizePage(value: unknown, workspaceSlug: string): PublicStatusPage |
     workspaceName === null ||
     slug === null ||
     slug !== workspaceSlug ||
+    !isPublicWorkspaceSlug(slug) ||
     dashboardName === null ||
     machines === null ||
     services === null ||
@@ -300,12 +326,14 @@ function sanitizePage(value: unknown, workspaceSlug: string): PublicStatusPage |
     return null;
   }
   return {
-    workspace: { name: workspaceName, slug },
+    workspace: { name: publicStatusText(workspaceName, "Status"), slug },
     dashboard: {
-      name: dashboardName,
+      name: publicStatusText(dashboardName, "Status"),
       ...(value.dashboard.appearance === undefined
         ? {}
-        : { appearance: normalizeSiteAppearance(value.dashboard.appearance) }),
+        : {
+            appearance: publicStatusAppearance(normalizeSiteAppearance(value.dashboard.appearance)),
+          }),
     },
     machines,
     services,
@@ -372,7 +400,7 @@ export function publicStatusSnapshotKey(
 ): Request {
   const normalizedPage = normalizePublicStatusServicePage(String(servicePage));
   const url = new URL(
-    `/__alphaping_cache__/public-status/v2/${encodeURIComponent(workspaceSlug)}/services/${normalizedPage}`,
+    `/__alphaping_cache__/public-status/v3/${encodeURIComponent(workspaceSlug)}/services/${normalizedPage}`,
     origin,
   );
   return new Request(url, { method: "GET" });
@@ -384,7 +412,7 @@ export function buildPublicStatusSnapshot(
 ): PublicStatusSnapshot {
   const sanitized = sanitizeView(page, page.workspace.slug);
   if (!sanitized || integer(cachedAt) === null) throw new Error("invalid_public_status_snapshot");
-  return { version: 2, cachedAt, page: sanitized };
+  return { version: 3, cachedAt, page: sanitized };
 }
 
 export function parsePublicStatusSnapshot(
@@ -395,7 +423,7 @@ export function parsePublicStatusSnapshot(
   if (value.length === 0 || value.length > MAX_SNAPSHOT_BYTES) return null;
   try {
     const parsed = JSON.parse(value) as unknown;
-    if (!isRecord(parsed) || parsed.version !== 2) return null;
+    if (!isRecord(parsed) || parsed.version !== 3) return null;
     const cachedAt = integer(parsed.cachedAt);
     if (
       cachedAt === null ||
@@ -499,7 +527,7 @@ export async function writePublicStatusSnapshot(
 function publicStatusPageCountKey(origin: string, workspaceSlug: string): Request {
   return new Request(
     new URL(
-      `/__alphaping_cache__/public-status/v2/${encodeURIComponent(workspaceSlug)}/service-page-count`,
+      `/__alphaping_cache__/public-status/v3/${encodeURIComponent(workspaceSlug)}/service-page-count`,
       origin,
     ),
   );
@@ -562,6 +590,7 @@ export async function loadCachedPublicStatusView(input: {
   cacheStorage?: CacheStorage;
   extraHeaders?: Readonly<Record<string, string>>;
 }): Promise<LoadedPublicStatusView> {
+  if (!isPublicWorkspaceSlug(input.workspaceSlug)) throw error(404, "Status page not found");
   const now = input.now ?? Date.now();
   const servicePage = normalizePublicStatusServicePage(input.servicePageParam);
   const storage = input.cacheStorage ?? (typeof caches === "undefined" ? undefined : caches);

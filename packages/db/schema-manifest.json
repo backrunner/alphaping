@@ -102,6 +102,10 @@
         {
           "file": "0025_notification_delivery_progress.sql",
           "sha256": "11b0fd78a5d785fcd4f69057a65ecfc6fe070279629f72def653c843062f4ac0"
+        },
+        {
+          "file": "0026_service_public_slug.sql",
+          "sha256": "4ca1940d5a15626ebfd7db7a85a3be0c1c04463b52f54b68443eb46958b92aae"
         }
       ],
       "objects": [
@@ -284,6 +288,12 @@
           "name": "services_workspace_idx",
           "table": "services",
           "sql": "CREATE INDEX services_workspace_idx ON services (workspace_id, deleted_at)"
+        },
+        {
+          "type": "index",
+          "name": "services_workspace_public_slug_uq",
+          "table": "services",
+          "sql": "CREATE UNIQUE INDEX services_workspace_public_slug_uq ON services (workspace_id, public_slug)"
         },
         {
           "type": "index",
@@ -499,7 +509,7 @@
           "type": "table",
           "name": "services",
           "table": "services",
-          "sql": "CREATE TABLE services (\n  id TEXT PRIMARY KEY NOT NULL,\n  telemetry_pk INTEGER NOT NULL UNIQUE,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  status_rule_json TEXT NOT NULL DEFAULT '{}',\n  maintenance_until INTEGER,\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL,\n  deleted_at INTEGER\n, slug TEXT, purge_started_at INTEGER, purge_check_cursor INTEGER NOT NULL DEFAULT 0\n  CHECK (purge_check_cursor >= 0)) STRICT"
+          "sql": "CREATE TABLE services (\n  id TEXT PRIMARY KEY NOT NULL,\n  telemetry_pk INTEGER NOT NULL UNIQUE,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  status_rule_json TEXT NOT NULL DEFAULT '{}',\n  maintenance_until INTEGER,\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL,\n  deleted_at INTEGER\n, slug TEXT, purge_started_at INTEGER, purge_check_cursor INTEGER NOT NULL DEFAULT 0\n  CHECK (purge_check_cursor >= 0), public_slug TEXT) STRICT"
         },
         {
           "type": "table",
@@ -807,6 +817,12 @@
         },
         {
           "type": "index",
+          "name": "services_workspace_public_slug_uq",
+          "table": "services",
+          "sql": "CREATE UNIQUE INDEX services_workspace_public_slug_uq ON services (workspace_id, public_slug)"
+        },
+        {
+          "type": "index",
           "name": "services_workspace_slug_uq",
           "table": "services",
           "sql": "CREATE UNIQUE INDEX services_workspace_slug_uq\n  ON services (workspace_id, slug)\n  WHERE deleted_at IS NULL"
@@ -1097,7 +1113,7 @@
           "type": "table",
           "name": "services",
           "table": "services",
-          "sql": "CREATE TABLE services (\n  id TEXT PRIMARY KEY NOT NULL,\n  telemetry_pk INTEGER NOT NULL UNIQUE,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  status_rule_json TEXT NOT NULL DEFAULT '{}',\n  maintenance_until INTEGER,\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL,\n  deleted_at INTEGER\n, slug TEXT, purge_started_at INTEGER, purge_check_cursor INTEGER NOT NULL DEFAULT 0\n  CHECK (purge_check_cursor >= 0)) STRICT"
+          "sql": "CREATE TABLE services (\n  id TEXT PRIMARY KEY NOT NULL,\n  telemetry_pk INTEGER NOT NULL UNIQUE,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  description TEXT NOT NULL DEFAULT '',\n  status_rule_json TEXT NOT NULL DEFAULT '{}',\n  maintenance_until INTEGER,\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL,\n  deleted_at INTEGER\n, slug TEXT, purge_started_at INTEGER, purge_check_cursor INTEGER NOT NULL DEFAULT 0\n  CHECK (purge_check_cursor >= 0), public_slug TEXT) STRICT"
         },
         {
           "type": "table",

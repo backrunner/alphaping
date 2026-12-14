@@ -144,6 +144,7 @@ beforeEach(async () => {
         workspace_id TEXT NOT NULL,
         name TEXT NOT NULL,
         slug TEXT NOT NULL,
+        public_slug TEXT,
         description TEXT NOT NULL,
         status_rule_json TEXT NOT NULL,
         maintenance_until INTEGER,

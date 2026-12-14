@@ -19,7 +19,7 @@
   } = $props();
 
   function paginationHref(value: number): string {
-    const params = new SvelteURLSearchParams(page.url.searchParams.toString());
+    const params = new SvelteURLSearchParams();
     if (value <= 1) params.delete("servicePage");
     else params.set("servicePage", String(value));
     const query = params.toString();

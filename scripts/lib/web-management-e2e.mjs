@@ -249,7 +249,9 @@ export async function runWebManagementE2e({
   ) {
     throw new Error("machine creation did not return the one-time enrollment material");
   }
-  await queryControlDb("UPDATE machines SET public_slug = 'edge-e2e' WHERE name = 'Edge E2E'");
+  await queryControlDb(
+    "UPDATE machines SET public_slug = 'aabbccdd00112233445566778899aabb' WHERE name = 'Edge E2E'",
+  );
   const machine = onlyRow(
     await queryControlDb(
       `SELECT id, public_slug, telemetry_pk, description, labels_json, sampling_interval_seconds,
@@ -698,7 +700,9 @@ export async function runWebManagementE2e({
   );
   await queryControlDb("UPDATE services SET slug = 'api-e2e' WHERE name = 'AlphaPing API E2E'");
   const service = onlyRow(
-    await queryControlDb("SELECT id, telemetry_pk FROM services WHERE name = 'AlphaPing API E2E'"),
+    await queryControlDb(
+      "SELECT id, public_slug, telemetry_pk FROM services WHERE name = 'AlphaPing API E2E'",
+    ),
     "created service lookup",
   );
   const serviceMaintenanceUntil = Date.now() + 90 * 60_000;
@@ -1724,12 +1728,53 @@ export async function runWebManagementE2e({
         resourceType,
         resourceId,
         effect: "allow",
-        projectionProfile: "summary",
+        projectionProfile: "detailed",
       },
       `public ${resourceType} projection`,
     );
   }
+  if (!/^[a-f0-9]{32}$/.test(service.public_slug)) throw new Error("service public alias missing");
+  // Seed private text through existing rows as well as the normal publishing UI.
+  await queryControlDb(`
+    UPDATE machines SET description = 'Gateway 192.0.2.10:443' WHERE id = '${machine.id}';
+    UPDATE services SET description = 'Upstream [2001:db8::99]:8443' WHERE id = '${service.id}';
+    UPDATE announcements SET body = 'Authorization: Bearer only-for-tests'
+      WHERE title = 'Planned network maintenance';
+    UPDATE incidents SET summary = 'Check database.example.internal' WHERE id = '${incident.id}';
+    UPDATE incident_updates SET body = 'Reconnect to 198.51.100.21' WHERE incident_id = '${incident.id}' AND state = 'investigating';
+    INSERT INTO incident_resources(incident_id, resource_type, resource_id, impact)
+      SELECT id, 'service', 'unpublished-service', 'down' FROM incidents WHERE title = 'Member managed incident';
+    UPDATE dashboards SET appearance_json = '{"title":"Status 192.0.2.44","description":"Subnet 2001:db8::/64","logoUrl":"https://203.0.113.5/logo.png"}'
+      WHERE id = (SELECT default_dashboard_id FROM workspaces WHERE slug = 'operations');
+  `);
+  function assertGuestProjection(text) {
+    for (const marker of [
+      machine.id,
+      service.id,
+      incident.id,
+      agentId,
+      "api-e2e",
+      "192.0.2.",
+      "198.51.100.",
+      "2001:db8",
+      "203.0.113.",
+      "only-for-tests",
+      "e2e-private-value",
+      "database.example.internal",
+      "Member managed incident",
+      "edge-e2e.local",
+      "edge-e2e.example.test",
+      "api-runtime-e2e",
+      "summaryCode",
+      "cpuStealPermille",
+      "virtioBalloonAttached",
+      "balloonBytes",
+    ]) {
+      if (text.includes(marker)) throw new Error(`guest response exposed fixture ${marker}`);
+    }
+  }
   let domainResponse = await fetchDomain(baseUrl, "/", "status.example.test");
+  assertGuestProjection(domainResponse.body);
   assertResponse(domainResponse, 200, "status domain root");
   if (
     domainResponse.headers["x-alphaping-domain-route"] !== "status" ||
@@ -1738,6 +1783,7 @@ export async function runWebManagementE2e({
     throw new Error("status domain root did not render the public workspace status page");
   }
   domainResponse = await fetchDomain(baseUrl, "/", "machine.example.test");
+  assertGuestProjection(domainResponse.body);
   assertResponse(domainResponse, 200, "machine status domain root");
   if (
     domainResponse.headers["x-alphaping-domain-route"] !== "machine" ||
@@ -1746,6 +1792,7 @@ export async function runWebManagementE2e({
     throw new Error("machine domain root did not render the public machine status page");
   }
   domainResponse = await fetchDomain(baseUrl, "/", "service.example.test");
+  assertGuestProjection(domainResponse.body);
   assertResponse(domainResponse, 200, "service status domain root");
   if (
     domainResponse.headers["x-alphaping-domain-route"] !== "service" ||
@@ -1774,6 +1821,9 @@ export async function runWebManagementE2e({
     throw new Error("public status page did not identify its live projection source");
   }
   const publicPage = await response.text();
+  assertGuestProjection(publicPage);
+  if (!publicPage.includes(`/status/operations/services/${service.public_slug}`))
+    throw new Error("opaque service link missing");
   for (const expected of [
     "Edge E2E",
     "AlphaPing API E2E",
@@ -1798,6 +1848,7 @@ export async function runWebManagementE2e({
     throw new Error("public machine dashboard cache policy is incorrect");
   }
   const publicMachineDashboard = await response.text();
+  assertGuestProjection(publicMachineDashboard);
   if (
     !publicMachineDashboard.includes("Edge E2E") ||
     !publicMachineDashboard.includes(`/status/operations/machines/${machine.public_slug}`) ||
@@ -1811,6 +1862,7 @@ export async function runWebManagementE2e({
   );
   assertResponse(response, 200, "public machine detail from dashboard");
   const publicMachineDetail = await response.text();
+  assertGuestProjection(publicMachineDetail);
   for (const html of [publicPage, publicMachineDashboard, publicMachineDetail]) {
     if (/cpuSteal|balloonBytes|virtioBalloon|Host contention/i.test(html)) {
       throw new Error("public status exposed private host diagnostics");
@@ -1832,12 +1884,55 @@ export async function runWebManagementE2e({
     throw new Error("fresh public status snapshot did not bypass the live D1 projection");
   }
   const cachedPublicPage = await response.text();
+  assertGuestProjection(cachedPublicPage);
   if (
     !cachedPublicPage.includes("AlphaPing API E2E") ||
     cachedPublicPage.includes("e2e-private-value")
   ) {
     throw new Error("fresh public status snapshot was incomplete or leaked private data");
   }
+  for (const host of ["status", "machine", "service"]) {
+    const payload = await fetchDomain(baseUrl, "/__data.json", `${host}.example.test`, adminCookie);
+    assertResponse(payload, 200, "custom domain page data");
+    assertGuestProjection(payload.body);
+    if (!payload.body.includes(host === "machine" ? "Edge E2E" : "AlphaPing API E2E"))
+      throw new Error("custom domain data is missing");
+  }
+  for (const path of [
+    "",
+    "/machines",
+    `/machines/${machine.public_slug}`,
+    `/services/${service.public_slug}`,
+    "/services/api-e2e",
+  ]) {
+    const payload = await fetch(`${baseUrl}/status/operations${path}/__data.json`, {
+      headers: { cookie: adminCookie },
+    });
+    assertResponse(payload, 200, "public page data with authenticated cookie");
+    const text = await payload.text();
+    assertGuestProjection(text);
+    if (!text.includes(path.startsWith("/machines") ? "Edge E2E" : "AlphaPing API E2E"))
+      throw new Error("public payload is missing");
+  }
+  for (const id of [machine.id, machine.public_slug]) {
+    for (const endpoint of ["latest", "metrics", "live-ticket"]) {
+      const denied = await fetch(`${baseUrl}/operations/machines/${id}/${endpoint}`);
+      assertResponse(denied, 404, "anonymous access to private machine data");
+      assertGuestProjection(await denied.text());
+    }
+  }
+  for (const id of [service.id, "192-0-2-11"]) {
+    const denied = await fetch(`${baseUrl}/status/operations/services/${id}`);
+    assertResponse(denied, 404, "private service alias");
+  }
+  const servicePage = await fetch(`${baseUrl}/status/operations/services/${service.public_slug}`);
+  assertResponse(servicePage, 200, "opaque service detail");
+  assertGuestProjection(await servicePage.text());
+  const filtered = await fetch(
+    `${baseUrl}/status/operations/machines?q=192.0.2.10&token=only-for-tests`,
+  );
+  assertResponse(filtered, 200, "public machine filters");
+  assertGuestProjection(await filtered.text());
   await new Promise((resolve) => setTimeout(resolve, PUBLIC_STATUS_FRESH_CACHE_WAIT_MS));
   for (const [binding, table] of [
     ["telemetry", "machine_latest"],
@@ -1857,6 +1952,7 @@ export async function runWebManagementE2e({
         );
       }
       const fallbackPage = await response.text();
+      assertGuestProjection(fallbackPage);
       if (
         !fallbackPage.includes("Live status is temporarily unavailable") ||
         !fallbackPage.includes("AlphaPing API E2E") ||

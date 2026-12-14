@@ -53,6 +53,17 @@ afterEach(async () => {
 });
 
 describe("incident update timeline bounds", () => {
+  it("filters drafts and future updates before applying the guest limit", async () => {
+    const updates = await loadLatestIncidentUpdates(
+      database,
+      ["incident-1", "incident-3"],
+      2,
+      3,
+      1_003,
+    );
+    expect(updates.map((update) => update.published_at)).toEqual([1_003, 1_002]);
+  });
+
   it("uses the timeline index and globally merges bounded per-incident candidates", async () => {
     const plan = await database
       .prepare(

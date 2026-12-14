@@ -44,7 +44,7 @@ describe("public status snapshot", () => {
 
   it("uses a versioned origin and workspace-scoped cache key", () => {
     expect(publicStatusSnapshotKey("https://status.example.test", "operations", 3).url).toBe(
-      "https://status.example.test/__alphaping_cache__/public-status/v2/operations/services/3",
+      "https://status.example.test/__alphaping_cache__/public-status/v3/operations/services/3",
     );
   });
 
@@ -74,6 +74,112 @@ describe("public status snapshot", () => {
       },
       cachedAt: now,
     });
+  });
+
+  it("rejects previous versions and reapplies privacy rules to cached fields", () => {
+    const snapshot = buildPublicStatusSnapshot(page, now);
+    expect(
+      parsePublicStatusSnapshot(JSON.stringify({ ...snapshot, version: 2 }), "operations", now),
+    ).toBeNull();
+    const secret = "192.0.2.21";
+    const poisoned = {
+      ...snapshot.page,
+      workspace: { ...page.workspace, name: secret },
+      dashboard: {
+        name: secret,
+        appearance: { title: secret, description: secret, logoUrl: `https://${secret}/logo.png` },
+      },
+      machines: [
+        {
+          slug: "a".repeat(32),
+          name: secret,
+          description: secret,
+          state: "healthy",
+          observedAt: now,
+          cpuPermille: 300,
+          memoryUsedBytes: null,
+          memoryTotalBytes: null,
+          storageUsedBytes: null,
+          storageTotalBytes: null,
+          networkRxBps: null,
+          networkTxBps: null,
+          expectedHost: secret,
+          containers: [
+            {
+              name: secret,
+              state: secret,
+              health: secret,
+              cpuPermille: null,
+              memoryUsedBytes: null,
+            },
+          ],
+        },
+      ],
+      services: [
+        {
+          slug: "b".repeat(32),
+          name: secret,
+          description: secret,
+          state: "healthy",
+          lastCheckedAt: now,
+          lastTransitionAt: now,
+          availability24hPermille: 1000,
+          timeline: [
+            {
+              bucketStart: now,
+              state: "healthy",
+              availabilityPermille: 1000,
+              latencyMs: 5,
+              summaryCode: secret,
+            },
+          ],
+        },
+      ],
+      servicePagination: { ...page.servicePagination, total: 1, from: 1, to: 1 },
+      incidents: [
+        {
+          id: secret,
+          title: secret,
+          summary: secret,
+          state: "monitoring",
+          severity: "minor",
+          startsAt: now,
+          resolvedAt: null,
+          affectedServices: [{ name: secret, impact: "degraded" }],
+          updates: [{ id: secret, body: secret, state: secret, publishedAt: now }],
+        },
+      ],
+      announcements: [
+        {
+          id: secret,
+          title: secret,
+          body: secret,
+          severity: "info",
+          startsAt: now,
+          expiresAt: now + 100_000,
+        },
+      ],
+    };
+    const read = (input: unknown) =>
+      parsePublicStatusSnapshot(
+        JSON.stringify({ ...snapshot, page: input }),
+        "operations",
+        now + 60_000,
+      );
+    const projected = read(poisoned)?.page;
+    expect(projected?.machines[0]?.containers[0]).toMatchObject({
+      name: "Container 1",
+      state: "unknown",
+      health: "unknown",
+    });
+    expect(projected?.services[0]?.timeline[0]).toMatchObject({ latencyMs: 5 });
+    expect(projected?.incidents).toHaveLength(1);
+    expect(projected?.announcements).toHaveLength(1);
+    expect(JSON.stringify(projected)).not.toContain(secret);
+    expect(JSON.stringify(projected)).not.toContain("summaryCode");
+    expect(
+      read({ ...poisoned, services: [{ ...poisoned.services[0], slug: "192-0-2-21" }] }),
+    ).toBeNull();
   });
 
   it("reuses the canonical last page for requests past the end", async () => {
@@ -222,7 +328,7 @@ describe("public status snapshot", () => {
     } as unknown as Cache;
     const makeService = (index: number) => ({
       name: `Service ${index}`,
-      slug: `service-${index}`,
+      slug: index.toString(16).padStart(32, "0"),
       description: "",
       state: "healthy" as const,
       lastCheckedAt: now,

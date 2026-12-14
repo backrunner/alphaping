@@ -11,3 +11,4 @@ export {
 export * from "./notification-config.js";
 export * from "./telemetry.js";
 export * from "./site-appearance.js";
+export * from "./public-status-privacy.js";
