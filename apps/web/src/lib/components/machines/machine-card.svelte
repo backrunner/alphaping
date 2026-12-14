@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HostPressure from "#lib/components/machines/host-pressure.svelte";
   import { ArrowDown, ArrowUp, Box, Cpu, HardDrive, MemoryStick } from "@lucide/svelte";
   import type { DashboardMachine } from "@alphaping/db";
 
@@ -30,17 +31,16 @@
     <div class="machine__identity">
       <span class="machine__name">{machine.name}</span>
       <span class="machine__meta">
-        {machine.platform ?? "Unregistered"}
-        {#if machine.arch}
-          / {machine.arch}{/if}
-        {#if machine.agentVersion}
-          · Agent {machine.agentVersion}{/if}
+        <span>{machine.platform ?? "Unregistered"} {machine.arch ?? ""}</span>
+        {#if machine.agentVersion}<span>Agent {machine.agentVersion}</span>{/if}
       </span>
-      <span class="machine__labels" aria-label="Machine labels">
-        {#each labels as label}
-          <span title={`${label[0]}=${label[1]}`}>{label[0]}={label[1]}</span>
-        {/each}
-      </span>
+      {#if labels.length}
+        <span class="machine__labels" aria-label="Machine labels">
+          {#each labels as label}
+            <span title={`${label[0]}=${label[1]}`}>{label[0]}={label[1]}</span>
+          {/each}
+        </span>
+      {/if}
     </div>
     <StatusLabel status={machine.state} />
   </header>
@@ -50,6 +50,9 @@
       <Cpu size={14} />
       <span>CPU</span>
       <strong>{hasTelemetry ? formatPercent(machine.cpuPermille) : "—"}</strong>
+      {#if machine.cpuStealPermille !== null}
+        <small>Steal {formatPercent(machine.cpuStealPermille)}</small>
+      {/if}
       <span class="machine__bar" aria-hidden="true">
         <span style={`width: ${cpuPercent}%`}></span>
       </span>
@@ -74,17 +77,24 @@
     </div>
   </div>
 
+  <HostPressure {machine} compact />
+
   <footer class="machine__footer">
-    <div class="machine__network" aria-label="Current network throughput">
-      <span><ArrowDown size={13} /> {hasTelemetry ? formatRate(machine.networkRxBps) : "—"}</span>
-      <span><ArrowUp size={13} /> {hasTelemetry ? formatRate(machine.networkTxBps) : "—"}</span>
-      <small>
-        {#if hasTelemetry}
-          Total {formatBytes(machine.networkRxTotal)} down / {formatBytes(machine.networkTxTotal)} up
-        {:else}
-          Awaiting first report
-        {/if}
-      </small>
+    <div class="machine__network">
+      {#if hasTelemetry}
+        <span title="Download">
+          <ArrowDown size={13} aria-label="Download" />
+          {formatRate(machine.networkRxBps)}
+        </span>
+        <span title="Upload">
+          <ArrowUp size={13} aria-label="Upload" />
+          {formatRate(machine.networkTxBps)}
+        </span>
+        <small title="Total downloaded">{formatBytes(machine.networkRxTotal)}</small>
+        <small title="Total uploaded">{formatBytes(machine.networkTxTotal)}</small>
+      {:else}
+        <span>Awaiting first report</span>
+      {/if}
     </div>
     <div class="machine__last-seen">
       {#if machine.containersEnabled}<Box
@@ -154,18 +164,21 @@
   }
 
   .machine__meta {
-    display: block;
+    display: flex;
+    gap: var(--space-3);
     margin-top: 2px;
-    overflow: hidden;
     color: var(--text-faint);
     font-size: var(--text-xs);
+  }
+
+  .machine__meta span {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .machine__labels {
     display: flex;
-    min-height: 16px;
     gap: var(--space-1);
     margin-top: var(--space-1);
     overflow: hidden;
@@ -192,7 +205,8 @@
   .machine__metric {
     display: grid;
     min-width: 0;
-    grid-template-columns: 16px 1fr;
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
     gap: 3px var(--space-1);
     padding: var(--space-2);
     color: var(--text-faint);
@@ -230,6 +244,7 @@
   .machine__bar {
     display: block;
     height: 3px;
+    grid-row: 4;
     grid-column: 1 / -1;
     overflow: hidden;
     border-radius: var(--radius-pill);
@@ -245,13 +260,13 @@
   }
 
   .machine__footer {
+    flex-wrap: wrap;
     margin-top: auto;
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
   }
 
-  .machine__network,
   .machine__last-seen,
   .machine__network span {
     display: flex;
@@ -271,7 +286,7 @@
   }
 
   .machine__network small {
-    grid-column: 1 / -1;
+    padding-left: var(--space-4);
     color: var(--text-faint);
     font-size: var(--text-xs);
     white-space: nowrap;
@@ -279,15 +294,9 @@
 
   .machine__last-seen {
     flex: none;
+    margin-left: auto;
     gap: var(--space-1);
     color: var(--text-faint);
-  }
-
-  @container (max-width: 420px) {
-    .machine__footer {
-      align-items: flex-start;
-      flex-direction: column;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

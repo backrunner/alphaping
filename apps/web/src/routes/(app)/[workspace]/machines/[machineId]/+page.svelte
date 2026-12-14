@@ -72,6 +72,7 @@
         {#if data.canManage}
           <form method="POST" action="?/delete">
             <ConfirmAction
+              compact
               label="Delete machine"
               title={`Delete ${data.machine.name}?`}
               description="Monitoring will stop. You can restore this machine during the recovery window."
@@ -79,18 +80,20 @@
           </form>
         {/if}
       </div>
-      <p>
-        {data.agent ? `${data.agent.platform} · ${data.agent.arch}` : "Agent not enrolled"}
+      <div class="machine-meta">
+        <span class:platform={data.agent !== null}>
+          {data.agent ? `${data.agent.platform} ${data.agent.arch}` : "Agent not enrolled"}
+        </span>
         <span>Last report {formatRelativeTime(currentLatest.observedAt)}</span>
-      </p>
-      <MachineLive
-        active={activeTab === "overview" && data.agent !== null}
-        ticketEndpoint={`/${data.workspace.slug}/machines/${data.machine.id}/live-ticket`}
-        fallbackEndpoint={`/${data.workspace.slug}/machines/${data.machine.id}/latest`}
-        initialObservedAt={data.latest.observedAt}
-        onSnapshot={applyLiveSnapshot}
-        onFallback={applyDurableFallback}
-      />
+        <MachineLive
+          active={activeTab === "overview" && data.agent !== null}
+          ticketEndpoint={`/${data.workspace.slug}/machines/${data.machine.id}/live-ticket`}
+          fallbackEndpoint={`/${data.workspace.slug}/machines/${data.machine.id}/latest`}
+          initialObservedAt={data.latest.observedAt}
+          onSnapshot={applyLiveSnapshot}
+          onFallback={applyDurableFallback}
+        />
+      </div>
     </header>
 
     {#if deleteError}<p class="page-error" role="alert">{deleteError}</p>{/if}
@@ -196,18 +199,18 @@
     white-space: nowrap;
   }
 
-  .page-header p {
+  .machine-meta {
     display: flex;
-    gap: var(--space-2);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
     margin-top: var(--space-1);
     color: var(--text-muted);
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
   }
 
-  .page-header p span::before {
-    margin-right: var(--space-2);
-    content: "·";
+  .machine-meta > span {
+    font-family: var(--font-mono);
   }
 
   .page-error {
@@ -286,23 +289,22 @@
     }
 
     .title-row {
-      align-items: flex-start;
-      flex-wrap: wrap;
+      gap: var(--space-2);
     }
 
-    .title-row form {
-      width: 100%;
-      margin-left: 0;
+    .machine-tabs :global(.panel) {
+      padding-top: var(--space-2);
     }
+  }
 
-    .page-header p {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .page-header p span::before {
+  @container (max-width: 380px) {
+    .machine-meta .platform {
       display: none;
+    }
+
+    .machine-tabs :global(.tab) {
+      padding-inline: var(--space-1);
+      font-size: var(--text-sm);
     }
   }
 </style>

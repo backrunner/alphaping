@@ -188,6 +188,7 @@ Machines 48 | Online 44 | Problems 3 | Offline 1 | Down 238 Mbps | Up 71 Mbps | 
 - Header：状态、名称、标签、最后上报。
 - Body：CPU、memory、disk 三列 compact meter；network rx/tx 两行；累计流量一行。
 - Meter 使用数值 + 小型 inline bar，不使用大背景 progress track。
+- 私有机器卡片在 CPU 下显示 steal，仅在争用、气球实际占用或数据陈旧时追加一行提示。离线或陈旧数据停止评估。
 - 卡片整块可进入详情，右上角只放 overflow menu。
 
 ### 11.3 排序与筛选
@@ -201,7 +202,8 @@ Machines 48 | Online 44 | Problems 3 | Offline 1 | Down 238 Mbps | Up 71 Mbps | 
 
 - Header 紧凑显示名称、状态、最后上报、版本和操作。
 - 主 tab 使用 Bits UI Tabs，track 高度固定。
-- 概览首屏使用无边框 metric grid 和 sparse dividers。
+- 概览首屏使用无边框 metric grid 和 sparse dividers。机器卡片与概览用间距区分不同信息，避免圆点分隔和堆叠说明。
+- 宿主机争用、历史、系统与 Agent 信息默认折叠，保留争用判断和最近错误提示。展开后通过紧凑键值对查看判断依据，历史展示 steal 均值与气球峰值，缺失值留空。
 - 历史图表放在 Disclosure/Collapsible 中，默认关闭。
 - 展开前只渲染图表 skeleton 占位，不请求数据。
 - Ping/HTTP/TCP task 结果使用一致图表语言，并标记执行器。

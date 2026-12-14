@@ -155,6 +155,8 @@ beforeEach(async () => {
         storage_total_bytes INTEGER NOT NULL, network_rx_bps INTEGER NOT NULL,
         network_tx_bps INTEGER NOT NULL, network_rx_total INTEGER NOT NULL,
         network_tx_total INTEGER NOT NULL, load_1m_milli INTEGER, uptime_seconds INTEGER,
+        cpu_steal_permille INTEGER, cpu_user_permille INTEGER, cpu_system_permille INTEGER, cpu_iowait_permille INTEGER,
+        cpu_pressure_10s_permille INTEGER, cpu_steal_median_5m_permille INTEGER, balloon_bytes INTEGER, virtio_balloon_attached INTEGER,
         container_inventory_json TEXT
       )`,
     ),

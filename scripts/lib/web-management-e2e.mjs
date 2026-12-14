@@ -138,9 +138,17 @@ function machineReportHex(observedAt) {
     32_768,
     1_250,
     86_400,
+    75,
+    185,
+    65,
+    12,
+    33,
+    61,
+    268_435_456,
+    1,
   ];
   const sample = Buffer.from(
-    values.flatMap((value, index) => [((index + 1) << 3) | 0, ...varint(value)]),
+    values.flatMap((value, index) => [...varint((index + 1) << 3), ...varint(value)]),
   );
   const report = Buffer.from([0x2a, ...varint(sample.byteLength), ...sample]);
   return deflateSync(report).toString("hex");
@@ -442,11 +450,13 @@ export async function runWebManagementE2e({
       (machine_pk, workspace_pk, agent_id, observed_at, received_at, state,
        cpu_permille, memory_used_bytes, memory_total_bytes, storage_used_bytes,
        storage_total_bytes, network_rx_bps, network_tx_bps, network_rx_total,
-       network_tx_total, load_1m_milli, uptime_seconds, report_id, container_inventory_json)
+       network_tx_total, load_1m_milli, uptime_seconds, report_id, container_inventory_json,
+       cpu_steal_permille, cpu_user_permille, cpu_system_permille, cpu_iowait_permille,
+       cpu_pressure_10s_permille, cpu_steal_median_5m_permille, balloon_bytes, virtio_balloon_attached)
      VALUES (${machine.telemetry_pk}, 1, '${agentId}', ${latestAt}, ${latestAt}, 'healthy',
        420, 2147483648, 4294967296, 8589934592, 17179869184, 4096, 2048,
        1000000, 500000, 1250, 273600, X'01010101010101010101010101010101',
-       ${sqlString(containerInventory)})`,
+       ${sqlString(containerInventory)}, 75, 185, 65, 12, 33, 61, 268435456, 1)`,
   );
   const machineBlockStart = Math.floor(latestAt / 300_000) * 300_000;
   await queryTelemetryDb(
@@ -458,14 +468,20 @@ export async function runWebManagementE2e({
   await queryTelemetryDb(
     `INSERT INTO machine_rollups_5m
       (machine_pk, workspace_pk, bucket_start, sample_count, cpu_avg_permille,
-       cpu_max_permille, memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes)
+       cpu_max_permille, memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes,
+       cpu_steal_total_permille, cpu_steal_sample_count, balloon_max_bytes)
      VALUES (${machine.telemetry_pk}, 1, ${machineBlockStart}, 1, 417, 417,
-       2048, 4096, 5120, 2560)`,
+       2048, 4096, 5120, 2560, 75, 1, 268435456)`,
   );
   response = await fetch(`${baseUrl}/operations`, { headers: { cookie: adminCookie } });
   assertResponse(response, 200, "dashboard machine latest projection");
   const dashboard = await response.text();
-  if (!dashboard.includes("Edge E2E") || !dashboard.includes("42.0%")) {
+  if (
+    !dashboard.includes("Edge E2E") ||
+    !dashboard.includes("42.0%") ||
+    !dashboard.includes("Possible oversubscription") ||
+    !dashboard.includes("7.5%")
+  ) {
     throw new Error("dashboard did not render the newly reported machine latest state");
   }
   response = await fetch(`${baseUrl}/operations/machines/${machine.id}/latest`, {
@@ -477,6 +493,10 @@ export async function runWebManagementE2e({
     latest.latest.cpuPermille !== 420 ||
     latest.latest.load1mMilli !== 1250 ||
     latest.latest.uptimeSeconds !== 273600 ||
+    latest.latest.cpuStealPermille !== 75 ||
+    latest.latest.cpuStealMedian5mPermille !== 61 ||
+    latest.latest.virtioBalloonAttached !== true ||
+    latest.latest.balloonBytes !== 268435456 ||
     latest.latest.state !== "maintenance"
   ) {
     throw new Error("machine latest API did not return durable telemetry with active maintenance");
@@ -494,6 +514,10 @@ export async function runWebManagementE2e({
     rawMachineHistory.nextCursor !== null ||
     rawMachineHistory.points.length !== 1 ||
     rawMachineHistory.points[0].load1mMilli !== 1250 ||
+    rawMachineHistory.points[0].cpuStealPermille !== 75 ||
+    rawMachineHistory.points[0].cpuPressure10sPermille !== 33 ||
+    rawMachineHistory.points[0].balloonBytes !== 268435456 ||
+    rawMachineHistory.points[0].virtioBalloonAttached !== true ||
     rawMachineHistory.points[0].networkRxBps !== 512
   ) {
     throw new Error("raw machine history did not decode the stored protobuf report");
@@ -506,6 +530,9 @@ export async function runWebManagementE2e({
   const machineRollupHistory = await response.json();
   if (
     machineRollupHistory.points.length !== 1 ||
+    machineRollupHistory.points[0].cpuStealPermille !== 75 ||
+    machineRollupHistory.points[0].balloonBytes !== 268435456 ||
+    machineRollupHistory.points[0].virtioBalloonAttached !== null ||
     machineRollupHistory.points[0].cpuAveragePermille !== 417
   ) {
     throw new Error("machine rollup history did not return the bounded bucket");
@@ -520,6 +547,18 @@ export async function runWebManagementE2e({
   });
   assertResponse(response, 200, "administrator machine container projection");
   const machineDetail = await response.text();
+  for (const title of ["Host contention", "History", "System and Agent"]) {
+    const section = machineDetail.split(`aria-label="${title}"`)[1]?.split("</section>")[0];
+    const disclosure = section?.match(
+      /<details\b([^>]*)>[\s\S]*?<summary\b[^>]*>([\s\S]*?)<\/summary>/,
+    );
+    if (!disclosure || /\bopen\b/.test(disclosure[1]) || !disclosure[2].includes(title)) {
+      throw new Error(`machine overview should initially collapse ${title}`);
+    }
+    if (title === "Host contention" && !disclosure[2].includes("Possible oversubscription")) {
+      throw new Error("collapsed machine overview hid the contention assessment");
+    }
+  }
   const machineConfigResponse = await fetch(
     `${baseUrl}/operations/machines/${machine.id}?tab=config`,
     { headers: { cookie: adminCookie } },
@@ -545,6 +584,10 @@ export async function runWebManagementE2e({
     "Linux 6.8",
     "1.25",
     "3d 4h",
+    "Host contention",
+    "6.1%",
+    "VirtIO balloon",
+    "256 MiB",
     "profile_stopped",
   ]) {
     if (!machineDetail.includes(expected)) {
@@ -1768,6 +1811,11 @@ export async function runWebManagementE2e({
   );
   assertResponse(response, 200, "public machine detail from dashboard");
   const publicMachineDetail = await response.text();
+  for (const html of [publicPage, publicMachineDashboard, publicMachineDetail]) {
+    if (/cpuSteal|balloonBytes|virtioBalloon|Host contention/i.test(html)) {
+      throw new Error("public status exposed private host diagnostics");
+    }
+  }
   if (
     !publicMachineDetail.includes("Edge E2E") ||
     !publicMachineDetail.includes("/status/operations/machines") ||

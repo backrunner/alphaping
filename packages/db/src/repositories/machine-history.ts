@@ -1,4 +1,9 @@
-import { d1BlobToArrayBuffer, decodeCompressedMachineSamples } from "@alphaping/contracts";
+import {
+  d1BlobToArrayBuffer,
+  decodeCompressedMachineSamples,
+  parseHostPressure,
+  type HostPressure,
+} from "@alphaping/contracts";
 
 import {
   decodeHistoryCursor,
@@ -14,6 +19,9 @@ const RAW_POINT_LIMIT = 2_160;
 const RAW_COMPRESSED_PAGE_BYTES = 4 * 1024 * 1024;
 
 interface HistoryRow {
+  cpu_steal_total_permille: number | null;
+  cpu_steal_sample_count: number | null;
+  balloon_max_bytes: number | null;
   bucket_start: number;
   sample_count: number;
   cpu_avg_permille: number;
@@ -33,7 +41,8 @@ interface RawBlockRow {
   report_4: unknown;
 }
 
-export interface MachineHistoryPoint {
+export interface MachineHistoryPoint extends HostPressure {
+  cpuStealSampleCount: number;
   bucketStart: number;
   sampleCount: number;
   cpuAveragePermille: number;
@@ -97,6 +106,13 @@ function validateCursor(
 
 function rollupPoint(row: HistoryRow): MachineHistoryPoint {
   return {
+    ...parseHostPressure({}),
+    cpuStealSampleCount: row.cpu_steal_sample_count ?? 0,
+    cpuStealPermille:
+      row.cpu_steal_sample_count && row.cpu_steal_total_permille !== null
+        ? Math.round(row.cpu_steal_total_permille / row.cpu_steal_sample_count)
+        : null,
+    balloonBytes: row.balloon_max_bytes,
     bucketStart: row.bucket_start,
     sampleCount: row.sample_count,
     cpuAveragePermille: row.cpu_avg_permille,
@@ -153,6 +169,8 @@ async function loadRawHistory(
         for (const sample of samples) {
           if (sample.observedAt < from || sample.observedAt >= to) continue;
           points.push({
+            ...parseHostPressure(sample),
+            cpuStealSampleCount: sample.cpuStealPermille === null ? 0 : 1,
             bucketStart: sample.observedAt,
             sampleCount: 1,
             cpuAveragePermille: sample.cpuPermille,
@@ -210,7 +228,8 @@ export async function loadMachineHistory(
 
   const table = resolution === "5m" ? "machine_rollups_5m" : "machine_rollups_1h";
   const query = `SELECT bucket_start, sample_count, cpu_avg_permille, cpu_max_permille,
-      memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes
+      memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes,
+      cpu_steal_total_permille, cpu_steal_sample_count, balloon_max_bytes
     FROM ${table}
     WHERE workspace_pk = ? AND machine_pk = ? AND bucket_start >= ? AND bucket_start < ?
       ${after === null ? "" : "AND bucket_start > ?"}

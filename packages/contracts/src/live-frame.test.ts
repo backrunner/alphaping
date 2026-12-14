@@ -44,9 +44,17 @@ function metricSample(observedAt: number): Uint8Array {
     32_768,
     1_250,
     86_400,
+    75,
+    185,
+    65,
+    12,
+    33,
+    61,
+    268_435_456,
+    1,
   ];
   return new Uint8Array(
-    values.flatMap((value, index) => [((index + 1) << 3) | 0, ...varint(value)]),
+    values.flatMap((value, index) => [...varint((index + 1) << 3), ...varint(value)]),
   );
 }
 
@@ -99,8 +107,39 @@ describe("live frame contract", () => {
       networkTxTotal: 32_768,
       load1mMilli: 1_250,
       uptimeSeconds: 86_400,
+      cpuStealPermille: 75,
+      cpuUserPermille: 185,
+      cpuSystemPermille: 65,
+      cpuIowaitPermille: 12,
+      cpuPressure10sPermille: 33,
+      cpuStealMedian5mPermille: 61,
+      balloonBytes: 268_435_456,
+      virtioBalloonAttached: true,
     });
     expect(parseLiveViewerMessage(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it("distinguishes unavailable metrics from zero and rejects out-of-range pressure", () => {
+    const legacy = decodeLiveMetricSample(Uint8Array.of(8, 1));
+    expect(legacy).toMatchObject({
+      cpuStealPermille: null,
+      balloonBytes: null,
+      virtioBalloonAttached: null,
+    });
+    const zero = decodeLiveMetricSample(Uint8Array.of(8, 1, 104, 0, 152, 1, 0, 160, 1, 0));
+    expect(zero).toMatchObject({
+      cpuStealPermille: 0,
+      balloonBytes: 0,
+      virtioBalloonAttached: false,
+    });
+    expect(() => decodeLiveMetricSample(Uint8Array.of(8, 1, 104, ...varint(1001)))).toThrow(
+      "invalid_host_pressure",
+    );
+    expect(() =>
+      parseLiveViewerMessage(
+        JSON.stringify({ ...zero, type: "snapshot", topic: "machine:7", virtioBalloonAttached: 1 }),
+      ),
+    ).toThrow("invalid_host_pressure");
   });
 
   it("rejects scope changes and ciphertext tampering", async () => {

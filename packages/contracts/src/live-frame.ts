@@ -1,5 +1,10 @@
 import { decodeBase64Url, deriveAgentLiveKey } from "./live-ticket.js";
-import { readProtobufVarint, safeProtobufNumber, skipProtobufField } from "./protobuf.js";
+import {
+  decodeMetricSample,
+  parseHostPressure,
+  type RawMachineMetricSample,
+} from "./metric-sample.js";
+import { safeProtobufNumber } from "./protobuf.js";
 
 export const MAX_LIVE_FRAME_BYTES = 16 * 1024;
 export const LIVE_FRESHNESS_MS = 20_000;
@@ -17,21 +22,9 @@ export interface AgentLiveFrameHeader {
   ciphertext: Uint8Array;
 }
 
-export interface LiveViewerSnapshot {
+export interface LiveViewerSnapshot extends RawMachineMetricSample {
   type: "snapshot";
   topic: string;
-  observedAt: number;
-  cpuPermille: number;
-  memoryUsedBytes: number;
-  memoryTotalBytes: number;
-  storageUsedBytes: number;
-  storageTotalBytes: number;
-  networkRxBps: number;
-  networkTxBps: number;
-  networkRxTotal: number;
-  networkTxTotal: number;
-  load1mMilli: number | null;
-  uptimeSeconds: number | null;
 }
 
 function readUnsigned64(view: DataView, offset: number): number {
@@ -67,41 +60,7 @@ export function decodeLiveMetricSample(
   if (bytes.byteLength === 0 || bytes.byteLength > 2_048) {
     throw new Error("invalid_live_metric_size");
   }
-  const values: Array<number | null> = Array.from({ length: 12 }, (_, index) =>
-    index < 10 ? 0 : null,
-  );
-  let offset = 0;
-  while (offset < bytes.length) {
-    const tag = readProtobufVarint(bytes, offset);
-    offset = tag.next;
-    const field = Number(tag.value >> 3n);
-    const wireType = Number(tag.value & 0x07n);
-    if (field >= 1 && field <= 12) {
-      if (wireType !== 0) throw new Error("invalid_live_metric_wire_type");
-      const decoded = readProtobufVarint(bytes, offset);
-      values[field - 1] = safeProtobufNumber(decoded.value);
-      offset = decoded.next;
-    } else {
-      offset = skipProtobufField(bytes, offset, wireType);
-    }
-  }
-  const observedAt = values[0] ?? 0;
-  const cpuPermille = values[1] ?? 0;
-  if (observedAt <= 0 || cpuPermille > 1_000) throw new Error("invalid_live_metric_value");
-  return {
-    observedAt,
-    cpuPermille,
-    memoryUsedBytes: values[2] ?? 0,
-    memoryTotalBytes: values[3] ?? 0,
-    storageUsedBytes: values[4] ?? 0,
-    storageTotalBytes: values[5] ?? 0,
-    networkRxBps: values[6] ?? 0,
-    networkTxBps: values[7] ?? 0,
-    networkRxTotal: values[8] ?? 0,
-    networkTxTotal: values[9] ?? 0,
-    load1mMilli: values[10] ?? null,
-    uptimeSeconds: values[11] ?? null,
-  };
+  return decodeMetricSample(bytes);
 }
 
 function nonce(prefix: Uint8Array, sequence: number): Uint8Array {
@@ -205,5 +164,6 @@ export function parseLiveViewerMessage(value: string): LiveViewerSnapshot {
     networkTxTotal,
     load1mMilli,
     uptimeSeconds,
+    ...parseHostPressure(data),
   };
 }

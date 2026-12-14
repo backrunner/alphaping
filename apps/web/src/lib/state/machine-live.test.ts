@@ -1,3 +1,4 @@
+import { parseHostPressure } from "@alphaping/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -103,6 +104,7 @@ describe("machine live browser boundaries", () => {
       networkTxTotal: 100,
       load1mMilli: 500,
       uptimeSeconds: 100,
+      ...parseHostPressure({}),
       agentVersion: "0.1.0",
       platform: "linux",
       arch: "x86_64",
@@ -123,10 +125,17 @@ describe("machine live browser boundaries", () => {
       networkTxTotal: 1_000,
       load1mMilli: 900,
       uptimeSeconds: 110,
+      ...parseHostPressure({
+        cpuStealPermille: 77,
+        balloonBytes: 65536,
+        virtioBalloonAttached: true,
+      }),
     });
     expect(afterLive.state).toBe("healthy");
     expect(afterLive.observedAt).toBe(20_000);
     expect(afterLive.cpuPermille).toBe(450);
+    expect(afterLive.cpuStealPermille).toBe(77);
+    expect(afterLive.virtioBalloonAttached).toBe(true);
 
     const offlineDurable = mergeMachineDurableFallback(afterLive, {
       ...base,
@@ -156,10 +165,12 @@ describe("machine live browser boundaries", () => {
         networkTxTotal: 1_500,
         load1mMilli: 700,
         uptimeSeconds: 120,
+        ...parseHostPressure({}),
       },
     );
     expect(maintenanceLive.state).toBe("maintenance");
     expect(maintenanceLive.observedAt).toBe(30_000);
+    expect(maintenanceLive.balloonBytes).toBeNull();
   });
 
   it("formats datetime-local inputs with the target timestamp offset and parses optional seconds", () => {

@@ -25,6 +25,18 @@ Open a machine to inspect current metrics, configuration sync state and recent e
 
 If the live connection drops, the page shows the last update time and falls back to durable data. **A lost live connection does not mean the machine is offline**: offline state depends on durable reports and the configured offline threshold.
 
+## Investigate host contention
+
+The Dashboard card shows steal under CPU and balloon memory when usage is above zero. Expand **Host contention** in machine details to inspect the readings. Linux Agents collect these signals when the kernel exposes them.
+
+- **CPU steal** measures the share of time virtual CPUs involuntarily waited for the host. The Agent needs at least three readings spanning two minutes in the last five minutes. A median of 5% flags contention and 10% flags high contention. For even sample counts the Agent takes the lower middle value.
+- **CPU pressure** shows the share of time at least one task waited for CPU over ten seconds. Check it alongside user time, system time and I/O wait to investigate workload demand. These metrics do not affect the oversubscription hint.
+- **VirtIO balloon** shows whether a device is bound. **Balloon memory** shows the amount held by the balloon according to the kernel. A bound device can hold zero bytes. Normal dynamic memory management can also inflate a balloon.
+
+A steal median of at least 5% alongside nonzero balloon memory displays **Possible oversubscription**. Expand History to compare average steal and peak balloon memory during busy and quiet periods. If both recur under light load, share the times and readings with the provider. Guest measurements alone cannot establish oversubscription or its ratio.
+
+Missing readings are excluded. Assessment pauses when the machine goes offline or readings reach five minutes old. These hints require machine view access and do not affect health or alerts.
+
 ## Monitor containers
 
 Containers belong to a machine rather than a separate top-level module. When container monitoring is enabled, you can inspect the runtime, image, running and health state, restart count, and available resource and port summaries; disabling container monitoring hides stale container inventory cleanly.

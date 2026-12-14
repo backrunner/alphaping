@@ -28,9 +28,17 @@ function metricSample(observedAt: number): Uint8Array {
     32_768,
     1_250,
     86_400,
+    75,
+    185,
+    65,
+    12,
+    33,
+    61,
+    268_435_456,
+    1,
   ];
   return new Uint8Array(
-    values.flatMap((value, index) => [((index + 1) << 3) | 0, ...varint(value)]),
+    values.flatMap((value, index) => [...varint((index + 1) << 3), ...varint(value)]),
   );
 }
 
@@ -59,6 +67,14 @@ describe("compressed machine report decoder", () => {
         networkTxTotal: 32_768,
         load1mMilli: 1_250,
         uptimeSeconds: 86_400,
+        cpuStealPermille: 75,
+        cpuUserPermille: 185,
+        cpuSystemPermille: 65,
+        cpuIowaitPermille: 12,
+        cpuPressure10sPermille: 33,
+        cpuStealMedian5mPermille: 61,
+        balloonBytes: 268_435_456,
+        virtioBalloonAttached: true,
       },
     ]);
   });

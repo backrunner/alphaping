@@ -1,9 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { createRequestScope } from "#lib/state/request-scope.ts";
-  import { AlertCircle, BarChart3, ChevronDown, RefreshCw } from "@lucide/svelte";
+  import { AlertCircle, BarChart3, RefreshCw } from "@lucide/svelte";
+  import { parseHostPressure } from "@alphaping/contracts";
   import type { MachineHistoryPoint } from "@alphaping/db";
 
+  import OverviewSection from "#lib/components/machines/overview-section.svelte";
   import MachineHistoryCharts from "#lib/components/machines/machine-history-charts.svelte";
 
   export type MachineMetric = "cpu" | "memory" | "storage" | "network";
@@ -24,6 +26,7 @@
   let selectedRange = $state<(typeof ranges)[number]>(ranges[0]);
   let loadState = $state<"idle" | "loading" | "loaded" | "error">("idle");
   let points = $state<readonly MachineHistoryPoint[]>([]);
+  let rangeEnd = $state(0);
   let errorMessage = $state("");
   let historyOpen = $state(false);
   let request: ReturnType<typeof createRequestScope> | null = null;
@@ -95,7 +98,20 @@
     ) {
       return null;
     }
-    return { points: candidate.points, nextCursor: candidate.nextCursor };
+    const normalized = candidate.points.map((point) => {
+      const pressure = parseHostPressure(point);
+      const count = point.cpuStealSampleCount ?? 0;
+      if (
+        !Number.isSafeInteger(count) ||
+        count < 0 ||
+        count > point.sampleCount ||
+        (count === 0) !== (pressure.cpuStealPermille === null)
+      ) {
+        throw new Error("History response is invalid");
+      }
+      return { ...point, ...pressure, cpuStealSampleCount: count };
+    });
+    return { points: normalized, nextCursor: candidate.nextCursor };
   }
 
   async function loadHistory() {
@@ -129,6 +145,7 @@
         if (cursor === null) break;
         if (pageNumber === 7) throw new Error("History response exceeded the page limit");
       }
+      rangeEnd = to;
       points = loaded;
       loadState = "loaded";
     } catch (cause) {
@@ -162,13 +179,7 @@
   }
 </script>
 
-<details bind:open={historyOpen} ontoggle={handleToggle}>
-  <summary>
-    <span><BarChart3 size={15} />History</span>
-    <small>Load on demand</small>
-    <ChevronDown class="chevron" size={15} />
-  </summary>
-
+<OverviewSection title="History" icon={BarChart3} bind:open={historyOpen} ontoggle={handleToggle}>
   <div class="body">
     <div class="ranges" aria-label="History range">
       {#each ranges as range}
@@ -196,51 +207,15 @@
       <MachineHistoryCharts
         {points}
         rangeLabel={selectedRange.label}
+        from={rangeEnd - selectedRange.milliseconds}
+        to={rangeEnd}
         activeMetric={selectedMetric}
       />
     {/if}
   </div>
-</details>
+</OverviewSection>
 
 <style>
-  details {
-    border-block: 1px solid var(--border);
-  }
-
-  summary {
-    display: grid;
-    height: 44px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    list-style: none;
-    cursor: pointer;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  summary > span {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-weight: 650;
-  }
-
-  summary small {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-
-  summary :global(.chevron) {
-    transition: rotate 120ms ease;
-  }
-
-  details[open] summary :global(.chevron) {
-    rotate: 180deg;
-  }
-
   .body {
     min-height: 156px;
     padding: 0 0 var(--space-4);
@@ -318,10 +293,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    summary :global(.chevron) {
-      transition: none;
-    }
-
     :global(.spin) {
       animation: none;
     }

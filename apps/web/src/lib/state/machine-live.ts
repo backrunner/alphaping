@@ -1,4 +1,4 @@
-import type { LiveViewerSnapshot } from "@alphaping/contracts";
+import { parseHostPressure, type LiveViewerSnapshot } from "@alphaping/contracts";
 import type { DashboardMachine } from "@alphaping/db";
 
 export function mergeMachineLiveSnapshot(
@@ -29,6 +29,7 @@ export function mergeMachineLiveSnapshot(
     networkTxTotal: snapshot.networkTxTotal,
     load1mMilli: snapshot.load1mMilli,
     uptimeSeconds: snapshot.uptimeSeconds,
+    ...parseHostPressure(snapshot),
   };
 }
 
@@ -186,6 +187,7 @@ export function parseMachineLiveFallback(value: unknown): DashboardMachine {
     networkTxTotal,
     load1mMilli,
     uptimeSeconds,
+    ...parseHostPressure(latest),
     agentVersion: latest.agentVersion,
     platform: latest.platform,
     arch: latest.arch,

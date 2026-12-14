@@ -1,3 +1,5 @@
+import type { HostPressure } from "./metric-sample.js";
+
 export const SAMPLE_INTERVAL_SECONDS = 10;
 export const REPORT_INTERVAL_SECONDS = 60;
 export const REPORTS_PER_BLOCK = 5;
@@ -7,7 +9,7 @@ export const MAX_DURABLE_ENVELOPE_BYTES = 64 * 1024;
 export type HealthState = "healthy" | "degraded" | "down" | "unknown";
 export type MachineState = HealthState | "offline" | "maintenance";
 
-export interface MetricSample {
+export interface MetricSample extends Partial<HostPressure> {
   observedAt: number;
   cpuPermille: number;
   memoryUsedBytes: number;

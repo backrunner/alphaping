@@ -60,11 +60,11 @@
   let fallbackTimer: Timer | undefined;
 
   const stateText = $derived.by(() => {
-    if (state === "healthy") return "Live metrics connected";
-    if (state === "degraded") return "Live unavailable. Durable data shown";
-    if (state === "waiting") return "Waiting for live metrics";
-    if (state === "connecting") return "Connecting live metrics";
-    return "Durable metrics";
+    if (state === "healthy") return "Live";
+    if (state === "degraded") return "Live unavailable";
+    if (state === "waiting") return "Waiting for live data";
+    if (state === "connecting") return "Connecting";
+    return "Saved data";
   });
 
   function clearTimers() {

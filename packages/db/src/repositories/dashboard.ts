@@ -1,3 +1,9 @@
+import type { HostPressure } from "@alphaping/contracts";
+import {
+  MACHINE_LATEST_COLUMNS,
+  projectMachineMetrics,
+  type MachineLatestRow,
+} from "./machine-latest.js";
 import type { WorkspaceRole } from "@alphaping/authz";
 
 import { queryInBatches } from "./d1-query-batches.js";
@@ -24,24 +30,6 @@ interface MachineRow {
   agent_version: string | null;
   platform: string | null;
   arch: string | null;
-}
-
-interface MachineLatestRow {
-  machine_pk: number;
-  observed_at: number;
-  received_at: number;
-  state: string;
-  cpu_permille: number;
-  memory_used_bytes: number;
-  memory_total_bytes: number;
-  storage_used_bytes: number;
-  storage_total_bytes: number;
-  network_rx_bps: number;
-  network_tx_bps: number;
-  network_rx_total: number;
-  network_tx_total: number;
-  load_1m_milli: number | null;
-  uptime_seconds: number | null;
 }
 
 interface ServiceRow {
@@ -78,7 +66,7 @@ interface IncidentRow {
   id: string;
 }
 
-export interface DashboardMachine {
+export interface DashboardMachine extends HostPressure {
   id: string;
   name: string;
   labels: Readonly<Record<string, string>>;
@@ -202,10 +190,7 @@ export async function loadDashboardSnapshot(
   const latestMachines = await queryInBatches<MachineLatestRow>(telemetryDb, machinePks, (batch) =>
     telemetryDb
       .prepare(
-        `SELECT machine_pk, observed_at, received_at, state, cpu_permille,
-                  memory_used_bytes, memory_total_bytes, storage_used_bytes,
-                  storage_total_bytes, network_rx_bps, network_tx_bps,
-                  network_rx_total, network_tx_total, load_1m_milli, uptime_seconds
+        `SELECT ${MACHINE_LATEST_COLUMNS}
            FROM machine_latest WHERE machine_pk IN (${placeholders(batch.length)})`,
       )
       .bind(...batch),
@@ -219,18 +204,7 @@ export async function loadDashboardSnapshot(
       name: machine.name,
       labels: parseLabels(machine.labels_json),
       state,
-      observedAt: latest?.observed_at ?? null,
-      cpuPermille: latest?.cpu_permille ?? 0,
-      memoryUsedBytes: latest?.memory_used_bytes ?? 0,
-      memoryTotalBytes: latest?.memory_total_bytes ?? 0,
-      storageUsedBytes: latest?.storage_used_bytes ?? 0,
-      storageTotalBytes: latest?.storage_total_bytes ?? 0,
-      networkRxBps: latest?.network_rx_bps ?? 0,
-      networkTxBps: latest?.network_tx_bps ?? 0,
-      networkRxTotal: latest?.network_rx_total ?? 0,
-      networkTxTotal: latest?.network_tx_total ?? 0,
-      load1mMilli: latest?.load_1m_milli ?? null,
-      uptimeSeconds: latest?.uptime_seconds ?? null,
+      ...projectMachineMetrics(latest),
       agentVersion: machine.agent_version,
       platform: machine.platform,
       arch: machine.arch,

@@ -1,3 +1,8 @@
+import {
+  MACHINE_LATEST_COLUMNS,
+  projectMachineMetrics,
+  type MachineLatestRow,
+} from "./machine-latest.js";
 import { resourceWindow, type ResourceWindowRequest } from "./resource-window.js";
 import {
   canAccessContainer,
@@ -69,25 +74,6 @@ interface MachineRow {
   agent_created_at: number | null;
   agent_last_seen_at: number | null;
   can_manage?: number;
-}
-
-interface MachineLatestRow {
-  machine_pk: number;
-  observed_at: number;
-  received_at: number;
-  state: string;
-  cpu_permille: number;
-  memory_used_bytes: number;
-  memory_total_bytes: number;
-  storage_used_bytes: number;
-  storage_total_bytes: number;
-  network_rx_bps: number;
-  network_tx_bps: number;
-  network_rx_total: number;
-  network_tx_total: number;
-  load_1m_milli: number | null;
-  uptime_seconds: number | null;
-  container_inventory_json?: string | null;
 }
 
 interface EventRow {
@@ -254,10 +240,7 @@ async function loadLatestRows(
   return queryInBatches<MachineLatestRow, number>(telemetryDb, machinePks, (batch) =>
     telemetryDb
       .prepare(
-        `SELECT machine_pk, observed_at, received_at, state, cpu_permille,
-                memory_used_bytes, memory_total_bytes, storage_used_bytes, storage_total_bytes,
-                network_rx_bps, network_tx_bps, network_rx_total, network_tx_total,
-                load_1m_milli, uptime_seconds
+        `SELECT ${MACHINE_LATEST_COLUMNS}
          FROM machine_latest WHERE machine_pk IN (${placeholders(batch.length)})`,
       )
       .bind(...batch),
@@ -267,17 +250,16 @@ async function loadLatestRows(
 async function loadLatestDetailRow(
   telemetryDb: D1Database,
   machinePk: number,
-): Promise<(MachineLatestRow & { agent_id: string }) | null> {
+): Promise<
+  (MachineLatestRow & { agent_id: string; container_inventory_json: string | null }) | null
+> {
   return telemetryDb
     .prepare(
-      `SELECT machine_pk, agent_id, observed_at, received_at, state, cpu_permille,
-              memory_used_bytes, memory_total_bytes, storage_used_bytes, storage_total_bytes,
-              network_rx_bps, network_tx_bps, network_rx_total, network_tx_total,
-              load_1m_milli, uptime_seconds, container_inventory_json
+      `SELECT ${MACHINE_LATEST_COLUMNS}, agent_id, container_inventory_json
        FROM machine_latest WHERE machine_pk = ?`,
     )
     .bind(machinePk)
-    .first<MachineLatestRow & { agent_id: string }>();
+    .first<MachineLatestRow & { agent_id: string; container_inventory_json: string | null }>();
 }
 
 const runtimeKinds = new Set<MachineRuntimeStatus["kind"]>([
@@ -443,18 +425,7 @@ function toDashboardMachine(
     name: machine.name,
     labels: parseLabels(machine.labels_json),
     state: resolveMachineState(machine, latest, now),
-    observedAt: latest?.observed_at ?? null,
-    cpuPermille: latest?.cpu_permille ?? 0,
-    memoryUsedBytes: latest?.memory_used_bytes ?? 0,
-    memoryTotalBytes: latest?.memory_total_bytes ?? 0,
-    storageUsedBytes: latest?.storage_used_bytes ?? 0,
-    storageTotalBytes: latest?.storage_total_bytes ?? 0,
-    networkRxBps: latest?.network_rx_bps ?? 0,
-    networkTxBps: latest?.network_tx_bps ?? 0,
-    networkRxTotal: latest?.network_rx_total ?? 0,
-    networkTxTotal: latest?.network_tx_total ?? 0,
-    load1mMilli: latest?.load_1m_milli ?? null,
-    uptimeSeconds: latest?.uptime_seconds ?? null,
+    ...projectMachineMetrics(latest),
     agentVersion: machine.agent_version,
     platform: machine.platform,
     arch: machine.arch,

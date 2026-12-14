@@ -107,7 +107,9 @@
       <header class="section__header">
         <div>
           <h2>Services</h2>
-          <span>Showing {data.services.length} of {data.summary.services} · Last 150 minutes</span>
+          <span>
+            Showing {data.services.length} of {data.summary.services} over the last 150 minutes
+          </span>
         </div>
         <a href={`/${data.workspace.slug}/services`}>Open status view</a>
       </header>

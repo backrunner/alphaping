@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HostPressure from "#lib/components/machines/host-pressure.svelte";
   import {
     Activity,
     ArrowDown,
@@ -8,12 +9,15 @@
     Clock3,
     Cpu,
     HardDrive,
+    Hourglass,
     MemoryStick,
     Radio,
+    Server,
     TriangleAlert,
   } from "@lucide/svelte";
   import type { DashboardMachine, MachineDetail } from "@alphaping/db";
 
+  import OverviewSection from "#lib/components/machines/overview-section.svelte";
   import HistoryPanel from "#lib/components/machines/history-panel.svelte";
   import type { MachineMetric } from "#lib/components/machines/history-panel.svelte";
   import { formatBytes, formatPercent, formatRate } from "#lib/utils/format.ts";
@@ -60,11 +64,15 @@
       >
         <ChartLine size={13} />
       </button>
-    </span><strong>{hasTelemetry ? formatPercent(latest.cpuPermille) : "—"}</strong>
+    </span>
+    <strong>{hasTelemetry ? formatPercent(latest.cpuPermille) : "—"}</strong>
   </div>
-  <div>
-    <span><Activity size={13} />Load 1m</span><strong>{formatLoad(latest.load1mMilli)}</strong>
-  </div>
+  {#if latest.cpuStealPermille !== null}
+    <div>
+      <span><Hourglass size={13} />CPU steal</span>
+      <strong>{formatPercent(latest.cpuStealPermille)}</strong>
+    </div>
+  {/if}
   <div>
     <span>
       <MemoryStick size={13} />Memory<button
@@ -92,6 +100,9 @@
     </span>
     <strong>{hasTelemetry ? formatBytes(latest.storageUsedBytes) : "—"}</strong>
     <small>of {hasTelemetry ? formatBytes(latest.storageTotalBytes) : "—"}</small>
+  </div>
+  <div>
+    <span><Activity size={13} />Load 1m</span><strong>{formatLoad(latest.load1mMilli)}</strong>
   </div>
   <div>
     <span><Clock3 size={13} />Uptime</span><strong>{formatUptime(latest.uptimeSeconds)}</strong>
@@ -126,15 +137,24 @@
   </div>
 {/if}
 
+<HostPressure machine={latest} />
+
 <HistoryPanel
   endpoint={`/${detail.workspace.slug}/machines/${detail.machine.id}/metrics`}
   bind:selectedMetric
 />
 
-<section class="details-section">
-  <header>
-    <h2>System and Agent</h2>
-  </header>
+<OverviewSection title="System and Agent" icon={Server}>
+  {#snippet status()}
+    {#if detail.lastError}
+      <span class="error-code" title="Last error">
+        <TriangleAlert size={12} aria-label="Last error" />
+        <span>{detail.lastError.code}</span>
+      </span>
+    {:else if detail.agent}
+      Agent {detail.agent.version}
+    {/if}
+  {/snippet}
   <dl class="detail-grid">
     <div>
       <dt>Expected host</dt>
@@ -200,9 +220,8 @@
         <dd class="error-detail">
           <span><TriangleAlert size={12} />{detail.lastError.code}</span>
           <small>
-            {formatSource(detail.lastError.sourceLabel)} · {formatTimestamp(
-              detail.lastError.occurredAt,
-            )}
+            {formatSource(detail.lastError.sourceLabel)}
+            <time>{formatTimestamp(detail.lastError.occurredAt)}</time>
           </small>
         </dd>
       {:else}
@@ -210,12 +229,11 @@
       {/if}
     </div>
   </dl>
-</section>
+</OverviewSection>
 
 <style>
   .metric-strip {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
     padding-bottom: var(--space-5);
   }
 
@@ -240,6 +258,7 @@
   }
 
   .metric-strip span {
+    min-height: 24px;
     align-items: center;
     gap: var(--space-1);
     color: var(--text-muted);
@@ -316,25 +335,26 @@
     font-size: var(--text-xs);
   }
 
-  .details-section {
-    padding-top: var(--space-5);
+  .error-code {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--status-down);
+    font-family: var(--font-mono);
   }
 
-  .details-section header {
-    margin-bottom: var(--space-3);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-base);
-    font-weight: 600;
+  .error-code span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .detail-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 0;
-    border-block: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
 
   .detail-grid > div {
@@ -376,6 +396,9 @@
   }
 
   .detail-grid .error-detail small {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
     overflow: hidden;
     max-width: 100%;
     color: var(--text-faint);
@@ -387,7 +410,18 @@
     color: var(--status-healthy);
   }
 
-  @container (min-width: 821px) and (max-width: 1100px) {
+  @container (width > 1100px) {
+    .metric-strip {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+
+    .metric-strip > div {
+      padding-inline: var(--space-3);
+    }
+  }
+
+  @container (820px < width <= 1100px) {
     .metric-strip {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       row-gap: var(--space-5);
@@ -410,7 +444,7 @@
     }
 
     .metric-strip {
-      row-gap: var(--space-5);
+      row-gap: var(--space-3);
     }
 
     .metric-strip > div:nth-child(odd) {
