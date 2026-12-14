@@ -133,6 +133,8 @@ ARS 不再通过任何管理 API 返回。
 
 ## 6. Report envelope
 
+`MetricSample` 的 13–20 号 optional 字段用于 Linux 资源争用诊断。比例为 0–1000，气球占用为安全整数范围内的字节数，设备绑定是可空布尔值。缺失表示未知，显式零与 false 必须保留。V1 envelope、ACK 和旧 reader/writer 兼容性不变。先应用 TELEMETRY_DB 0013，再升级 Ingest、Live 和 Web，最后升级 Agent。回滚按相反顺序保留可空列。
+
 ### 6.1 外层字段
 
 以下 header 保持明文，以便路由和查 key，但全部作为 AEAD AAD：

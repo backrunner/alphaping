@@ -82,6 +82,9 @@ struct BlockRow {
 
 #[derive(Debug, Deserialize)]
 struct StoredRollup {
+    cpu_steal_total_permille: Option<f64>,
+    cpu_steal_sample_count: Option<f64>,
+    balloon_max_bytes: Option<f64>,
     sample_count: f64,
     cpu_avg_permille: f64,
     cpu_max_permille: f64,
@@ -133,6 +136,10 @@ fn number(value: i64) -> JsValue {
 
 fn unsigned(value: u64) -> JsValue {
     JsValue::from_f64(value as f64)
+}
+
+fn optional_unsigned(value: Option<impl Into<u64>>) -> JsValue {
+    value.map_or(JsValue::NULL, |n| unsigned(n.into()))
 }
 
 fn text(value: &str) -> JsValue {
@@ -997,8 +1004,11 @@ fn latest_statement(
                cpu_permille, memory_used_bytes, memory_total_bytes, storage_used_bytes,
                storage_total_bytes, network_rx_bps, network_tx_bps, network_rx_total,
                network_tx_total, load_1m_milli, uptime_seconds, report_id,
-               container_inventory_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               container_inventory_json,
+               cpu_steal_permille, cpu_user_permille, cpu_system_permille, cpu_iowait_permille,
+               cpu_pressure_10s_permille, cpu_steal_median_5m_permille,
+               balloon_bytes, virtio_balloon_attached)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(machine_pk) DO UPDATE SET
                workspace_pk = excluded.workspace_pk,
                agent_id = excluded.agent_id,
@@ -1016,6 +1026,14 @@ fn latest_statement(
                network_tx_total = excluded.network_tx_total,
                load_1m_milli = excluded.load_1m_milli,
                uptime_seconds = excluded.uptime_seconds,
+               cpu_steal_permille = excluded.cpu_steal_permille,
+               cpu_user_permille = excluded.cpu_user_permille,
+               cpu_system_permille = excluded.cpu_system_permille,
+               cpu_iowait_permille = excluded.cpu_iowait_permille,
+               cpu_pressure_10s_permille = excluded.cpu_pressure_10s_permille,
+               cpu_steal_median_5m_permille = excluded.cpu_steal_median_5m_permille,
+               balloon_bytes = excluded.balloon_bytes,
+               virtio_balloon_attached = excluded.virtio_balloon_attached,
                report_id = excluded.report_id,
                container_inventory_json = COALESCE(
                  excluded.container_inventory_json, machine_latest.container_inventory_json
@@ -1045,6 +1063,14 @@ fn latest_statement(
             latest.uptime_seconds.map_or(JsValue::NULL, unsigned),
             blob(&report.report_id),
             optional_text(container_inventory.as_deref()),
+            optional_unsigned(latest.cpu_steal_permille),
+            optional_unsigned(latest.cpu_user_permille),
+            optional_unsigned(latest.cpu_system_permille),
+            optional_unsigned(latest.cpu_iowait_permille),
+            optional_unsigned(latest.cpu_pressure_10s_permille),
+            optional_unsigned(latest.cpu_steal_median_5m_permille),
+            optional_unsigned(latest.balloon_bytes),
+            optional_unsigned(latest.virtio_balloon_attached),
         ])?)
 }
 
@@ -1099,10 +1125,14 @@ fn rollup_statement(
     let query = format!(
         "INSERT INTO {table}
           (machine_pk, workspace_pk, bucket_start, sample_count, cpu_avg_permille,
-           cpu_max_permille, memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           cpu_max_permille, memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes,
+           cpu_steal_total_permille, cpu_steal_sample_count, balloon_max_bytes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(machine_pk, bucket_start) DO UPDATE SET
            sample_count = excluded.sample_count,
+           cpu_steal_total_permille = excluded.cpu_steal_total_permille,
+           cpu_steal_sample_count = excluded.cpu_steal_sample_count,
+           balloon_max_bytes = excluded.balloon_max_bytes,
            cpu_avg_permille = excluded.cpu_avg_permille,
            cpu_max_permille = excluded.cpu_max_permille,
            memory_avg_bytes = excluded.memory_avg_bytes,
@@ -1122,6 +1152,9 @@ fn rollup_statement(
         unsigned(rollup.storage_max_bytes),
         unsigned(rollup.network_rx_bytes),
         unsigned(rollup.network_tx_bytes),
+        unsigned(rollup.cpu_steal_total_permille),
+        unsigned(rollup.cpu_steal_sample_count),
+        optional_unsigned(rollup.balloon_max_bytes),
     ])?)
 }
 
@@ -1179,7 +1212,8 @@ async fn closed_rollups(
     let previous = db
         .prepare(
             "SELECT sample_count, cpu_avg_permille, cpu_max_permille, memory_avg_bytes,
-                    storage_max_bytes, network_rx_bytes, network_tx_bytes
+                    storage_max_bytes, network_rx_bytes, network_tx_bytes,
+                    cpu_steal_total_permille, cpu_steal_sample_count, balloon_max_bytes
              FROM machine_rollups_5m
              WHERE workspace_pk = ? AND machine_pk = ?
                AND bucket_start >= ? AND bucket_start < ?
@@ -1197,6 +1231,11 @@ async fn closed_rollups(
     let mut hour = MachineRollup::default();
     for stored in previous {
         let count = stored.sample_count as u64;
+        hour.add_pressure(
+            stored.cpu_steal_total_permille.unwrap_or_default() as u64,
+            stored.cpu_steal_sample_count.unwrap_or_default() as u64,
+            stored.balloon_max_bytes.map(|n| n as u64),
+        );
         hour.sample_count = hour.sample_count.saturating_add(count);
         hour.cpu_total_permille = hour
             .cpu_total_permille
@@ -1213,6 +1252,11 @@ async fn closed_rollups(
             .network_tx_bytes
             .saturating_add(stored.network_tx_bytes as u64);
     }
+    hour.add_pressure(
+        five.cpu_steal_total_permille,
+        five.cpu_steal_sample_count,
+        five.balloon_max_bytes,
+    );
     hour.sample_count = hour.sample_count.saturating_add(five.sample_count);
     hour.cpu_total_permille = hour
         .cpu_total_permille

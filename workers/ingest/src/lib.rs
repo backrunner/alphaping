@@ -226,6 +226,20 @@ pub fn validate_report(
         sample.observed_at_ms < report.nominal_minute_ms
             || sample.observed_at_ms >= report.nominal_minute_ms.saturating_add(60_000)
             || sample.cpu_permille > 1_000
+            || [
+                sample.cpu_steal_permille,
+                sample.cpu_user_permille,
+                sample.cpu_system_permille,
+                sample.cpu_iowait_permille,
+                sample.cpu_pressure_10s_permille,
+                sample.cpu_steal_median_5m_permille,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|value| value > 1_000)
+            || sample
+                .balloon_bytes
+                .is_some_and(|bytes| bytes > MAX_SAFE_SEQUENCE)
             || (sample.memory_total_bytes > 0
                 && sample.memory_used_bytes > sample.memory_total_bytes)
             || (sample.storage_total_bytes > 0
@@ -318,6 +332,9 @@ pub struct MachineRollup {
     pub sample_count: u64,
     pub cpu_total_permille: u64,
     pub cpu_max_permille: u32,
+    pub cpu_steal_total_permille: u64,
+    pub cpu_steal_sample_count: u64,
+    pub balloon_max_bytes: Option<u64>,
     pub memory_total_bytes: u64,
     pub storage_max_bytes: u64,
     pub network_rx_bytes: u64,
@@ -333,6 +350,11 @@ impl MachineRollup {
         let interval = interval_seconds.clamp(1, 300);
         self.sample_count += 1;
         self.cpu_total_permille += u64::from(sample.cpu_permille);
+        self.add_pressure(
+            u64::from(sample.cpu_steal_permille.unwrap_or_default()),
+            u64::from(sample.cpu_steal_permille.is_some()),
+            sample.balloon_bytes,
+        );
         self.cpu_max_permille = self.cpu_max_permille.max(sample.cpu_permille);
         self.memory_total_bytes = self
             .memory_total_bytes
@@ -344,6 +366,12 @@ impl MachineRollup {
         self.network_tx_bytes = self
             .network_tx_bytes
             .saturating_add(sample.network_tx_bytes_per_second.saturating_mul(interval));
+    }
+
+    fn add_pressure(&mut self, steal_total: u64, count: u64, balloon_max: Option<u64>) {
+        self.cpu_steal_total_permille += steal_total;
+        self.cpu_steal_sample_count += count;
+        self.balloon_max_bytes = self.balloon_max_bytes.max(balloon_max);
     }
 
     pub fn add_report(&mut self, report: &MachineReport) {
@@ -490,7 +518,7 @@ mod tests {
 
     #[test]
     fn report_scope_and_time_are_authenticated() {
-        let report = MachineReport {
+        let mut report = MachineReport {
             report_id: vec![1; 16],
             machine_pk: 7,
             workspace_pk: 2,
@@ -518,6 +546,34 @@ mod tests {
             validate_report(&report, &[1; 15], 7, 2, "agent-1", 180_000),
             Err(ValidationError::ReportIdentity)
         );
+        report.samples[0].cpu_steal_permille = Some(1_001);
+        assert!(validate_report(&report, &[1; 16], 7, 2, "agent-1", 180_000).is_err());
+        report.samples[0].cpu_steal_permille = Some(1_000);
+        report.samples[0].balloon_bytes = Some(1 << 53);
+        assert!(validate_report(&report, &[1; 16], 7, 2, "agent-1", 180_000).is_err());
+    }
+
+    #[test]
+    fn pressure_rollups_ignore_unknowns_but_preserve_measured_zero() {
+        let mut rollup = super::MachineRollup::default();
+        rollup.add_sample(&MetricSample::default());
+        assert_eq!(rollup.cpu_steal_sample_count, 0);
+        assert_eq!(rollup.balloon_max_bytes, None);
+        rollup.add_sample(&MetricSample {
+            cpu_steal_permille: Some(0),
+            balloon_bytes: Some(0),
+            ..MetricSample::default()
+        });
+        assert_eq!(rollup.balloon_max_bytes, Some(0));
+        rollup.add_sample(&MetricSample {
+            cpu_steal_permille: Some(80),
+            balloon_bytes: Some(1024),
+            ..MetricSample::default()
+        });
+        rollup.add_pressure(40, 4, None);
+        assert_eq!(rollup.cpu_steal_total_permille, 120);
+        assert_eq!(rollup.cpu_steal_sample_count, 6);
+        assert_eq!(rollup.balloon_max_bytes, Some(1024));
     }
 
     #[test]

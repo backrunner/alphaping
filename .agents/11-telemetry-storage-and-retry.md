@@ -64,6 +64,8 @@ CREATE TABLE telemetry_blocks_5m (
 
 ### 3.2 `machine_latest`
 
+Linux 资源争用诊断沿用同一次 UPSERT，最新样本缺失时清空旧值。原始点保留全部可选诊断，5 分钟与小时桶按有效 steal 样本数加权，并保留气球字节峰值。
+
 一台机器一行。每次 report 使用条件 UPSERT：
 
 ```sql

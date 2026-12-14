@@ -612,6 +612,10 @@
         {
           "file": "0012_notification_event_queue.sql",
           "sha256": "9f1ed2ff8bb35a35ec085d348fd009ebde271484dbfe5e68cec9f87379eda7a7"
+        },
+        {
+          "file": "0013_host_pressure.sql",
+          "sha256": "edcab23ddc0b319191fc934fc2daff2f62f9880c37faf6e4b7aa56d72666b116"
         }
       ],
       "objects": [
@@ -991,19 +995,19 @@
           "type": "table",
           "name": "machine_latest",
           "table": "machine_latest",
-          "sql": "CREATE TABLE machine_latest (\n  machine_pk INTEGER PRIMARY KEY NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  agent_id TEXT NOT NULL,\n  observed_at INTEGER NOT NULL,\n  received_at INTEGER NOT NULL,\n  state TEXT NOT NULL CHECK (state IN (\n    'healthy', 'degraded', 'down', 'offline', 'maintenance', 'unknown'\n  )),\n  cpu_permille INTEGER NOT NULL,\n  memory_used_bytes INTEGER NOT NULL,\n  memory_total_bytes INTEGER NOT NULL,\n  storage_used_bytes INTEGER NOT NULL,\n  storage_total_bytes INTEGER NOT NULL,\n  network_rx_bps INTEGER NOT NULL,\n  network_tx_bps INTEGER NOT NULL,\n  network_rx_total INTEGER NOT NULL,\n  network_tx_total INTEGER NOT NULL,\n  report_id BLOB NOT NULL\n, container_inventory_json TEXT, load_1m_milli INTEGER, uptime_seconds INTEGER) STRICT"
+          "sql": "CREATE TABLE machine_latest (\n  machine_pk INTEGER PRIMARY KEY NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  agent_id TEXT NOT NULL,\n  observed_at INTEGER NOT NULL,\n  received_at INTEGER NOT NULL,\n  state TEXT NOT NULL CHECK (state IN (\n    'healthy', 'degraded', 'down', 'offline', 'maintenance', 'unknown'\n  )),\n  cpu_permille INTEGER NOT NULL,\n  memory_used_bytes INTEGER NOT NULL,\n  memory_total_bytes INTEGER NOT NULL,\n  storage_used_bytes INTEGER NOT NULL,\n  storage_total_bytes INTEGER NOT NULL,\n  network_rx_bps INTEGER NOT NULL,\n  network_tx_bps INTEGER NOT NULL,\n  network_rx_total INTEGER NOT NULL,\n  network_tx_total INTEGER NOT NULL,\n  report_id BLOB NOT NULL\n, container_inventory_json TEXT, load_1m_milli INTEGER, uptime_seconds INTEGER, cpu_steal_permille INTEGER, cpu_user_permille INTEGER, cpu_system_permille INTEGER, cpu_iowait_permille INTEGER, cpu_pressure_10s_permille INTEGER, cpu_steal_median_5m_permille INTEGER, balloon_bytes INTEGER, virtio_balloon_attached INTEGER) STRICT"
         },
         {
           "type": "table",
           "name": "machine_rollups_1h",
           "table": "machine_rollups_1h",
-          "sql": "CREATE TABLE machine_rollups_1h (\n  machine_pk INTEGER NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  bucket_start INTEGER NOT NULL,\n  sample_count INTEGER NOT NULL,\n  cpu_avg_permille INTEGER NOT NULL,\n  cpu_max_permille INTEGER NOT NULL,\n  memory_avg_bytes INTEGER NOT NULL,\n  storage_max_bytes INTEGER NOT NULL,\n  network_rx_bytes INTEGER NOT NULL,\n  network_tx_bytes INTEGER NOT NULL,\n  PRIMARY KEY (machine_pk, bucket_start)\n) WITHOUT ROWID, STRICT"
+          "sql": "CREATE TABLE machine_rollups_1h (\n  machine_pk INTEGER NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  bucket_start INTEGER NOT NULL,\n  sample_count INTEGER NOT NULL,\n  cpu_avg_permille INTEGER NOT NULL,\n  cpu_max_permille INTEGER NOT NULL,\n  memory_avg_bytes INTEGER NOT NULL,\n  storage_max_bytes INTEGER NOT NULL,\n  network_rx_bytes INTEGER NOT NULL,\n  network_tx_bytes INTEGER NOT NULL, cpu_steal_total_permille INTEGER, cpu_steal_sample_count INTEGER, balloon_max_bytes INTEGER,\n  PRIMARY KEY (machine_pk, bucket_start)\n) WITHOUT ROWID, STRICT"
         },
         {
           "type": "table",
           "name": "machine_rollups_5m",
           "table": "machine_rollups_5m",
-          "sql": "CREATE TABLE machine_rollups_5m (\n  machine_pk INTEGER NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  bucket_start INTEGER NOT NULL,\n  sample_count INTEGER NOT NULL,\n  cpu_avg_permille INTEGER NOT NULL,\n  cpu_max_permille INTEGER NOT NULL,\n  memory_avg_bytes INTEGER NOT NULL,\n  storage_max_bytes INTEGER NOT NULL,\n  network_rx_bytes INTEGER NOT NULL,\n  network_tx_bytes INTEGER NOT NULL,\n  PRIMARY KEY (machine_pk, bucket_start)\n) WITHOUT ROWID, STRICT"
+          "sql": "CREATE TABLE machine_rollups_5m (\n  machine_pk INTEGER NOT NULL,\n  workspace_pk INTEGER NOT NULL,\n  bucket_start INTEGER NOT NULL,\n  sample_count INTEGER NOT NULL,\n  cpu_avg_permille INTEGER NOT NULL,\n  cpu_max_permille INTEGER NOT NULL,\n  memory_avg_bytes INTEGER NOT NULL,\n  storage_max_bytes INTEGER NOT NULL,\n  network_rx_bytes INTEGER NOT NULL,\n  network_tx_bytes INTEGER NOT NULL, cpu_steal_total_permille INTEGER, cpu_steal_sample_count INTEGER, balloon_max_bytes INTEGER,\n  PRIMARY KEY (machine_pk, bucket_start)\n) WITHOUT ROWID, STRICT"
         },
         {
           "type": "table",

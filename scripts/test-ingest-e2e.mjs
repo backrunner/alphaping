@@ -822,9 +822,21 @@ try {
       (SELECT SUM((report_0 IS NOT NULL) + (report_1 IS NOT NULL) + (report_2 IS NOT NULL) +
         (report_3 IS NOT NULL) + (report_4 IS NOT NULL)) FROM telemetry_blocks_5m)
         AS populated_slots,
+      (SELECT COUNT(*) FROM machine_rollups_5m WHERE machine_pk = 1
+        AND cpu_steal_sample_count = sample_count AND sample_count > 0
+        AND cpu_steal_total_permille * 2 = 145 * sample_count
+        AND balloon_max_bytes = 268435456) AS pressure_rollups,
       (SELECT cpu_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_permille,
       (SELECT load_1m_milli FROM machine_latest WHERE machine_pk = 1) AS load_1m_milli,
       (SELECT uptime_seconds FROM machine_latest WHERE machine_pk = 1) AS uptime_seconds,
+      (SELECT cpu_steal_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_steal_permille,
+      (SELECT cpu_user_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_user_permille,
+      (SELECT cpu_system_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_system_permille,
+      (SELECT cpu_iowait_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_iowait_permille,
+      (SELECT cpu_pressure_10s_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_pressure_10s_permille,
+      (SELECT cpu_steal_median_5m_permille FROM machine_latest WHERE machine_pk = 1) AS cpu_steal_median_5m_permille,
+      (SELECT balloon_bytes FROM machine_latest WHERE machine_pk = 1) AS balloon_bytes,
+      (SELECT virtio_balloon_attached FROM machine_latest WHERE machine_pk = 1) AS virtio_balloon_attached,
       (SELECT state FROM machine_latest WHERE machine_pk = 1) AS machine_state,
       (SELECT container_inventory_json FROM machine_latest WHERE machine_pk = 1)
         AS container_inventory_json,
@@ -839,9 +851,18 @@ try {
   if (
     ![1, 2, 3].includes(telemetry?.block_count) ||
     telemetry.populated_slots !== 6 ||
+    !(telemetry.pressure_rollups > 0) ||
     telemetry.cpu_permille !== 980 ||
     telemetry.load_1m_milli !== 1250 ||
     telemetry.uptime_seconds !== 86405 ||
+    telemetry.cpu_steal_permille !== 75 ||
+    telemetry.cpu_user_permille !== 185 ||
+    telemetry.cpu_system_permille !== 65 ||
+    telemetry.cpu_iowait_permille !== 12 ||
+    telemetry.cpu_pressure_10s_permille !== 33 ||
+    telemetry.cpu_steal_median_5m_permille !== 61 ||
+    telemetry.balloon_bytes !== 268435456 ||
+    telemetry.virtio_balloon_attached !== 1 ||
     telemetry.machine_state !== "down" ||
     telemetry.highest_sequence !== 101 ||
     telemetry.replay_epochs !== 2 ||

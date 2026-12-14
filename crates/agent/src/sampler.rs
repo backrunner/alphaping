@@ -4,7 +4,12 @@ use alphaping_protocol::v1::MetricSample;
 use anyhow::{Context, Result};
 use sysinfo::{Disks, Networks, System};
 
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+
 pub struct Sampler {
+    #[cfg(target_os = "linux")]
+    diagnostics: linux::Diagnostics,
     system: System,
     disks: Disks,
     networks: Networks,
@@ -20,6 +25,8 @@ impl Sampler {
         system.refresh_cpu_usage();
         system.refresh_memory();
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            diagnostics: linux::Diagnostics::default(),
             system,
             disks: Disks::new_with_refreshed_list().context("failed to initialize disk sampler")?,
             networks: Networks::new_with_refreshed_list()
@@ -72,7 +79,7 @@ impl Sampler {
                 .min(f64::from(u32::MAX)) as u32
         });
 
-        MetricSample {
+        let sample = MetricSample {
             observed_at_ms,
             cpu_permille: (self.system.global_cpu_usage().clamp(0.0, 100.0) * 10.0).round() as u32,
             memory_used_bytes: self.system.used_memory(),
@@ -85,6 +92,14 @@ impl Sampler {
             network_tx_bytes_total: tx_total,
             load_1m_milli,
             uptime_seconds: System::uptime().ok(),
-        }
+            ..MetricSample::default()
+        };
+        #[cfg(target_os = "linux")]
+        let sample = {
+            let mut sample = sample;
+            self.diagnostics.collect(&mut sample);
+            sample
+        };
+        sample
     }
 }

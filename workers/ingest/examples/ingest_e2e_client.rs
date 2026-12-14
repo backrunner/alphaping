@@ -716,6 +716,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             network_tx_bytes_total: 500_000 + u64::from(index) * 20_480,
             load_1m_milli: Some(1_200 + index * 10),
             uptime_seconds: Some(86_400 + u64::from(index)),
+            cpu_steal_permille: Some(70 + index),
+            cpu_user_permille: Some(185),
+            cpu_system_permille: Some(65),
+            cpu_iowait_permille: Some(12),
+            cpu_pressure_10s_permille: Some(33),
+            cpu_steal_median_5m_permille: Some(61),
+            balloon_bytes: Some(268_435_456),
+            virtio_balloon_attached: Some(true),
         })
         .collect();
     let report = MachineReport {

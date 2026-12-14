@@ -102,6 +102,10 @@ fn generated_messages_round_trip_across_bounded_values() {
                     network_tx_bytes_total: fuzz.next(),
                     load_1m_milli: case.is_multiple_of(2).then(|| fuzz.next() as u32),
                     uptime_seconds: case.is_multiple_of(3).then(|| fuzz.next()),
+                    cpu_steal_permille: Some(fuzz.next() as u32),
+                    balloon_bytes: Some(fuzz.next()),
+                    virtio_balloon_attached: Some(case.is_multiple_of(2)),
+                    ..MetricSample::default()
                 })
                 .collect(),
             schema_version: fuzz.next() as u32,

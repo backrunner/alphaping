@@ -258,6 +258,13 @@
 
 ## 5. Agent 与容器
 
+### Linux 资源争用（2026-12-14）
+
+- [内核 /proc/stat 说明](https://docs.kernel.org/filesystems/proc.html#miscellaneous-kernel-statistics-in-proc-stat)与[调度器 CPU 记账](https://github.com/torvalds/linux/blob/master/kernel/sched/cputime.c)说明首行计数和 guest 的重复记账。steal 表示非自愿等待，iowait 可能回退。
+- [PSI](https://docs.kernel.org/accounting/psi.html) 的 CPU some avg10 是本机调度压力观测，不能直接归因给宿主机。
+- [内核 meminfo](https://github.com/torvalds/linux/blob/master/fs/proc/meminfo.c) 提供可选 Balloon 读数。[VirtIO balloon 驱动](https://github.com/torvalds/linux/blob/master/drivers/virtio/virtio_balloon.c)绑定和实际占用分别采集。Linux 6.18.15 虚拟环境中可见驱动目录、无绑定设备且 Balloon 为零。
+- 5% 与 10% 是 AlphaPing 的提示阈值，内核没有提供商家超售程度的判定标准。
+
 ### Apple container
 
 来源：https://github.com/apple/container

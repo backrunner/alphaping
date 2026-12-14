@@ -29,6 +29,15 @@ message MetricSample {
   uint64 network_tx_bytes_total = 10;
   optional uint32 load_1m_milli = 11;
   optional uint64 uptime_seconds = 12;
+  // Linux diagnostics. Missing means unavailable, including on older Agents.
+  optional uint32 cpu_steal_permille = 13;
+  optional uint32 cpu_user_permille = 14; // user + nice
+  optional uint32 cpu_system_permille = 15; // system + irq + softirq
+  optional uint32 cpu_iowait_permille = 16;
+  optional uint32 cpu_pressure_10s_permille = 17; // PSI some avg10
+  optional uint32 cpu_steal_median_5m_permille = 18;
+  optional uint64 balloon_bytes = 19;
+  optional bool virtio_balloon_attached = 20;
 }
 
 enum ContainerRuntimeKind {

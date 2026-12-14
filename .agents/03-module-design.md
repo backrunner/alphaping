@@ -261,6 +261,8 @@ Retention 的工作区游标记录本轮最后尝试的位置，预算用尽时�
 
 ## 11. `crates/agent`
 
+Linux sampler 只读 /proc/stat 首行差分（前八列，用户态含 nice，内核态含中断），/proc/pressure/cpu 的 some avg10，/proc/meminfo 的 Balloon 以及 sysfs 中实际绑定的 virtio_balloon 设备。在最近 5 分钟内保留最多 300 个 steal 观测值，至少 3 个有效点且跨度达到 2 分钟才提供下中位数，若仅 iowait 回退则忽略该区间的等待时间，其他计数回退或采集失败时重建基线。Dashboard 和 Live 使用同一组可空字段，历史通过已有 raw 与 rollup 按需查询。
+
 ```text
 src/
 ├── main.rs

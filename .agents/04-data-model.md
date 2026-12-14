@@ -208,6 +208,7 @@ Better Auth 核心表由其 schema 生成并纳入统一 migration：
 - `observed_at`, `received_at`
 - `status`, `status_reason`
 - `cpu_permille`
+- 可空的 `cpu_steal_permille`、`cpu_user_permille`、`cpu_system_permille`、`cpu_iowait_permille`、`cpu_pressure_10s_permille`、`cpu_steal_median_5m_permille`、`balloon_bytes` 和 `virtio_balloon_attached`。
 - `load_1m_milli`
 - `memory_used_bytes`, `memory_total_bytes`
 - `storage_used_bytes`, `storage_total_bytes`
@@ -230,6 +231,7 @@ Better Auth 核心表由其 schema 生成并纳入统一 migration：
 - `workspace_id`, `machine_id`, `bucket_start`
 - `sample_count`, `missing_count`
 - CPU avg/max/p95 basis points
+- 5 分钟与小时汇总均保存 `cpu_steal_total_permille`、`cpu_steal_sample_count` 和 `balloon_max_bytes`，只对有效点求平均或峰值。旧数据缺省为 NULL。
 - memory avg/max bytes
 - storage used last/max bytes
 - network rx/tx avg/max bps

@@ -370,6 +370,7 @@ Durable Object 对比只计 request：
 
 - 常见每机约 10 个容器时，完整 machine compressed report 的确定性 fixture 上限为 2 KiB；通过 16-byte stable container key、catalog-on-change 和压缩控制。
 - optional 1 分钟 load 与 uptime 只给每个 machine sample 增加两个有界 varint，仍必须包含在同一 2 KiB/8 KiB report fixture 门禁内；系统 hostname/OS/kernel 只在 enrollment 写入 CONTROL_DB，不进入每分钟 raw payload。
+- Linux 资源诊断复用 raw、latest、rollup 和 live。每点增加最多 8 个标量（protobuf 字段本身最多 34 bytes），每次报告最多 60 点，Ingest 做定长校验和累加。30/100/200/1000 台加同量检查的新增 Worker/DO 请求、D1 读写行、索引、R2 对象和定时唤醒均为 0。默认采样下每月未压缩字段增量上限分别为 0.264/0.881/1.763/8.813 GB，实际压缩量与 CPU 需实测。latest 增加 8 个可空整数，两个 rollup 各增加 3 个，仍沿用原有容量门禁。
 - 64 个容器的硬上限 fixture 将常规 report 限制在 8 KiB，catalog 变化 report 限制在 16 KiB；catalog 只在上次认证 ACK 后发生变化时重发。
 - Check raw result 平均不高于 512 bytes，不保存完整 response body。
 - Rollup 的实际 SQLite 物理占用平均不高于 320 bytes/row。
