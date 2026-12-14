@@ -30,7 +30,11 @@ async function createSyntheticBackup() {
 
   for (const database of BACKUP_DATABASES) {
     const tables = RESTORE_PROBES[database.binding];
-    const sql = tables.map((table) => `CREATE TABLE "${table}" (id INTEGER);`).join("\n");
+    const sql = [
+      "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY);",
+      "INSERT INTO d1_migrations VALUES (1);",
+      ...tables.map((table) => `CREATE TABLE "${table}" (id INTEGER);`),
+    ].join("\n");
     writeFileSync(join(directory, database.file), `${sql}\n`, { mode: 0o600 });
     exports.set(database.binding, { startedAt, completedAt });
   }

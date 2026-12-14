@@ -33,16 +33,19 @@ function runWrangler(binding, args, persistTo, label) {
       "--config",
       config,
       "--persist-to",
-      persistTo,
+      // The template assigns the same placeholder D1 ID to both bindings.
+      join(persistTo, binding),
       ...args,
     ],
     {
       cwd: root,
       env: { ...process.env, CI: "true" },
-      stdio: "inherit",
+      stdio: ["ignore", args.includes("--json") ? "pipe" : "ignore", "inherit"],
+      encoding: "utf8",
     },
   );
   if (result.status !== 0) throw new Error(`${label} failed`);
+  return result.stdout;
 }
 
 async function main() {
@@ -58,12 +61,22 @@ async function main() {
         persistTo,
         `${database.binding} restore`,
       );
-      runWrangler(
+      const tables = RESTORE_PROBES[database.binding];
+      const output = runWrangler(
         database.binding,
-        ["--command", buildRestoreProbe(RESTORE_PROBES[database.binding])],
+        ["--json", "--command", buildRestoreProbe(tables)],
         persistTo,
         `${database.binding} integrity probe`,
       );
+      const [integrity, schema] = JSON.parse(output);
+      const names = new Set(schema.results.map((row) => row.name));
+      if (
+        integrity.results.length !== 1 ||
+        integrity.results[0].quick_check !== "ok" ||
+        !tables.every((table) => names.has(table))
+      ) {
+        throw new Error(`${database.binding} failed the restored schema or integrity check`);
+      }
     }
     console.log("D1 backup restored into fresh local databases and verified");
   } finally {
