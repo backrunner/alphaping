@@ -46,6 +46,10 @@ test(
   async () => {
     const target = nativeTarget();
     assert.ok(target, "test host must be a supported Agent target");
+    const version = loadCargoMetadata(root, target.rustTarget).packages.find(
+      (item) => item.name === "alphaping-agent",
+    )?.version;
+    assert.ok(version, "Agent package version missing from Cargo metadata");
     const directory = temporaryDirectory("alphaping-agent-package-");
     const binary = join(directory, "fake-agent");
     writeFileSync(

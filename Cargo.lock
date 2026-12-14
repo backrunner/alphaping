@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "alphaping-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alphaping-crypto",
  "alphaping-protocol",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "alphaping-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "hex",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "alphaping-ingest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alphaping-agent",
  "alphaping-crypto",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "alphaping-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "miniz_oxide",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "alphaping-runtime-adapters"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "serde",

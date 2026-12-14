@@ -331,3 +331,55 @@ async fn exact_version_install_respects_rollout_selection() {
     assert!(downloaded.is_none());
     server.await.expect("update fixture completed");
 }
+
+#[tokio::test]
+#[ignore = "requires a signed release and ALPHAPING_UPDATE_ROOT_JSON at build time"]
+async fn verify_agent_release_without_installing() {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let root = super::embedded_root(now).expect("configured release root");
+    let http = super::update_http_client().expect("HTTP client");
+    let id = "agent-release-smoke".to_owned();
+    let client = if let Some(directory) = std::env::var_os("ALPHAPING_RELEASE_FIXTURE") {
+        let asset = format!(
+            "alphaping-agent-{}-{}{}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            std::env::consts::EXE_SUFFIX
+        );
+        let files = [
+            "alphaping-tuf-timestamp.json",
+            "alphaping-tuf-snapshot.json",
+            "alphaping-tuf-targets.json",
+            &asset,
+        ]
+        .into_iter()
+        .map(|name| {
+            let path = std::path::Path::new(&directory).join(name);
+            (
+                format!("/{name}"),
+                std::fs::read(path).expect("release file"),
+            )
+        })
+        .collect();
+        let (base_url, _server) = serve_files(files).await;
+        UpdateClient::with_base_url(http, root, id, base_url)
+    } else {
+        UpdateClient::new(http, root, id)
+    };
+    let expected = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+    let (target, _) = client
+        .find_update(
+            &Version::new(0, 0, 0),
+            Some(&expected),
+            "stable",
+            true,
+            MetadataVersions::default(),
+            now,
+        )
+        .await
+        .expect("signed release download");
+    assert_eq!(target.expect("native target").version, expected);
+}

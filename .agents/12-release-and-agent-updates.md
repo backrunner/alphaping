@@ -77,3 +77,12 @@ Windows 更新助手在服务停止后切换二进制。Agent 完成配置和本
 ## 5. Control-plane cost
 
 Every report already updates one `agents` row for `last_seen_at`; version reporting is folded into that same write. Command delivery adds one indexed CONTROL_DB read per report and no steady-state write. At 100 Agents and one report per minute this is about 4.32 million reads/month, far below the Workers Paid D1 allowance. Writes occur only when an operator creates a command, a command is delivered, or its result is committed.
+
+## 6. Release smoke test
+
+Build the test with the same public root as the release. Set `ALPHAPING_RELEASE_FIXTURE` to a directory containing the three signed metadata files and the native artifact for a local check. Unset it after publication to check the latest GitHub release. The test verifies the signed metadata chain and downloads the exact workspace version without installing or executing the downloaded binary.
+
+```bash
+ALPHAPING_UPDATE_ROOT_JSON="$(cat /work/alphaping-root.json)" \
+  cargo test --locked -p alphaping-agent verify_agent_release_without_installing -- --ignored
+```
