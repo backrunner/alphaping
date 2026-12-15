@@ -19,6 +19,16 @@ Machine cards show identity, status, CPU, memory, the primary storage volume, up
 
 State is shown with text and icons. Machines that have never reported show a waiting state, with placeholders for missing metrics.
 
+## Track renewals and traffic
+
+Expand **Billing and traffic** when creating a machine or open **Billing** on an existing machine. Only administrators and members with `manage` access to that machine can view or edit these settings. They stay out of Agent configuration and public status pages.
+
+- Record the price per cycle in the original currency, the billing cycle and the next renewal date. Enter 0 for a free plan. Sort the machine list by **Renewal date** to find overdue machines and renewals due within seven days.
+- After renewing with your provider, enter the new date or use **Advance renewal** to preview the next date. Confirm it with **Save billing**. AlphaPing displays reminders in the console. It does not charge your account or send renewal notifications.
+- Set a traffic limit and unit, then count uploads, downloads or both. For an annual plan with a monthly allowance, choose a monthly reset and enter the day of the month. To follow the billing cycle, set a recurring cycle and a renewal date. Resets occur at 00:00 UTC, using the last day of shorter months when needed. The recorded renewal date stays unchanged.
+
+**Billing** uses completed hourly and five-minute summaries to estimate usage, show the remaining allowance or overage and indicate how recent the data is. Select **Refresh** to update the estimate. Sampling, gaps, retention and provider accounting can affect the totals. Check your provider's bill for actual charges. Exceeding the limit does not throttle traffic. **Clear billing** removes billing and quota settings while keeping monitoring history.
+
 ## Inspect details and history
 
 Open a machine to inspect current metrics, configuration sync state and recent events. History charts start collapsed and load the selected time range only when expanded.
