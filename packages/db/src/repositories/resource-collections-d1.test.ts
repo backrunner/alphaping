@@ -2,7 +2,8 @@ import { Miniflare } from "miniflare";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { loadDashboardSnapshot } from "./dashboard.js";
-import { loadMachineCollection, loadMachineDetail } from "./machines.js";
+import { loadMachineCollection, loadMachineDetail, MachineNotFoundError } from "./machines.js";
+import { loadMachineTraffic } from "./machine-traffic.js";
 import {
   formatAssertionExpectedInput,
   loadServiceCollection,
@@ -47,6 +48,7 @@ beforeEach(async () => {
         sampling_interval_seconds INTEGER NOT NULL, report_interval_seconds INTEGER NOT NULL,
         offline_after_seconds INTEGER NOT NULL, container_monitoring_enabled INTEGER NOT NULL,
         maintenance_until INTEGER, desired_config_revision INTEGER NOT NULL,
+        billing_json TEXT, billing_revision INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL, deleted_at INTEGER
       )`,
     ),
@@ -157,7 +159,7 @@ beforeEach(async () => {
         network_tx_total INTEGER NOT NULL, load_1m_milli INTEGER, uptime_seconds INTEGER,
         cpu_steal_permille INTEGER, cpu_user_permille INTEGER, cpu_system_permille INTEGER, cpu_iowait_permille INTEGER,
         cpu_pressure_10s_permille INTEGER, cpu_steal_median_5m_permille INTEGER, balloon_bytes INTEGER, virtio_balloon_attached INTEGER,
-        container_inventory_json TEXT
+        container_inventory_json TEXT, agent_id TEXT NOT NULL DEFAULT 'agent-1'
       )`,
     ),
     telemetryDb.prepare(
@@ -199,6 +201,97 @@ afterEach(async () => {
 });
 
 describe("authorized resource collection bounds", () => {
+  it("only exposes billing and quota usage to managers, with deny precedence", async () => {
+    const machineId = "machine-501";
+    const billing = { price: "12.355", currency: "KWD", trafficLimit: "1.5", trafficUnit: "TB" };
+    await controlDb
+      .prepare("UPDATE machines SET billing_json=? WHERE id=?")
+      .bind(JSON.stringify(billing), machineId)
+      .run();
+    const list = async (user: string) =>
+      (
+        await loadMachineCollection(controlDb, telemetryDb, "operations", user, undefined, {
+          query: "501",
+        })
+      ).machines[0];
+    const detail = (user: string) =>
+      loadMachineDetail(controlDb, telemetryDb, "operations", user, machineId);
+    const traffic = (user: string) =>
+      loadMachineTraffic(controlDb, telemetryDb, "operations", user, machineId);
+    expect((await list("admin-1"))?.billing).toMatchObject(billing);
+    expect((await detail("admin-1")).billing).toMatchObject(billing);
+    expect(await list("member-1")).not.toHaveProperty("billing");
+    expect(await detail("member-1")).not.toHaveProperty("billing");
+    await expect(traffic("member-1")).rejects.toThrow(MachineNotFoundError);
+    await controlDb
+      .prepare(
+        "INSERT INTO resource_grants VALUES ('workspace-1','member-1','machine','machine-501','manage','allow')",
+      )
+      .run();
+    expect((await list("member-1"))?.billing).toMatchObject(billing);
+    expect((await detail("member-1")).billing).toMatchObject(billing);
+    await controlDb
+      .prepare(
+        "UPDATE resource_grants SET effect='deny' WHERE capability='manage' AND resource_id='machine-501'",
+      )
+      .run();
+    expect(await list("member-1")).not.toHaveProperty("billing");
+    expect(await detail("member-1")).not.toHaveProperty("billing");
+    await expect(traffic("member-1")).rejects.toThrow(MachineNotFoundError);
+  });
+
+  it("sums closed buckets within the UTC period, recovers gaps and skips overlapping or foreign rows", async () => {
+    const start = Date.parse("2026-11-01");
+    const hour = 3600000;
+    const now = start + 2 * hour + 300000;
+    const usage = () =>
+      loadMachineTraffic(controlDb, telemetryDb, "operations", "member-1", "machine-501", now);
+    await controlDb.batch([
+      controlDb.prepare(
+        "INSERT INTO resource_grants VALUES ('workspace-1','member-1','machine','machine-501','manage','allow')",
+      ),
+      controlDb.prepare(
+        `UPDATE machines SET billing_json='{"trafficLimit":"1.5","trafficUnit":"GB"}' WHERE id='machine-501'`,
+      ),
+    ]);
+    for (const table of ["machine_rollups_1h", "machine_rollups_5m"]) {
+      await telemetryDb
+        .prepare(
+          `CREATE TABLE ${table} (machine_pk INTEGER,workspace_pk INTEGER,bucket_start INTEGER,
+        sample_count INTEGER,network_rx_bytes INTEGER,network_tx_bytes INTEGER,PRIMARY KEY(machine_pk,bucket_start)) WITHOUT ROWID`,
+        )
+        .run();
+    }
+    expect(await usage()).toMatchObject({ through: null, partial: true });
+    await telemetryDb.batch([
+      telemetryDb.prepare(`INSERT INTO machine_rollups_1h VALUES
+       (501,1,${start - hour},360,9000,9000), (501,1,${start},360,100,200),
+       (500,1,${start + hour},360,9000,9000), (501,1,${start + 2 * hour},360,9000,9000)`),
+      telemetryDb.prepare(`INSERT INTO machine_rollups_5m VALUES
+       (501,1,${start},30,50,50), (501,1,${start + hour},30,5,10),
+       (501,2,${start + hour + 300000},30,9000,9000), (501,1,${start + 2 * hour},30,1,2),
+       (501,1,${now},30,9000,9000)`),
+    ]);
+    expect(await usage()).toEqual({
+      revision: 0,
+      start,
+      end: Date.parse("2026-12-01"),
+      through: now,
+      partial: true,
+      downloaded: 106,
+      uploaded: 212,
+    });
+    await telemetryDb
+      .prepare(`INSERT INTO machine_rollups_1h VALUES (501,1,${start + hour},360,30,40)`)
+      .run();
+    expect(await usage()).toMatchObject({
+      through: now,
+      partial: false,
+      downloaded: 131,
+      uploaded: 242,
+    });
+  });
+
   it("loads at most 300 history buckets after prioritizing the ten dashboard services", async () => {
     const now = 30 * 300_000;
     await telemetryDb.batch([
@@ -379,9 +472,6 @@ describe("authorized resource collection bounds", () => {
     await telemetryDb.batch([
       telemetryDb.prepare(
         `INSERT INTO service_latest VALUES (1501, 1, 'maintenance', 500, 'maintenance_window', 500)`,
-      ),
-      telemetryDb.prepare(
-        `ALTER TABLE machine_latest ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'agent-1'`,
       ),
       telemetryDb
         .prepare(

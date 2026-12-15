@@ -187,6 +187,8 @@ export const machines = sqliteTable(
     description: text("description").notNull().default(""),
     expectedHost: text("expected_host"),
     labelsJson: text("labels_json").notNull().default("{}"),
+    billingJson: text("billing_json"),
+    billingRevision: integer("billing_revision").notNull().default(0),
     samplingIntervalSeconds: integer("sampling_interval_seconds").notNull().default(10),
     reportIntervalSeconds: integer("report_interval_seconds").notNull().default(60),
     offlineAfterSeconds: integer("offline_after_seconds").notNull().default(150),

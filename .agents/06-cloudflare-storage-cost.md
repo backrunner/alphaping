@@ -491,6 +491,8 @@ Dashboard 的服务时间线只读取异常优先排序后的 10 个预览服务
 
 ### Console list navigation
 
+机器账单配置复用控制面机器行，管理者保存时更新一行并写审计，列表无新增历史读取。只有打开已设限额的 Billing 页或手动刷新时才请求单台机器的周期汇总。最多一年（8,784 个小时桶），最近 24 小时及当前小时允许用五分钟桶补缺，按复合主键限定范围。各规模每次查看仅新增一个 Web 请求，无轮询、遥测写入、DO、R2、Cron 或 Agent 资源增量。
+
 Machine collection reads at most 501 authorized control rows (500 displayed and one lookahead) per request. Latest telemetry remains capped at 500 machines. The notification picker reuses its existing 701-row query (700 displayed and one lookahead). Name and ID cursors avoid growing offsets. Explicit text searches in the console can scan the selected workspace's active resources and machine labels, with the same bounded response sizes. No per-keystroke requests, additional polling, history reads, writes or new indexes.
 
 工作区选择器仅在提交搜索时将名称和路径条件加入原有成员计数与当前页查询。仅在当前用户的有效成员关系内匹配，仍按 50 行分页，计数上限 5000 加一行探测。显式搜索可能扫描该用户更多成员行，无新增轮询、写入、表或索引。安装环境重试由用户触发，复用原有检查。

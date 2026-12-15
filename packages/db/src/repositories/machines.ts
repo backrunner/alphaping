@@ -1,3 +1,4 @@
+import { readMachineBilling } from "@alphaping/contracts";
 import {
   MACHINE_LATEST_COLUMNS,
   projectMachineMetrics,
@@ -74,6 +75,8 @@ interface MachineRow {
   agent_created_at: number | null;
   agent_last_seen_at: number | null;
   can_manage?: number;
+  billing_json: string | null;
+  billing_revision: number;
 }
 
 interface EventRow {
@@ -124,16 +127,13 @@ async function loadMachineRows(
   const window = resourceWindow(request);
   const { query, key, order, comparison } = window;
   const limit = 500;
-  const authorization = resourceCapabilityCondition(
-    {
-      workspaceId: access.workspace.id,
-      userId,
-      role: access.workspace.role,
-    },
-    "machine",
-    "m.id",
-    "view",
-  );
+  const queryAccess = {
+    workspaceId: access.workspace.id,
+    userId,
+    role: access.workspace.role,
+  };
+  const authorization = resourceCapabilityCondition(queryAccess, "machine", "m.id", "view");
+  const management = resourceCapabilityCondition(queryAccess, "machine", "m.id", "manage");
   const result = await db
     .prepare(
       `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json,
@@ -142,7 +142,9 @@ async function loadMachineRows(
                 m.created_at, a.agent_version, a.platform, a.arch, a.applied_config_revision,
                 a.id AS agent_id, a.hostname AS agent_hostname, a.os_name AS agent_os_name,
                 a.os_version AS agent_os_version, a.kernel_version AS agent_kernel_version,
-                a.created_at AS agent_created_at, a.last_seen_at AS agent_last_seen_at
+                a.created_at AS agent_created_at, a.last_seen_at AS agent_last_seen_at,
+                CASE WHEN m.billing_json IS NOT NULL AND (${management.sql})
+                  THEN m.billing_json END AS billing_json
          FROM machines m LEFT JOIN agents a ON a.machine_id = m.id AND a.status = 'active'
          WHERE m.workspace_id = ? AND m.deleted_at IS NULL
            AND (${authorization.sql})
@@ -159,6 +161,7 @@ async function loadMachineRows(
          ORDER BY m.name ${order}, m.id ${order} LIMIT ?`,
     )
     .bind(
+      ...management.binds,
       access.workspace.id,
       ...authorization.binds,
       ...(key ? key.slice(0, 2) : []),
@@ -191,6 +194,7 @@ async function loadMachineRow(
               a.id AS agent_id, a.hostname AS agent_hostname, a.os_name AS agent_os_name,
               a.os_version AS agent_os_version, a.kernel_version AS agent_kernel_version,
               a.created_at AS agent_created_at, a.last_seen_at AS agent_last_seen_at,
+              m.billing_json, m.billing_revision,
               CASE WHEN (${management.sql}) THEN 1 ELSE 0 END AS can_manage
        FROM machines m LEFT JOIN agents a ON a.machine_id = m.id AND a.status = 'active'
        WHERE m.workspace_id = ? AND m.id = ? AND m.deleted_at IS NULL
@@ -508,9 +512,11 @@ export async function loadMachineCollection(
       role: access.workspace.role,
     },
     pagination,
-    machines: rows.map((machine) =>
-      toDashboardMachine(machine, latestByPk.get(machine.telemetry_pk), now),
-    ),
+    machines: rows.map((machine) => {
+      const latest = toDashboardMachine(machine, latestByPk.get(machine.telemetry_pk), now);
+      const billing = readMachineBilling(machine.billing_json);
+      return billing ? { ...latest, billing } : latest;
+    }),
   };
 }
 
@@ -542,6 +548,27 @@ export async function loadAuthorizedMachineScope(
     workspaceId: access.workspace.id,
     workspacePk: access.workspace.telemetry_pk,
     machinePk: machine.telemetry_pk,
+  };
+}
+
+export async function loadMachineBillingScope(
+  controlDb: D1Database,
+  workspaceSlug: string,
+  userId: string,
+  machineId: string,
+) {
+  const { access, machine } = await loadAuthorizedMachine(
+    controlDb,
+    workspaceSlug,
+    userId,
+    machineId,
+  );
+  if (machine.can_manage !== 1) throw new MachineNotFoundError();
+  return {
+    workspacePk: access.workspace.telemetry_pk,
+    machinePk: machine.telemetry_pk,
+    billing: readMachineBilling(machine.billing_json),
+    revision: machine.billing_revision,
   };
 }
 
@@ -624,6 +651,12 @@ export async function loadMachineDetail(
       slug: access.workspace.slug,
       role: access.workspace.role,
     },
+    ...(canManage
+      ? {
+          billing: readMachineBilling(machine.billing_json),
+          billingRevision: machine.billing_revision,
+        }
+      : {}),
     machine: {
       id: machine.id,
       name: machine.name,

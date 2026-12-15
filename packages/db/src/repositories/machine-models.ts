@@ -1,5 +1,5 @@
 import type { WorkspaceRole } from "@alphaping/authz";
-import type { MachineState } from "@alphaping/contracts";
+import type { MachineBilling, MachineState } from "@alphaping/contracts";
 
 import type { ResourcePagination } from "./resource-window.js";
 import type { DashboardMachine } from "./dashboard.js";
@@ -26,7 +26,7 @@ export function resolveMachineState(
 export interface MachineCollection {
   pagination: ResourcePagination;
   workspace: { id: string; name: string; slug: string; role: WorkspaceRole };
-  machines: readonly DashboardMachine[];
+  machines: readonly (DashboardMachine & { billing?: MachineBilling })[];
 }
 
 export interface MachineRuntimeStatus {
@@ -88,6 +88,8 @@ export interface MachineProbeTask {
 }
 
 export interface MachineDetail {
+  billing?: MachineBilling | null;
+  billingRevision?: number;
   workspace: { id: string; name: string; slug: string; role: WorkspaceRole };
   machine: {
     id: string;
