@@ -1,12 +1,17 @@
 <script lang="ts">
   import HostPressure from "#lib/components/machines/host-pressure.svelte";
+  import BillingSummary from "./billing-summary.svelte";
+  import type { MachineBilling } from "@alphaping/contracts";
   import { ArrowDown, ArrowUp, Box, Cpu, HardDrive, MemoryStick } from "@lucide/svelte";
   import type { DashboardMachine } from "@alphaping/db";
 
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import { formatBytes, formatPercent, formatRate, formatRelativeTime } from "#lib/utils/format.ts";
 
-  let { machine, workspaceSlug }: { machine: DashboardMachine; workspaceSlug: string } = $props();
+  let {
+    machine,
+    workspaceSlug,
+  }: { machine: DashboardMachine & { billing?: MachineBilling }; workspaceSlug: string } = $props();
   const hasTelemetry = $derived(machine.observedAt !== null);
   const labels = $derived(Object.entries(machine.labels).slice(0, 2));
   const cpuPercent = $derived(Math.min(100, machine.cpuPermille / 10));
@@ -104,9 +109,16 @@
       <time>{formatRelativeTime(machine.observedAt)}</time>
     </div>
   </footer>
+  {#if machine.billing}
+    <div class="machine__billing"><BillingSummary billing={machine.billing} /></div>
+  {/if}
 </a>
 
 <style>
+  .machine__billing {
+    border-top: 1px solid var(--border);
+    padding: var(--space-2) var(--space-3);
+  }
   .machine {
     display: flex;
     min-width: 0;

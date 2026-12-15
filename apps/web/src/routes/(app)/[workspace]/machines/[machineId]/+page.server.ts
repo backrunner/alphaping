@@ -3,6 +3,7 @@ import { loadMachineDetail, MachineNotFoundError } from "@alphaping/db";
 import { error, fail, isHttpError, redirect } from "@sveltejs/kit";
 
 import { queueAgentCommand } from "#lib/server/agent-commands.ts";
+import { updateMachineBilling } from "#lib/server/machine-billing.ts";
 import { installerChecksums } from "#lib/server/installers.ts";
 import {
   listMachineEnrollmentTokens,
@@ -81,6 +82,25 @@ async function commandAction(
 }
 
 export const actions: Actions = {
+  updateBilling: async ({ request, locals, params }) => {
+    if (!locals.session || !env.CONTROL_DB)
+      return fail(401, { kind: "billing", message: "Unauthorized" });
+    try {
+      const result = await updateMachineBilling(
+        env.CONTROL_DB,
+        params.workspace,
+        locals.session.user.id,
+        params.machineId,
+        await request.formData(),
+      );
+      return { kind: "billing", saved: true, ...result };
+    } catch (cause) {
+      const message = isHttpError(cause)
+        ? cause.body.message
+        : "Could not save billing settings. Try again.";
+      return fail(isHttpError(cause) ? cause.status : 500, { kind: "billing", message });
+    }
+  },
   delete: async ({ locals, params }) => {
     if (!locals.session || !env.CONTROL_DB) {
       return fail(401, { kind: "delete", message: "Unauthorized" });

@@ -239,6 +239,12 @@ export async function runWebManagementE2e({
       reportIntervalSeconds: "120",
       offlineAfterSeconds: "300",
       containersEnabled: "on",
+      price: "47.125",
+      currency: "KWD",
+      cycle: "quarterly",
+      renewalDate: "2031-08-19",
+      trafficLimit: "1.5",
+      trafficUnit: "TiB",
     },
     "administrator machine creation",
   );
@@ -256,7 +262,7 @@ export async function runWebManagementE2e({
     await queryControlDb(
       `SELECT id, public_slug, telemetry_pk, description, labels_json, sampling_interval_seconds,
               report_interval_seconds, offline_after_seconds, container_monitoring_enabled,
-              desired_config_revision
+              desired_config_revision, billing_json
        FROM machines WHERE name = 'Edge E2E'`,
     ),
     "created machine lookup",
@@ -268,7 +274,8 @@ export async function runWebManagementE2e({
     machine.report_interval_seconds !== 120 ||
     machine.offline_after_seconds !== 300 ||
     machine.container_monitoring_enabled !== 1 ||
-    machine.desired_config_revision !== 1
+    machine.desired_config_revision !== 1 ||
+    JSON.parse(machine.billing_json).price !== "47.125"
   ) {
     throw new Error("machine creation did not persist the requested configuration");
   }
@@ -549,6 +556,51 @@ export async function runWebManagementE2e({
   });
   assertResponse(response, 200, "administrator machine container projection");
   const machineDetail = await response.text();
+  if (!machineDetail.includes("KWD 47.125") || !machineDetail.includes("2031-08-19")) {
+    throw new Error("Agent configuration change lost billing information");
+  }
+  const billingUpdate = {
+    billingRevision: "0",
+    price: "961.0285",
+    currency: "CNY",
+    cycle: "annual",
+    renewalDate: "2032-02-29",
+    trafficLimit: "1.75",
+    trafficUnit: "TB",
+    trafficDirection: "upload",
+    trafficReset: "monthly",
+    resetDay: "1",
+  };
+  await submitAction(
+    baseUrl,
+    `/operations/machines/${machine.id}?/updateBilling`,
+    adminCookie,
+    billingUpdate,
+    "administrator billing update",
+  );
+  await submitAction(
+    baseUrl,
+    `/operations/machines/${machine.id}?/updateBilling`,
+    adminCookie,
+    billingUpdate,
+    "stale billing update",
+    { type: "failure", actionStatus: 409 },
+  );
+  const billingPage = await fetch(`${baseUrl}/operations/machines/${machine.id}?tab=billing`, {
+    headers: { cookie: adminCookie },
+  });
+  assertResponse(billingPage, 200, "administrator billing page");
+  if (!(await billingPage.text()).includes("CNY 961.0285"))
+    throw new Error("Missing billing update");
+  const usage = await fetch(`${baseUrl}/operations/machines/${machine.id}/traffic`, {
+    headers: { cookie: adminCookie },
+  });
+  assertResponse(usage, 200, "administrator quota traffic");
+  if (
+    !usage.headers.get("cache-control")?.includes("no-store") ||
+    (await usage.json()).revision !== 1
+  )
+    throw new Error("Quota summary should be private and reflect the saved billing revision");
   for (const title of ["Host contention", "History", "System and Agent"]) {
     const section = machineDetail.split(`aria-label="${title}"`)[1]?.split("</section>")[0];
     const disclosure = section?.match(
@@ -1644,6 +1696,32 @@ export async function runWebManagementE2e({
     headers: { cookie: memberCookie },
   });
   assertResponse(response, 200, "granted member machine API");
+  for (const path of ["", `/${machine.id}?tab=billing`, `/${machine.id}/latest`]) {
+    const view = await fetch(`${baseUrl}/operations/machines${path}`, {
+      headers: { cookie: memberCookie },
+    });
+    assertResponse(view, 200, "view-only machine access");
+    const content = await view.text();
+    if (
+      content.includes(billingUpdate.price) ||
+      content.includes(billingUpdate.renewalDate) ||
+      content.includes("billingRevision")
+    ) {
+      throw new Error("View-only member received private billing fields");
+    }
+  }
+  const viewTraffic = await fetch(`${baseUrl}/operations/machines/${machine.id}/traffic`, {
+    headers: { cookie: memberCookie },
+  });
+  assertResponse(viewTraffic, 404, "view-only quota traffic");
+  await submitAction(
+    baseUrl,
+    `/operations/machines/${machine.id}?/updateBilling`,
+    memberCookie,
+    { ...billingUpdate, billingRevision: "1" },
+    "view-only billing write",
+    { type: "failure", actionStatus: 404 },
+  );
   response = await fetch(`${baseUrl}/operations/services/${service.id}`, {
     headers: { cookie: memberCookie },
   });
@@ -1749,6 +1827,10 @@ export async function runWebManagementE2e({
   `);
   function assertGuestProjection(text) {
     for (const marker of [
+      billingUpdate.price,
+      billingUpdate.renewalDate,
+      "billingRevision",
+      "trafficLimit",
       machine.id,
       service.id,
       incident.id,

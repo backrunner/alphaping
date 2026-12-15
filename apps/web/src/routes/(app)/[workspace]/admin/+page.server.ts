@@ -75,6 +75,7 @@ export const actions: Actions = {
           containersEnabled: form.get("containersEnabled") === "on",
           maintenanceUntil: null,
         },
+        form,
       );
       return { kind: "machine", machine };
     } catch (cause) {

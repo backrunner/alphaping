@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { billingDayMs, isoDay } from "@alphaping/contracts";
   import {
     ChevronLeft,
     ChevronRight,
@@ -27,7 +28,8 @@
     ["offline", "Offline"],
     ["unknown", "Unknown"],
   ] as const;
-  const sortOptions = ["priority", "name", "download", "upload", "recent"] as const;
+  const sortOptions = ["priority", "name", "download", "upload", "recent", "renewal"] as const;
+  const hasRenewals = $derived(data.machines.some((machine) => machine.billing?.renewalDate));
   type StatusFilter = (typeof statusOptions)[number];
   type SortOption = (typeof sortOptions)[number];
 
@@ -103,6 +105,12 @@
       );
     });
     return matches.toSorted((left, right) => {
+      if (sort === "renewal") {
+        return (
+          (left.billing?.renewalDate || "z").localeCompare(right.billing?.renewalDate || "z") ||
+          left.name.localeCompare(right.name)
+        );
+      }
       if (sort === "name") return left.name.localeCompare(right.name);
       if (sort === "download") return right.networkRxBps - left.networkRxBps;
       if (sort === "upload") return right.networkTxBps - left.networkTxBps;
@@ -114,6 +122,20 @@
     });
   });
   const requestedPage = $derived(Number(page.url.searchParams.get("page") ?? "1"));
+  const renewals = $derived.by(() => {
+    const now = Date.now();
+    const today = isoDay(now);
+    const week = isoDay(now + 7 * billingDayMs);
+    let overdue = 0;
+    let upcoming = 0;
+    for (const machine of filteredMachines) {
+      const date = machine.billing?.renewalDate;
+      if (!date) continue;
+      if (date < today) overdue++;
+      else if (date <= week) upcoming++;
+    }
+    return { overdue, upcoming };
+  });
   const pageCount = $derived(Math.max(1, Math.ceil(filteredMachines.length / pageSize)));
   const currentPage = $derived(
     Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pageCount) : 1,
@@ -147,6 +169,16 @@
       description="Search covers all machines. Filters and sorting apply to this group."
     />
     <div class="toolbar">
+      {#if renewals.overdue || renewals.upcoming}
+        <div class="renewals">
+          <strong>Renewals</strong>
+          {#if renewals.overdue}<span class="late">{renewals.overdue} overdue</span>{/if}
+          {#if renewals.upcoming}<span>{renewals.upcoming} due within 7 days</span>{/if}
+          <a href={filterHref("sort", sort === "renewal" ? "priority" : "renewal")}>
+            {sort === "renewal" ? "Show problems first" : "Sort by renewal date"}
+          </a>
+        </div>
+      {/if}
       <form class="filters" method="GET">
         {#if draftQuery.trim() === queryValue}
           {#each ["cursor", "direction"] as key}
@@ -246,6 +278,9 @@
                 { value: "download", label: "Download rate" },
                 { value: "upload", label: "Upload rate" },
                 { value: "recent", label: "Last report" },
+                ...(hasRenewals || sort === "renewal"
+                  ? [{ value: "renewal", label: "Renewal date" }]
+                  : []),
               ]}
             />
           </div>
@@ -357,6 +392,32 @@
     flex-direction: column;
     gap: var(--space-3);
     margin: var(--space-4) 0;
+  }
+  .renewals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .renewals strong {
+    color: var(--text);
+  }
+  .renewals .late {
+    color: var(--status-down);
+    font-weight: 600;
+  }
+  .renewals a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+  }
+  @media (pointer: coarse) {
+    .renewals a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
 
   .filters {

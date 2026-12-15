@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { parseBillingForm } from "./machine-billing.js";
 
 import {
   finalAdminCondition,
@@ -220,17 +221,19 @@ export async function createMachine(
   userId: string,
   enrollmentPepper: string,
   input: MachineConfigurationInput,
+  billingForm?: FormData,
 ): Promise<{ token: string; tokenId: string; machineId: string; expiresAt: number }> {
   const access = await loadMonitoringAccess(db, workspaceSlug, userId);
   requireAdmin(access);
   const configuration = normalizeMachineConfiguration(input);
+  const billing = billingForm ? parseBillingForm(billingForm) : null;
   const telemetryPk = await nextSequence(db, "machine");
   const enrollment = await enrollmentMaterial(enrollmentPepper);
   const now = Date.now();
   const expiresAt = now + 15 * 60_000;
   const machineId = crypto.randomUUID();
   const publicSlug = crypto.randomUUID().replaceAll("-", "");
-  const authorization = finalAdminCondition(userId, "?16");
+  const authorization = finalAdminCondition(userId, "?3");
   const audit = await prepareAuditStatement(db, {
     workspaceId: access.workspaceId,
     actorUserId: userId,
@@ -238,7 +241,7 @@ export async function createMachine(
     resourceType: "machine",
     resourceId: machineId,
     before: null,
-    after: auditConfiguration(configuration, 1),
+    after: { ...auditConfiguration(configuration, 1), billing },
     now,
     onlyIfPreviousStatementChanged: true,
   });
@@ -249,8 +252,8 @@ export async function createMachine(
           (id, telemetry_pk, workspace_id, public_slug, name, description, expected_host, labels_json,
            sampling_interval_seconds, report_interval_seconds, offline_after_seconds,
            container_monitoring_enabled, maintenance_until, desired_config_revision,
-           created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?
+           created_at, updated_at, billing_json)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?
          WHERE ${authorization.sql}`,
       )
       .bind(
@@ -269,7 +272,7 @@ export async function createMachine(
         configuration.maintenanceUntil,
         now,
         now,
-        access.workspaceId,
+        billing ? JSON.stringify(billing) : null,
         ...authorization.binds,
       ),
     audit,

@@ -5,6 +5,8 @@
   import type { DashboardMachine } from "@alphaping/db";
 
   import AgentUpdateControls from "#lib/components/machines/agent-update-controls.svelte";
+  import MachineBilling from "#lib/components/machines/machine-billing.svelte";
+  import BillingSummary from "#lib/components/machines/billing-summary.svelte";
   import MachineConfig from "#lib/components/machines/machine-config.svelte";
   import MachineContainers from "#lib/components/machines/machine-containers.svelte";
   import MachineEvents from "#lib/components/machines/machine-events.svelte";
@@ -22,7 +24,12 @@
   import { formatRelativeTime } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
-  function initialTab(detail: typeof data): "overview" | "config" {
+  function initialTab(detail: typeof data): "overview" | "config" | "billing" {
+    if (
+      detail.canManage &&
+      (form?.kind === "billing" || (!form && detail.requestedTab === "billing"))
+    )
+      return "billing";
     return detail.canManage &&
       (form?.kind === "machineConfig" ||
         form?.kind === "enrollment" ||
@@ -32,7 +39,7 @@
       : "overview";
   }
 
-  let activeTab = $derived<"overview" | "probes" | "containers" | "events" | "config">(
+  let activeTab = $derived<"overview" | "probes" | "containers" | "events" | "config" | "billing">(
     initialTab(data),
   );
   let currentLatest = $derived<DashboardMachine>(data.latest);
@@ -43,7 +50,12 @@
     { id: "probes" as const, label: "Probes" },
     ...(data.machine.containersEnabled ? [{ id: "containers" as const, label: "Containers" }] : []),
     { id: "events" as const, label: "Events" },
-    ...(data.canManage ? [{ id: "config" as const, label: "Config" }] : []),
+    ...(data.canManage
+      ? [
+          { id: "billing" as const, label: "Billing" },
+          { id: "config" as const, label: "Config" },
+        ]
+      : []),
   ]);
 
   function applyLiveSnapshot(snapshot: LiveViewerSnapshot) {
@@ -107,6 +119,14 @@
         </Tabs.List>
 
         <Tabs.Content class="panel" value="overview">
+          {#if data.billing}
+            <div class="billing">
+              <BillingSummary billing={data.billing} />
+              <button type="button" onclick={() => (activeTab = "billing")}>
+                View billing and traffic
+              </button>
+            </div>
+          {/if}
           <MachineOverview detail={data} latest={currentLatest} />
         </Tabs.Content>
         <Tabs.Content class="panel" value="probes">
@@ -121,6 +141,9 @@
           <MachineEvents events={data.events} />
         </Tabs.Content>
         {#if data.canManage}
+          <Tabs.Content class="panel" value="billing">
+            <MachineBilling detail={data} active={activeTab === "billing"} result={form ?? null} />
+          </Tabs.Content>
           <Tabs.Content class="panel" value="config">
             <MachineConfig machine={data.machine} result={form ?? null} />
             {#if data.canAdministerAgent}
@@ -149,6 +172,27 @@
 {/key}
 
 <style>
+  .billing {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+  }
+  .billing button {
+    background: none;
+    color: var(--accent);
+    border: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--text-sm);
+    padding: 0;
+    min-height: var(--control-size);
+  }
+  .billing button:hover {
+    text-decoration: underline;
+  }
   main {
     width: min(100% - 48px, var(--content-wide));
     margin: 0 auto;
@@ -298,6 +342,14 @@
   }
 
   @container (max-width: 380px) {
+    .machine-tabs :global(.tabs:has(.tab:nth-child(5))) {
+      height: auto;
+      flex-wrap: wrap;
+    }
+    .machine-tabs :global(.tabs:has(.tab:nth-child(5)) .tab) {
+      flex: 1 0 30%;
+      height: 44px;
+    }
     .machine-meta .platform {
       display: none;
     }

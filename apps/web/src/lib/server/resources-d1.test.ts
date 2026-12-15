@@ -8,6 +8,7 @@ vi.mock("./monitoring-access.js", async (importOriginal) => {
 
 import { createMachine, softDeleteResource, updateMachineConfiguration } from "./resources.js";
 import { loadMonitoringAccess } from "./monitoring-access.js";
+import { updateMachineBilling } from "./machine-billing.js";
 
 const configuration = {
   name: "edge-01",
@@ -113,6 +114,8 @@ beforeEach(async () => {
         container_monitoring_enabled INTEGER NOT NULL,
         maintenance_until INTEGER,
         desired_config_revision INTEGER NOT NULL,
+        billing_json TEXT,
+        billing_revision INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL DEFAULT 1,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER
@@ -162,7 +165,7 @@ beforeEach(async () => {
     database.prepare(
       `INSERT INTO machines VALUES
           ('machine-1', 1, 'workspace-1', 'public-edge-01', 'edge-01', 'Initial', NULL, '{}',
-           15, 120, 300, 1, NULL, 1, 1, 1, NULL)`,
+           15, 120, 300, 1, NULL, 1, NULL, 0, 1, 1, NULL)`,
     ),
     database.prepare(`INSERT INTO memberships VALUES ('workspace-1', 'user-1', 'admin', 'active')`),
   ]);
@@ -220,6 +223,81 @@ function synchronizeConfigurationReads(db: D1Database, expectedReads: number): D
     },
   });
 }
+
+function billingForm(values: Record<string, string>): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(values)) form.set(key, value);
+  return form;
+}
+
+describe("machine billing", () => {
+  it("creates, edits and clears private billing without changing the Agent revision", async () => {
+    const original = {
+      price: "9.90",
+      currency: "eur",
+      cycle: "monthly",
+      renewalDate: "2028-02-29",
+      trafficLimit: "1.75",
+      trafficUnit: "TiB",
+    };
+    const { machineId } = await createMachine(
+      database,
+      "operations",
+      "user-1",
+      "0".repeat(64),
+      configuration,
+      billingForm(original),
+    );
+    const read = () =>
+      database
+        .prepare(
+          "SELECT billing_json,billing_revision,desired_config_revision FROM machines WHERE id=?",
+        )
+        .bind(machineId)
+        .first<{
+          billing_json: string;
+          billing_revision: number;
+          desired_config_revision: number;
+        }>();
+    expect(JSON.parse((await read())!.billing_json)).toMatchObject({
+      ...original,
+      currency: "EUR",
+    });
+    const save = (values: Record<string, string>) =>
+      updateMachineBilling(database, "operations", "user-1", machineId, billingForm(values));
+    await expect(save({ billingRevision: "0", price: "-3" })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(save({ billingRevision: "0", ...original, currency: "CNY" })).resolves.toEqual({
+      cleared: false,
+    });
+    await expect(save({ billingRevision: "0", clearBilling: "yes" })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await read()).toMatchObject({ billing_revision: 1, desired_config_revision: 1 });
+    expect(JSON.parse((await read())!.billing_json)).toMatchObject({
+      ...original,
+      currency: "CNY",
+    });
+    await updateMachineConfiguration(database, "operations", "user-1", machineId, configuration);
+    expect(await read()).toMatchObject({ billing_revision: 1, desired_config_revision: 2 });
+    await expect(save({ billingRevision: "1", clearBilling: "yes" })).resolves.toEqual({
+      cleared: true,
+    });
+    expect(await read()).toEqual({
+      billing_json: null,
+      billing_revision: 2,
+      desired_config_revision: 2,
+    });
+    const audits = await database
+      .prepare(
+        "SELECT metadata_json, before_digest, after_digest FROM audit_logs WHERE action='machine.billing.update'",
+      )
+      .all();
+    expect(audits.results).toHaveLength(2);
+    expect(JSON.stringify(audits.results)).not.toContain(original.renewalDate);
+  });
+});
 
 describe("machine configuration revision", () => {
   it("rejects machine creation after the actor loses administrator access", async () => {
@@ -332,6 +410,20 @@ describe("machine configuration revision", () => {
     await expect(
       updateMachineConfiguration(stale, "operations", "user-1", "machine-1", configuration),
     ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      updateMachineBilling(
+        stale,
+        "operations",
+        "user-1",
+        "machine-1",
+        billingForm({ price: "3", billingRevision: "0" }),
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      await database
+        .prepare("SELECT billing_json, billing_revision FROM machines WHERE id='machine-1'")
+        .first(),
+    ).toEqual({ billing_json: null, billing_revision: 0 });
     await expect(
       database
         .prepare("SELECT desired_config_revision AS revision FROM machines WHERE id = 'machine-1'")

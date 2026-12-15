@@ -5,6 +5,7 @@
   import DeletedResourceList from "#lib/components/admin/deleted-resource-list.svelte";
   import ServiceMonitorForm from "#lib/components/admin/service-monitor-form.svelte";
   import MachineFields from "#lib/components/machines/machine-fields.svelte";
+  import BillingFields from "#lib/components/machines/billing-fields.svelte";
   import EnrollmentCommand from "#lib/components/machines/enrollment-command.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
   import { saveForm } from "#lib/components/ui/save-form.ts";
@@ -68,6 +69,12 @@
         <div hidden={service}>
           <form method="POST" action="?/machine" use:saveForm class="editor">
             <MachineFields defaultInterval={data.defaultSamplingIntervalSeconds} />
+            <details>
+              <summary>Billing and traffic (optional)</summary>
+              <div class="fields">
+                <BillingFields />
+              </div>
+            </details>
             {#if form?.kind === "machine" && form.message}<p role="alert" class="notice">
                 {form.message}
               </p>{/if}
