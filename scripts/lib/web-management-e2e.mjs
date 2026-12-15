@@ -1794,6 +1794,18 @@ export async function runWebManagementE2e({
     { visibility: "public" },
     "dashboard publication",
   );
+  const emptyMachines = await fetch(`${baseUrl}/status/operations/machines`);
+  assertResponse(emptyMachines, 200, "public dashboard before publishing machines");
+  const emptyMachinesPage = await emptyMachines.text();
+  assertGuestProjection(emptyMachinesPage);
+  if (
+    !emptyMachinesPage.includes("No public machines yet") ||
+    !emptyMachinesPage.includes("Status overview") ||
+    emptyMachinesPage.includes("Search machines") ||
+    emptyMachinesPage.includes("Edge E2E")
+  ) {
+    throw new Error("empty machine page should offer a return to the overview without filters");
+  }
   for (const [resourceType, resourceId] of [
     ["machine", machine.id],
     ["service", service.id],
@@ -2015,6 +2027,19 @@ export async function runWebManagementE2e({
   );
   assertResponse(filtered, 200, "public machine filters");
   assertGuestProjection(await filtered.text());
+  const noMatches = await fetch(
+    `${baseUrl}/status/operations/machines?q=nonexistent&status=issues&sort=name`,
+  );
+  assertResponse(noMatches, 200, "empty machine search");
+  const noMatchesPage = await noMatches.text();
+  assertGuestProjection(noMatchesPage);
+  if (
+    !noMatchesPage.includes("No matching machines") ||
+    !noMatchesPage.includes("Clear filters") ||
+    !noMatchesPage.includes('href="/status/operations/machines?sort=name"')
+  ) {
+    throw new Error("clearing an empty machine search must preserve its sort order");
+  }
   await new Promise((resolve) => setTimeout(resolve, PUBLIC_STATUS_FRESH_CACHE_WAIT_MS));
   for (const [binding, table] of [
     ["telemetry", "machine_latest"],

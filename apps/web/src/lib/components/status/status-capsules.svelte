@@ -13,7 +13,13 @@
     buckets,
     label,
     compact = false,
-  }: { buckets: readonly Bucket[]; label: string; compact?: boolean } = $props();
+    bucketMinutes,
+  }: {
+    buckets: readonly Bucket[];
+    label: string;
+    compact?: boolean;
+    bucketMinutes?: number;
+  } = $props();
   const id = $props.id();
   let inspected = $state<number | null>(null);
   const inspectedBucket = $derived(inspected === null ? undefined : buckets[inspected]);
@@ -28,7 +34,7 @@
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   });
-  let capsuleButtons: HTMLButtonElement[] = [];
+  let track = $state<HTMLDivElement>();
 
   const stateLabel: Readonly<Record<State, string>> = {
     healthy: "Healthy",
@@ -37,6 +43,17 @@
     maintenance: "Maintenance",
     unknown: "No data",
   };
+
+  function timeRange(start: number, minutes: number) {
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    return formatter.formatRange(start, start + minutes * 60_000);
+  }
 
   function details(bucket: Bucket): string {
     const time = new Date(bucket.bucketStart).toLocaleString();
@@ -54,7 +71,7 @@
   function focusBucket(index: number): void {
     const nextIndex = Math.max(0, Math.min(index, buckets.length - 1));
     activeIndex = nextIndex;
-    capsuleButtons[nextIndex]?.focus();
+    track?.querySelectorAll("button")[nextIndex]?.focus();
   }
 
   function handleKeydown(event: KeyboardEvent, index: number): void {
@@ -88,6 +105,7 @@
   }}
 >
   <div
+    bind:this={track}
     class:compact
     class:touch-timeline={touchTimeline}
     class="capsules"
@@ -97,7 +115,6 @@
   >
     {#each buckets as bucket, index (bucket.bucketStart)}
       <button
-        bind:this={capsuleButtons[index]}
         type="button"
         class={`capsule capsule--${bucket.state}`}
         aria-hidden={touchTimeline}
@@ -126,6 +143,12 @@
       value={activeIndex}
       aria-label={label}
       aria-valuetext={details(buckets[activeIndex] ?? buckets[0]!)}
+      onpointerdown={(event) => {
+        // Touch ranges can emit input and pointerleave without receiving focus.
+        event.currentTarget.focus({ preventScroll: true });
+        inspected = activeIndex;
+      }}
+      onclick={() => (inspected = activeIndex)}
       oninput={(event) => {
         activeIndex = Number(event.currentTarget.value);
         inspected = activeIndex;
@@ -134,9 +157,33 @@
       onblur={() => (inspected = null)}
     />
   {/if}
-  {#if inspectedBucket}<div class="bucket-tooltip" id={`${id}-tooltip`} role="tooltip">
-      {details(inspectedBucket)}
-    </div>{/if}
+  {#if inspectedBucket && inspected !== null}
+    <div
+      class="bucket-tooltip"
+      id={`${id}-tooltip`}
+      role="tooltip"
+      style:--position={`${(100 * (inspected + 0.5)) / buckets.length}%`}
+    >
+      {#if bucketMinutes}
+        <div class="interval">
+          <strong>{stateLabel[inspectedBucket.state]}</strong>
+          <span>{timeRange(inspectedBucket.bucketStart, bucketMinutes)}</span>
+        </div>
+        {#if inspectedBucket.availabilityPermille != null || inspectedBucket.latencyMs != null}
+          <div class="readings">
+            {#if inspectedBucket.availabilityPermille != null}
+              <span>{(inspectedBucket.availabilityPermille / 10).toFixed(1)}% uptime</span>
+            {/if}
+            {#if inspectedBucket.latencyMs != null}
+              <span>{inspectedBucket.latencyMs} ms</span>
+            {/if}
+          </div>
+        {/if}
+      {:else}
+        {details(inspectedBucket)}
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -148,17 +195,34 @@
     position: absolute;
     z-index: var(--z-popover);
     bottom: calc(100% + 10px);
-    left: 50%;
+    --half-width: min(136px, 50%);
+    left: clamp(var(--half-width), var(--position), 100% - var(--half-width));
     transform: translateX(-50%);
-    width: min(260px, 100%);
+    width: min(272px, 100%);
     padding: 12px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text);
     background: var(--surface);
     box-shadow: var(--shadow-popover);
-    font-size: 11px;
-    line-height: 1.65;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+  .interval,
+  .readings {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .interval span {
+    color: var(--text-muted);
+  }
+  .readings {
+    margin-top: 6px;
+    font-family: var(--font-mono);
   }
   .bucket-tooltip::after {
     content: "";
@@ -234,7 +298,8 @@
     opacity: 0;
     cursor: ew-resize;
   }
-  .timeline-wrap:has(.timeline-range:focus-visible) {
+  .timeline-wrap:has(.timeline-range:focus-visible):not(:has(.inspected)),
+  .timeline-wrap:has(.timeline-range:focus-visible) .inspected {
     outline: 2px solid var(--focus-ring);
     outline-offset: 3px;
     border-radius: 5px;

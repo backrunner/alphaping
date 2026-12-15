@@ -14,3 +14,14 @@ export function normalizePublicStatusServicePage(value: string | null): number {
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? Math.min(parsed, PUBLIC_STATUS_MAX_SERVICE_PAGES) : 1;
 }
+
+export function splitPublicIncidents(incidents: PublicStatusView["incidents"]) {
+  return {
+    active: incidents.filter((incident) => incident.state !== "resolved"),
+    resolved: incidents.filter((incident) => incident.state === "resolved"),
+  };
+}
+
+export function machineHasIssue(state: PublicStatusView["machines"][number]["state"]) {
+  return state === "degraded" || state === "down" || state === "offline";
+}

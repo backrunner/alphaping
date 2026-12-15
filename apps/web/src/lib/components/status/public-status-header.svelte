@@ -1,269 +1,263 @@
 <script lang="ts">
-  import { ArrowUpRight, Check, Clock3, TriangleAlert, Wrench } from "@lucide/svelte";
-  import type { PublicStatusPage } from "@alphaping/db";
-  import type { PublicStatusOverallState } from "#lib/public-status-view.ts";
+  import { ArrowDown, CircleAlert, Layers, Server, TriangleAlert } from "@lucide/svelte";
+  import type { PublicStatusView } from "#lib/public-status-view.ts";
+  import PublicEmpty from "./public-empty.svelte";
+  import PublicRefresh from "./public-refresh.svelte";
+  import PublicTime from "./public-time.svelte";
+  import StatusOrbit from "./status-orbit.svelte";
 
   let {
-    dashboard,
-    overallState,
-    machineCount = 0,
-    serviceCount = 0,
-    incidentCount = 0,
-  }: Pick<PublicStatusPage, "dashboard"> & {
-    overallState: PublicStatusOverallState;
-    machineCount?: number;
-    serviceCount?: number;
-    incidentCount?: number;
+    data,
+    activeCount,
+    empty,
+  }: {
+    data: PublicStatusView & { stale: boolean; snapshotAt: number };
+    activeCount: number;
+    empty: boolean;
   } = $props();
-  const stateText = $derived(
-    overallState === "healthy"
-      ? "All systems operational"
-      : overallState === "maintenance"
-        ? "Scheduled maintenance"
-        : overallState === "unknown"
-          ? "Awaiting status data"
-          : overallState === "degraded"
-            ? "Some systems are degraded"
-            : "Service disruption detected",
-  );
+
+  const headings = {
+    healthy: "All systems operational",
+    maintenance: "Scheduled maintenance",
+    unknown: "Awaiting status data",
+    degraded: "Some systems are degraded",
+    down: "System disruption detected",
+  };
+  const machines = $derived(data.machines.length);
+  const services = $derived(data.servicePagination.total);
 </script>
 
-<header class={`status-header state-${overallState}`}>
-  <div class="hero-content">
-    <div class="status-heading">
-      <span class="status-mark" aria-hidden="true"></span>
-      <h1>{stateText}</h1>
-    </div>
-    {#if dashboard.appearance?.description}<p>{dashboard.appearance.description}</p>{/if}
-    <div class="summary" aria-label="Published resources">
-      <a href="#public-machines-title">
-        <strong>{machineCount}</strong> machines<ArrowUpRight size={13} />
-      </a>
-      <a href="#services-title">
-        <strong>{serviceCount}</strong> services<ArrowUpRight size={13} />
-      </a>
-      <span class:has-incidents={incidentCount > 0}>
-        {#if incidentCount > 0}<strong>{incidentCount}</strong> active incidents{:else}No active
-          incidents{/if}
+{#snippet snapshot()}
+  {#if data.stale}
+    <span class="snapshot" role="status">
+      <TriangleAlert size={15} />
+      <span>
+        Live status is temporarily unavailable. Snapshot from <PublicTime
+          timestamp={data.snapshotAt}
+        />
       </span>
+    </span>
+  {/if}
+{/snippet}
+
+{#if empty}
+  <PublicEmpty
+    title="No public monitors yet"
+    description={data.dashboard.appearance?.description ||
+      "Machines and services will appear here once they’re published."}
+  >
+    {@render snapshot()}
+    <PublicRefresh labeled />
+  </PublicEmpty>
+{:else}
+  <header class="status-header">
+    <StatusOrbit state={data.overallState} />
+    <div class="hero-content">
+      {@render snapshot()}
+      {#if !data.stale && data.updatedAt !== null}
+        <span class="freshness">Updated <PublicTime timestamp={data.updatedAt} /></span>
+      {/if}
+      <h1>{headings[data.overallState]}</h1>
+      {#if data.dashboard.appearance?.description}<p>
+          {data.dashboard.appearance.description}
+        </p>{/if}
+      <div class="summary">
+        {#if machines}
+          <a href="#public-machines-title">
+            <Server size={16} /><span>
+              {machines}
+              {machines === 1 ? "machine" : "machines"}
+            </span><ArrowDown size={13} />
+          </a>
+        {/if}
+        {#if services}
+          <a href="#services-title">
+            <Layers size={16} /><span>
+              {services}
+              {services === 1 ? "service" : "services"}
+            </span><ArrowDown size={13} />
+          </a>
+        {/if}
+        {#if activeCount}
+          <a class="alert" href="#incidents-title">
+            <CircleAlert size={16} /><span>
+              {activeCount} active {activeCount === 1 ? "incident" : "incidents"}
+            </span><ArrowDown size={13} />
+          </a>
+        {:else if services}
+          <span class="clear">No active incidents</span>
+        {/if}
+      </div>
     </div>
-  </div>
-  <div class="status-illustration" aria-hidden="true">
-    <span class="orbit-node node-top"></span>
-    <span class="orbit-node node-left"></span>
-    <span class="orbit-node node-bottom"></span>
-    <div class="status-emblem">
-      {#if overallState === "healthy"}<Check size={54} strokeWidth={1.8} />
-      {:else if overallState === "maintenance"}<Wrench size={46} strokeWidth={1.8} />
-      {:else if overallState === "unknown"}<Clock3 size={48} strokeWidth={1.8} />
-      {:else}<TriangleAlert size={50} strokeWidth={1.8} />{/if}
-    </div>
-  </div>
-</header>
+  </header>
+{/if}
 
 <style>
   .status-header {
-    --signal: var(--status-healthy);
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 248px;
     align-items: center;
-    gap: 36px;
-    min-height: 310px;
-    padding: 48px;
-    margin: 12px 0 40px;
-    border: 1px solid var(--border);
+    min-height: 232px;
+    padding: 36px 34% 36px 40px;
+    border: 1px solid color-mix(in srgb, var(--accent) 11%, var(--border));
     border-radius: var(--radius-hero);
-    background: linear-gradient(
-      120deg,
-      var(--surface) 35%,
-      color-mix(in srgb, var(--palette-companion) 14%, var(--surface))
-    );
+    background:
+      radial-gradient(
+        ellipse 36% 126% at 93% 106%,
+        color-mix(in srgb, var(--palette-companion) 26%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        ellipse 46% 148% at 82% 0%,
+        color-mix(in srgb, var(--accent) 14%, transparent),
+        transparent
+      ),
+      linear-gradient(110deg, var(--surface) 24%, var(--accent-soft));
     box-shadow: var(--shadow-panel);
   }
   .hero-content {
-    min-width: 0;
-  }
-  .status-illustration {
     position: relative;
-    display: grid;
-    place-items: center;
-    width: 248px;
-    aspect-ratio: 1;
-    pointer-events: none;
-  }
-  .status-illustration::before,
-  .status-illustration::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
-    border-radius: 50%;
-  }
-  .status-illustration::after {
-    inset: 11%;
-  }
-  .orbit-node {
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    border: 3px solid var(--accent);
-    border-radius: 50%;
-    background: var(--surface);
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 7%, transparent);
-    transform: translate(-50%, -50%);
-  }
-  .node-top {
-    top: 6.7%;
-    left: 75%;
-    border-color: var(--palette-companion);
-  }
-  .node-left {
-    top: 60%;
-    left: 1%;
-  }
-  .node-bottom {
-    top: 85.36%;
-    left: 85.36%;
-    width: 8px;
-    height: 8px;
-    border-width: 2px;
-    border-color: var(--palette-companion);
-  }
-  .status-emblem {
-    display: grid;
-    place-items: center;
-    width: 136px;
-    height: 136px;
-    border: 1px solid color-mix(in srgb, var(--signal) 12%, var(--surface));
-    border-radius: var(--radius-hero);
-    color: var(--signal);
-    background: linear-gradient(
-      145deg,
-      var(--surface),
-      color-mix(in srgb, var(--signal) 9%, var(--surface))
-    );
-    box-shadow:
-      0 4px 8px color-mix(in srgb, var(--signal) 5%, transparent),
-      0 24px 44px -18px color-mix(in srgb, var(--signal) 24%, transparent);
-  }
-  .state-down {
-    --signal: var(--status-down);
-  }
-  .state-degraded {
-    --signal: var(--status-degraded);
-  }
-  .state-maintenance {
-    --signal: var(--status-maintenance);
-  }
-  .state-unknown {
-    --signal: var(--text-muted);
-  }
-  .status-heading {
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
-  }
-  .status-mark {
-    margin-top: 19px;
-    width: 13px;
-    height: 13px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--signal);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 10%, var(--bg));
+    min-width: 0;
   }
   h1 {
     margin: 0;
     font-size: 42px;
-    line-height: 1.2;
-    font-weight: 580;
+    line-height: 1.15;
+    font-weight: 610;
     text-wrap: balance;
-    overflow-wrap: anywhere;
   }
   p {
-    max-width: 64ch;
-    margin: 18px 0 0 29px;
+    margin: 12px 0 0;
     color: var(--text-muted);
-    font-size: 14px;
-    line-height: 1.75;
-    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .freshness {
+    display: none;
+  }
+  .snapshot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--status-degraded);
+    font-size: 13px;
+    margin-bottom: 16px;
+    text-wrap: balance;
+  }
+  .snapshot :global(svg) {
+    flex: none;
   }
   .summary {
     display: flex;
-    flex-wrap: wrap;
-    gap: 12px 28px;
-    margin: 24px 0 0 29px;
-  }
-  .summary a,
-  .summary > span {
-    display: inline-flex;
-    min-height: 28px;
     align-items: center;
-    gap: 6px;
-    color: var(--text-muted);
-    font-size: 13px;
-    text-decoration: none;
-  }
-  .summary strong {
-    color: var(--text);
-    font-weight: 600;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin: 20px 0 -6px;
     font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
   }
-  .summary a:hover {
-    color: var(--accent);
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--control-size);
+    color: var(--text);
+    font-weight: 520;
+    text-decoration: none;
+    border-radius: var(--radius-control);
   }
-  .summary .has-incidents {
+  a :global(svg) {
+    color: var(--text-muted);
+  }
+  a :global(svg:last-child) {
+    margin-left: -4px;
+  }
+  .clear {
+    padding-left: 24px;
+    border-left: 1px solid var(--border-strong);
+    color: var(--text-muted);
+  }
+  .alert,
+  .alert :global(svg) {
     color: var(--status-down);
   }
-  @media (max-width: 900px) {
+  a:hover,
+  a:hover :global(svg) {
+    color: var(--accent);
+  }
+  @media (max-width: 1000px) {
     .status-header {
-      grid-template-columns: minmax(0, 1fr) 180px;
-      padding: 36px;
-      gap: 24px;
-    }
-    .status-illustration {
-      width: 180px;
-    }
-    .status-emblem {
-      width: 112px;
-      height: 112px;
-      border-radius: var(--radius-hero);
+      padding: 32px 32% 32px 32px;
     }
     h1 {
       font-size: 36px;
     }
-    .status-mark {
-      margin-top: 15px;
+    .summary {
+      column-gap: 16px;
+    }
+    .clear {
+      padding-left: 16px;
     }
   }
-  @media (max-width: 620px) {
+  @media (max-width: 780px) {
     .status-header {
-      grid-template-columns: minmax(0, 1fr);
-      min-height: 0;
-      padding: 32px 24px;
-      margin: 8px 0 32px;
-    }
-    .status-illustration {
-      display: none;
-    }
-    .status-heading {
-      align-items: flex-start;
-      gap: 13px;
-    }
-    .status-mark {
-      margin-top: 12px;
-      width: 10px;
-      height: 10px;
+      padding: 28px 30% 28px 24px;
     }
     h1 {
       font-size: 32px;
     }
-    p,
-    .summary {
-      margin-left: 0;
+    p {
+      font-size: 14px;
+    }
+    .clear {
+      display: none;
+    }
+  }
+  @media (max-width: 620px) {
+    .status-header {
+      padding: 24px;
+      min-height: 0;
+    }
+    h1 {
+      max-width: calc(100% - 52px);
     }
     .summary {
-      gap: 8px 20px;
+      margin: 14px 0 -4px;
+      gap: 0 16px;
+    }
+  }
+  @media (max-width: 560px) {
+    .freshness {
+      display: block;
+      color: var(--text-muted);
+      font-size: var(--text-xs);
+      margin: 0 0 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .status-header .snapshot {
+      padding-right: 48px;
+    }
+    h1 {
+      max-width: none;
+      padding-right: 8px;
+    }
+    h1:first-child {
+      padding-right: 46px;
+    }
+  }
+  @media (max-width: 370px) {
+    .status-header {
+      padding: 20px 16px;
+    }
+    h1 {
+      font-size: 28px;
+    }
+    .summary {
+      gap: 0 12px;
+    }
+    a {
+      gap: 6px;
     }
   }
 </style>

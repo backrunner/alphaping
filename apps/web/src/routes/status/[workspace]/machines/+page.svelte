@@ -5,35 +5,30 @@
   import PublicSurface from "#lib/components/status/public-surface.svelte";
   import PublicNavigation from "#lib/components/status/public-navigation.svelte";
   import { page } from "$app/state";
-  import { ArrowLeft, ChevronLeft, ChevronRight, Search, Server } from "@lucide/svelte";
+  import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import PublicMachineCard from "#lib/components/status/public-machine-card.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
-  import EmptyState from "#lib/components/ui/empty-state/empty-state.svelte";
+  import PublicEmpty from "#lib/components/status/public-empty.svelte";
+  import PublicMachineNoResults from "#lib/components/status/public-machine-no-results.svelte";
   import SelectField from "#lib/components/ui/select/select.svelte";
-  import { formatRelativeTime } from "#lib/utils/format.ts";
+  import PublicTime from "#lib/components/status/public-time.svelte";
+  import { machineHasIssue } from "#lib/public-status-view.ts";
 
   let { data } = $props();
   const pageSize = 60;
-  const statusOptions = [
-    "all",
-    "healthy",
-    "degraded",
-    "down",
-    "offline",
-    "maintenance",
-    "unknown",
-  ] as const;
   const statusFilters = [
     ["all", "All"],
+    ["issues", "Issues"],
     ["healthy", "Healthy"],
     ["degraded", "Degraded"],
-    ["down", "Down"],
+    ["down", "Fault"],
     ["offline", "Offline"],
     ["maintenance", "Maintenance"],
     ["unknown", "Unknown"],
   ] as const;
+  const statusOptions = statusFilters.map(([value]) => value);
   const sortOptions = ["priority", "name", "recent"] as const;
   type StatusFilter = (typeof statusOptions)[number];
   type SortOption = (typeof sortOptions)[number];
@@ -80,7 +75,10 @@
   const filteredMachines = $derived.by(() => {
     const matches = data.machines.filter((machine) => {
       const matchesQuery = `${machine.name} ${machine.description}`.toLowerCase().includes(query);
-      const matchesStatus = status === "all" || machine.state === status;
+      const matchesStatus =
+        status === "issues"
+          ? machineHasIssue(machine.state)
+          : status === "all" || machine.state === status;
       return matchesQuery && matchesStatus;
     });
     return matches.toSorted((left, right) => {
@@ -100,7 +98,10 @@
   );
   const stateCounts = $derived.by(() => {
     const counts: Record<string, number> = {};
-    for (const machine of data.machines) counts[machine.state] = (counts[machine.state] ?? 0) + 1;
+    for (const machine of data.machines) {
+      counts[machine.state] = (counts[machine.state] ?? 0) + 1;
+      if (machineHasIssue(machine.state)) counts.issues = (counts.issues ?? 0) + 1;
+    }
     return counts;
   });
 
@@ -115,43 +116,44 @@
 </svelte:head>
 
 <PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
-  <main>
+  <main class:empty={!data.machines.length}>
     <PublicNavigation
       workspace={data.workspace}
       title={data.dashboard.appearance?.title}
       logoUrl={data.dashboard.appearance?.logoUrl}
     />
-    <header class="page-header">
-      <div>
-        <a class="back" href={`/status/${data.workspace.slug}`}>
-          <ArrowLeft size={15} />Status overview
-        </a>
-        <div class="title-row">
-          <div>
-            <span class="workspace">{data.dashboard.appearance?.title || data.workspace.name}</span>
-            <h1>Machines</h1>
-            <p>{data.machines.length} published machines</p>
-          </div>
-          <StatusLabel status={data.overallState} />
-        </div>
-      </div>
-    </header>
-
-    {#if data.machines.length > 0}
-      <section class="summary" aria-label="Machine status summary">
-        {#each statusFilters as option}
-          <a class:active={status === option[0]} href={filterHref("status", option[0])}>
-            <span>{option[1]}</span><strong>{countFor(option[0])}</strong>
+    {#if data.machines.length}
+      <header class="page-header">
+        <div>
+          <a class="back" href={`/status/${data.workspace.slug}`}>
+            <ArrowLeft size={15} />Status overview
           </a>
+          <div class="title-row">
+            <h1>Machines</h1>
+            <StatusLabel status={data.overallState} />
+          </div>
+        </div>
+      </header>
+
+      <nav class="summary" aria-label="Filter machines by status">
+        {#each statusFilters as option}
+          {#if option[0] === "all" || status === option[0] || countFor(option[0])}
+            <a
+              aria-current={status === option[0] ? "true" : undefined}
+              href={filterHref("status", option[0])}
+            >
+              {option[1]}<strong>{countFor(option[0])}</strong>
+            </a>
+          {/if}
         {/each}
-      </section>
+      </nav>
 
       <div class="toolbar">
         <form class="filters" method="GET">
           {#if status !== "all"}<input type="hidden" name="status" value={status} />{/if}
-          <label class="search-field">
-            <Search size={15} aria-hidden="true" />
+          <div class="search-field">
             <input
+              type="search"
               name="q"
               value={queryValue}
               aria-label="Search machines"
@@ -163,9 +165,9 @@
               aria-label="Search machines"
               title="Search machines"
             >
-              <Search size={14} aria-hidden="true" />
+              <Search size={16} aria-hidden="true" />
             </button>
-          </label>
+          </div>
           <SelectField
             portal={false}
             name="sort"
@@ -180,10 +182,13 @@
           />
         </form>
         <span class="result-count">
-          {filteredMachines.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}-{Math.min(
-            currentPage * pageSize,
-            filteredMachines.length,
-          )} of {filteredMachines.length}
+          {#if pageCount > 1}{(currentPage - 1) * pageSize + 1}–{Math.min(
+              currentPage * pageSize,
+              filteredMachines.length,
+            )} of
+          {/if}
+          {filteredMachines.length}
+          {filteredMachines.length === 1 ? "machine" : "machines"}
         </span>
       </div>
 
@@ -205,25 +210,27 @@
           </nav>
         {/if}
       {:else}
-        <EmptyState
-          compact
-          icon={Search}
-          title="No matching machines"
-          description="Try another name or remove the active status filter."
+        <PublicMachineNoResults
+          hasSearch={!!query}
+          hasStatus={status !== "all"}
+          clear={sort === "priority" ? page.url.pathname : `${page.url.pathname}?sort=${sort}`}
         />
       {/if}
     {:else}
-      <EmptyState
-        icon={Server}
-        title="No public machines"
-        description="No machines have been published on this status page yet."
-      />
+      <PublicEmpty
+        title="No public machines yet"
+        description="Machines will appear here once they’re published on this status page."
+      >
+        <a class="overview" href={`/status/${data.workspace.slug}`}>
+          <ArrowLeft size={16} />Status overview
+        </a>
+      </PublicEmpty>
     {/if}
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
-        Updated {formatRelativeTime(data.updatedAt)}
-      </span><ProductAttribution />
+      {#if data.updatedAt !== null}<span>
+          Updated <PublicTime timestamp={data.updatedAt} />
+        </span>{/if}<ProductAttribution />
     </footer>
   </main>
 </PublicSurface>
@@ -233,6 +240,32 @@
     max-width: var(--content-narrow);
     margin: 0 auto;
     padding: 0 32px 40px;
+  }
+
+  main.empty {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .empty footer {
+    justify-content: center;
+    margin-top: 0;
+    border: 0;
+  }
+  .overview {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: 44px;
+    padding: 0 18px;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: var(--radius-button);
+    font-weight: 560;
+    text-decoration: none;
+  }
+  .overview:hover {
+    background: var(--accent-hover);
   }
 
   .page-header {
@@ -256,101 +289,46 @@
   .title-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-4);
     margin-top: var(--space-4);
   }
 
-  .workspace {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-
-  h1,
-  p {
-    margin: 0;
-  }
-
   h1 {
-    margin-top: var(--space-1);
+    margin: 0;
     font-size: 34px;
-    font-weight: 600;
-    line-height: 1.25;
+    line-height: 1.2;
+    font-weight: 610;
   }
-
-  .title-row p {
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
   .summary {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    margin-top: var(--space-5);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 18px 0 4px;
   }
-
   .summary a {
-    position: relative;
-    display: grid;
-    min-width: 0;
-    gap: var(--space-1);
-    padding: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    font-size: var(--text-sm);
     color: var(--text-muted);
     text-decoration: none;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
   }
-
-  .summary a:focus-visible {
-    outline: none;
+  .summary a:hover {
+    background: var(--surface-strong);
   }
-
-  .summary a:focus-visible::after {
-    position: absolute;
-    inset: 4px;
-    border: 2px solid var(--focus-ring);
-    border-radius: var(--radius-control);
-    content: "";
-    pointer-events: none;
-  }
-
-  .summary a + a {
-    border-left: 1px solid var(--border);
-  }
-
-  .summary a:hover,
-  .summary a.active {
-    color: var(--text);
-    background: var(--surface-subtle);
-  }
-
-  .summary a.active {
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-
-  .summary span {
-    overflow: hidden;
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .summary strong {
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: var(--text-lg);
-    font-variant-numeric: tabular-nums;
+  .summary a[aria-current] {
+    color: var(--accent);
+    background: var(--accent-soft);
     font-weight: 600;
   }
-
+  .summary strong {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 550;
+  }
   .toolbar {
     display: flex;
     align-items: center;
@@ -364,16 +342,20 @@
     min-width: 0;
     align-items: center;
     gap: var(--space-2);
+    --control-size: 40px;
+  }
+  .filters :global(.select-trigger) {
+    width: auto;
   }
 
   .search-field {
     display: flex;
-    width: min(360px, 52vw);
+    width: min(360px, 44vw);
     min-width: 0;
     height: max(40px, var(--control-size));
     align-items: center;
     gap: var(--space-2);
-    padding: 0 var(--space-2) 0 var(--space-3);
+    padding: 0 2px 0 var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text-faint);
@@ -428,8 +410,8 @@
 
   .machine-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
   }
 
   .pagination {
@@ -483,43 +465,16 @@
     main {
       padding: 0 24px 32px;
     }
-
-    .summary {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .summary a:nth-child(5) {
-      border-left: 0;
-    }
-
-    .summary a:nth-child(n + 5) {
-      border-top: 1px solid var(--border);
+  }
+  @media (max-width: 780px), (pointer: coarse) {
+    .filters {
+      --control-size: 44px;
     }
   }
-
   @media (max-width: 620px) {
-    .title-row {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: var(--space-3);
+    .summary a {
+      padding: 0 9px;
     }
-
-    .summary {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .summary a:nth-child(odd) {
-      border-left: 0;
-    }
-
-    .summary a:nth-child(n + 3) {
-      border-top: 1px solid var(--border);
-    }
-
-    .summary a:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
-    }
-
     .toolbar {
       align-items: stretch;
       flex-direction: column;
@@ -546,9 +501,7 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .summary a {
-      transition: none;
-    }
+  :global([data-density="compact"]) .machine-grid {
+    gap: 12px;
   }
 </style>

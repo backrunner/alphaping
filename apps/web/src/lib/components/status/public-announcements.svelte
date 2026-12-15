@@ -34,7 +34,8 @@
 <style>
   .announcements {
     display: grid;
-    margin-bottom: var(--space-6);
+    margin-top: var(--space-6);
+    overflow-wrap: anywhere;
   }
 
   .announcement {
@@ -96,8 +97,8 @@
   header {
     display: flex;
     align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: 6px 12px;
   }
 
   strong {

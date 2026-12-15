@@ -2,50 +2,65 @@
   import { Activity, Check, Crosshair, Search } from "@lucide/svelte";
   import type { PublicStatusPage } from "@alphaping/db";
 
-  let { incidents }: { incidents: PublicStatusPage["incidents"] } = $props();
+  let {
+    incidents,
+    resolved = false,
+  }: { incidents: PublicStatusPage["incidents"]; resolved?: boolean } = $props();
 </script>
 
 {#if incidents.length > 0}
-  <section aria-labelledby="incidents-title">
-    <header>
-      <div>
-        <h2 id="incidents-title">Incident history</h2>
-        <span>Active and recently resolved</span>
-      </div>
-    </header>
-    {#each incidents as incident (incident.id)}
-      <article class="incident">
-        <div class="incident-title">
-          <div>
-            <strong>{incident.title}</strong><span>{incident.severity} · {incident.state}</span>
+  <section class:resolved aria-labelledby={resolved ? "resolved-title" : "incidents-title"}>
+    <h2 id={resolved ? "resolved-title" : "incidents-title"}>
+      {resolved ? "Recently resolved" : "Active incidents"}
+    </h2>
+    <div class="records">
+      {#each incidents as incident (incident.id)}
+        <article class="incident">
+          <div class="incident-title">
+            <div>
+              <strong>{incident.title}</strong><span>{incident.severity} · {incident.state}</span>
+            </div>
+            <time>
+              {incident.resolvedAt === null ? "Started" : "Resolved"}
+              {new Date(incident.resolvedAt ?? incident.startsAt).toLocaleString()}
+            </time>
           </div>
-          <time>{new Date(incident.startsAt).toLocaleString()}</time>
-        </div>
-        <p>{incident.summary}</p>
-        <div class="affected">
-          {#each incident.affectedServices as service}<span>
-              {service.name} · {service.impact}
-            </span>{/each}
-        </div>
-        <ol>
-          {#each incident.updates as update (update.id)}
-            <li>
-              <span class={`node node--${update.state}`} aria-hidden="true">
-                {#if update.state === "resolved"}<Check size={12} strokeWidth={2.2} />
-                {:else if update.state === "monitoring"}<Activity size={12} />
-                {:else if update.state === "identified"}<Crosshair size={12} />
-                {:else}<Search size={12} />{/if}
-              </span>
-              <div>
-                <strong>{update.state}</strong>
-                <p>{update.body}</p>
-                <time>{new Date(update.publishedAt).toLocaleString()}</time>
-              </div>
-            </li>
-          {/each}
-        </ol>
-      </article>
-    {/each}
+          {#if incident.summary}<p>{incident.summary}</p>{/if}
+          {#if incident.affectedServices.length}
+            <div class="affected">
+              {#each incident.affectedServices as service}<span>
+                  {service.name} · {service.impact}
+                </span>{/each}
+            </div>
+          {/if}
+          {#if incident.updates.length}
+            <details>
+              <summary>
+                {incident.updates.length}
+                {incident.updates.length === 1 ? "update" : "updates"}
+              </summary>
+              <ol>
+                {#each incident.updates as update (update.id)}
+                  <li>
+                    <span class={`node node--${update.state}`} aria-hidden="true">
+                      {#if update.state === "resolved"}<Check size={12} strokeWidth={2.2} />
+                      {:else if update.state === "monitoring"}<Activity size={12} />
+                      {:else if update.state === "identified"}<Crosshair size={12} />
+                      {:else}<Search size={12} />{/if}
+                    </span>
+                    <div>
+                      <strong>{update.state}</strong>
+                      <p>{update.body}</p>
+                      <time>{new Date(update.publishedAt).toLocaleString()}</time>
+                    </div>
+                  </li>
+                {/each}
+              </ol>
+            </details>
+          {/if}
+        </article>
+      {/each}
+    </div>
   </section>
 {/if}
 
@@ -54,36 +69,34 @@
     margin-top: var(--space-8);
   }
 
-  section > header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-3);
-  }
-
-  section > header > div {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-
   h2 {
-    margin: 0;
-    font-size: var(--text-base);
+    margin: 0 0 16px;
+    font-size: 22px;
     font-weight: 600;
+    scroll-margin-top: 24px;
   }
-
-  header span {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
+  .records {
+    padding: 0 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+    overflow-wrap: anywhere;
   }
-
   .incident {
-    padding: var(--space-4) 0;
+    padding: 20px 0;
+  }
+  .incident + .incident {
     border-top: 1px solid var(--border);
   }
-
+  summary {
+    width: fit-content;
+    margin: 8px 0 -6px;
+    padding-block: 8px;
+    font-size: var(--text-sm);
+    cursor: pointer;
+    color: var(--accent);
+  }
   .incident-title {
     display: flex;
     justify-content: space-between;
@@ -96,7 +109,7 @@
   }
 
   .incident-title strong {
-    font-size: var(--text-base);
+    font-size: 16px;
     font-weight: 600;
   }
 
@@ -106,6 +119,11 @@
     color: var(--text-faint);
     font-size: var(--text-xs);
     text-transform: capitalize;
+  }
+
+  section:not(.resolved) .incident-title span {
+    color: var(--status-degraded);
+    font-weight: 550;
   }
 
   .incident-title > time {

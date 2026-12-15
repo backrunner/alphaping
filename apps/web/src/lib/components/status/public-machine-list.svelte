@@ -1,116 +1,146 @@
 <script lang="ts">
-  import { ArrowUpRight, Search, Server } from "@lucide/svelte";
+  import { ArrowRight, Search, TriangleAlert } from "@lucide/svelte";
   import type { PublicStatusMachine } from "@alphaping/db";
+  import { publicStatusText } from "@alphaping/contracts";
+  import { machineHasIssue } from "#lib/public-status-view.ts";
+  import PublicMachineNoResults from "./public-machine-no-results.svelte";
   import PublicMachineCard from "./public-machine-card.svelte";
+
   let {
     machines,
     workspaceSlug,
   }: { machines: readonly PublicStatusMachine[]; workspaceSlug: string } = $props();
+
   let query = $state("");
+  let issuesOnly = $state(false);
+  let search = $state<HTMLInputElement>();
+  const term = $derived(query.trim().toLowerCase());
+  const issues = $derived(machines.filter((machine) => machineHasIssue(machine.state)));
   const filtered = $derived(
-    machines.filter((machine) =>
-      `${machine.name} ${machine.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+    (issuesOnly ? issues : machines).filter((machine) =>
+      `${machine.name} ${machine.description}`.toLowerCase().includes(term),
     ),
   );
   const visible = $derived(filtered.slice(0, 12));
+  const allHref = $derived.by(() => {
+    const path = `/status/${workspaceSlug}/machines`;
+    const safeQuery = publicStatusText(query.trim());
+    const params = [
+      safeQuery && `q=${encodeURIComponent(safeQuery)}`,
+      issuesOnly && "status=issues",
+    ].filter(Boolean);
+    return params.length ? `${path}?${params.join("&")}` : path;
+  });
 </script>
 
 <section aria-labelledby="public-machines-title">
   <header>
-    <div>
-      <h2 id="public-machines-title">Machines <span>{machines.length}</span></h2>
-    </div>
-    <a class="all-link" href={`/status/${workspaceSlug}/machines`}>
-      View all<ArrowUpRight size={15} />
-    </a>
+    <h2 id="public-machines-title">Machines <span aria-live="polite">{filtered.length}</span></h2>
+    {#if issues.length || issuesOnly}
+      <button
+        type="button"
+        class="issues"
+        aria-pressed={issuesOnly}
+        onclick={() => (issuesOnly = !issuesOnly)}
+      >
+        <TriangleAlert size={14} />{issues.length}
+        {issues.length === 1 ? "issue" : "issues"}
+      </button>
+    {/if}
+    {#if machines.length > 1 || query}
+      <label class="search">
+        <Search size={16} />
+        <input
+          type="search"
+          bind:this={search}
+          aria-label="Find a public machine"
+          placeholder="Search machines"
+          autocomplete="off"
+          bind:value={query}
+        />
+      </label>
+    {/if}
+    <a class="all-link" href={allHref}>View all<ArrowRight size={15} /></a>
   </header>
-  {#if machines.length > 0}
-    <label class="search">
-      <Search size={15} /><input
-        type="search"
-        aria-label="Find a public machine"
-        placeholder="Find a machine…"
-        bind:value={query}
-      /><span>{filtered.length} found</span>
-    </label>
+  {#if visible.length}
     <div class="machine-grid">
       {#each visible as machine (machine.slug)}<PublicMachineCard
           {machine}
           {workspaceSlug}
         />{/each}
     </div>
-    {#if filtered.length === 0}<div class="empty">
-        <Search size={22} /><strong>No machines match your search</strong><span>
-          Try a different name.
-        </span><button type="button" onclick={() => (query = "")}>Clear search</button>
-      </div>{/if}
-    {#if filtered.length > visible.length}<a
-        class="more"
-        href={`/status/${workspaceSlug}/machines?q=${encodeURIComponent(query)}`}
-      >
-        View all {filtered.length} machines<ArrowUpRight size={15} />
-      </a>{/if}
-  {:else}<div class="empty">
-      <Server size={24} /><strong>No machines shared yet</strong><span>
-        Published machines will appear here.
-      </span>
-    </div>{/if}
+    {#if filtered.length > visible.length}
+      <a class="more" href={allHref}>View all {filtered.length} machines<ArrowRight size={15} /></a>
+    {/if}
+  {:else}
+    <PublicMachineNoResults
+      hasSearch={!!term}
+      hasStatus={issuesOnly}
+      clear={() => {
+        query = "";
+        issuesOnly = false;
+        search?.focus();
+      }}
+    />
+  {/if}
 </section>
 
 <style>
   section {
-    margin: 36px 0;
-    scroll-margin-top: 24px;
+    margin-top: var(--space-8);
+  }
+  header,
+  h2,
+  a,
+  .search,
+  button {
+    display: flex;
+    align-items: center;
   }
   header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 20px;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
   }
   h2 {
-    display: flex;
-    align-items: center;
     gap: 10px;
     margin: 0;
     font-size: 22px;
     font-weight: 600;
+    scroll-margin-top: 24px;
   }
   h2 span {
-    display: grid;
-    place-items: center;
-    min-width: 28px;
-    height: 26px;
-    padding: 0 7px;
-    background: transparent;
     color: var(--text-faint);
-    border-radius: var(--radius-control);
-    font-size: 12px;
-    font-weight: 600;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 500;
   }
-  .all-link,
-  .more {
-    display: flex;
-    align-items: center;
+  a,
+  button {
+    justify-content: center;
     gap: 6px;
+    min-height: max(36px, var(--control-size));
+    font-size: var(--text-sm);
+    font-weight: 520;
     color: var(--accent);
-    font-size: 12px;
     text-decoration: none;
-    min-height: 32px;
+    border-radius: var(--radius-button);
   }
-  .all-link:hover,
-  .more:hover {
+  a:hover {
     text-decoration: underline;
   }
+  .all-link {
+    margin-left: auto;
+  }
+  .search + .all-link {
+    margin-left: 0;
+  }
   .search {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 0 16px;
-    height: 44px;
-    margin-bottom: 20px;
+    gap: 8px;
+    margin-left: auto;
+    width: 220px;
+    padding: 0 12px;
+    height: max(38px, var(--control-size));
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text-faint);
@@ -118,67 +148,68 @@
   }
   .search:focus-within {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
-  .search input {
+  input {
     min-width: 0;
     flex: 1;
     border: 0;
     outline: 0;
+    padding: 0;
     background: transparent;
     color: var(--text);
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
-  .search > span {
-    font-size: 11px;
+  input::placeholder {
+    color: var(--text-faint);
+  }
+  button {
+    padding: 0 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .issues {
+    color: var(--status-degraded);
+  }
+  .issues:hover,
+  .issues[aria-pressed="true"] {
+    border-color: currentColor;
+    background: var(--status-degraded-bg);
   }
   .machine-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 16px;
-  }
-  .empty {
-    display: grid;
-    justify-items: center;
-    gap: 10px;
-    padding: 40px 20px;
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-panel);
-    color: var(--text-muted);
-    font-size: 13px;
-  }
-  .empty strong {
-    color: var(--text);
-    font-size: 15px;
-  }
-  .empty button {
-    margin-top: 6px;
-    padding: 8px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    background: var(--surface);
-    color: var(--accent);
-    cursor: pointer;
-  }
-  .more {
-    justify-content: center;
-    margin-top: 20px;
   }
   :global([data-density="compact"]) .machine-grid {
     gap: 12px;
   }
-  @media (max-width: 1000px) {
-    .machine-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .more {
+    margin: 12px auto 0;
+    width: fit-content;
   }
-  @media (max-width: 620px) {
-    .machine-grid {
-      grid-template-columns: 1fr;
-      gap: 16px;
+  @media (max-width: 680px) {
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
     }
-    h2 {
-      font-size: 22px;
+    .search {
+      grid-row: 2;
+      width: 100%;
+    }
+    .issues {
+      grid-row: 2;
+      grid-column: 2;
+    }
+    .search:nth-child(2) {
+      grid-column: 1 / -1;
+    }
+    header .all-link {
+      grid-row: 1;
+      grid-column: 2;
+      justify-self: end;
     }
   }
 </style>

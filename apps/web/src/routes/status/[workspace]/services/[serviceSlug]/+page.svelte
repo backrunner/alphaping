@@ -6,7 +6,7 @@
 
   import StatusCapsules from "#lib/components/status/status-capsules.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
-  import { formatRelativeTime } from "#lib/utils/format.ts";
+  import PublicTime from "#lib/components/status/public-time.svelte";
 
   let { data } = $props();
 </script>
@@ -40,17 +40,17 @@
         <strong>
           {data.service.availability24hPermille === null
             ? "No history"
-            : `${(data.service.availability24hPermille / 10).toFixed(2)}%`}
+            : `${(data.service.availability24hPermille / 10).toFixed(1)}%`}
         </strong>
         <small>last 24 hours</small>
       </div>
       <div>
         <span><Clock3 size={14} />Last checked</span>
-        <strong>{formatRelativeTime(data.service.lastCheckedAt)}</strong>
+        <strong><PublicTime timestamp={data.service.lastCheckedAt} /></strong>
       </div>
       <div>
         <span><History size={14} />Last transition</span>
-        <strong>{formatRelativeTime(data.service.lastTransitionAt)}</strong>
+        <strong><PublicTime timestamp={data.service.lastTransitionAt} /></strong>
       </div>
     </section>
 
@@ -64,6 +64,7 @@
       </header>
       <div class="track">
         <StatusCapsules
+          bucketMinutes={30}
           buckets={data.service.timeline}
           label={`${data.service.name} availability over 24 hours`}
         />
@@ -72,9 +73,7 @@
     </section>
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
-        Updated {formatRelativeTime(data.updatedAt)}
-      </span><ProductAttribution />
+      <span>Updated <PublicTime timestamp={data.updatedAt} /></span><ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

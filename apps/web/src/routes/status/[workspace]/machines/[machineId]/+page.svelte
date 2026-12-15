@@ -5,7 +5,8 @@
   import { ArrowLeft, Box, Cpu, HardDrive, MemoryStick, Network, Radio } from "@lucide/svelte";
 
   import StatusLabel from "#lib/components/status/status-label.svelte";
-  import { formatBytes, formatPercent, formatRate, formatRelativeTime } from "#lib/utils/format.ts";
+  import PublicTime from "#lib/components/status/public-time.svelte";
+  import { formatBytes, formatPercent, formatRate } from "#lib/utils/format.ts";
 
   let { data } = $props();
 </script>
@@ -45,25 +46,49 @@
         </div>
         <div>
           <span><MemoryStick size={14} />Memory</span>
-          <strong>{formatBytes(data.machine.memoryUsedBytes ?? 0)}</strong>
-          <small>of {formatBytes(data.machine.memoryTotalBytes ?? 0)}</small>
+          <strong>
+            {data.machine.memoryUsedBytes === null
+              ? "—"
+              : formatBytes(data.machine.memoryUsedBytes)}
+          </strong>
+          <small>
+            of {data.machine.memoryTotalBytes === null
+              ? "—"
+              : formatBytes(data.machine.memoryTotalBytes)}
+          </small>
         </div>
         <div>
           <span><HardDrive size={14} />Storage</span>
-          <strong>{formatBytes(data.machine.storageUsedBytes ?? 0)}</strong>
-          <small>of {formatBytes(data.machine.storageTotalBytes ?? 0)}</small>
+          <strong>
+            {data.machine.storageUsedBytes === null
+              ? "—"
+              : formatBytes(data.machine.storageUsedBytes)}
+          </strong>
+          <small>
+            of {data.machine.storageTotalBytes === null
+              ? "—"
+              : formatBytes(data.machine.storageTotalBytes)}
+          </small>
         </div>
         <div>
           <span><Network size={14} />Download</span>
-          <strong>{formatRate(data.machine.networkRxBps ?? 0)}</strong>
-          <small>{formatRate(data.machine.networkTxBps ?? 0)} up</small>
+          <strong>
+            {data.machine.networkRxBps === null ? "—" : formatRate(data.machine.networkRxBps)}
+          </strong>
+          <small>
+            {data.machine.networkTxBps === null ? "—" : formatRate(data.machine.networkTxBps)} up
+          </small>
         </div>
       </section>
     {:else}
       <section class="summary-only">
         <Radio size={18} />
         <div>
-          <strong>Summary status only</strong><span>Resource metrics are not published.</span>
+          {#if data.machine.observedAt === null}
+            <strong>Awaiting first report</strong>
+          {:else}
+            <strong>Summary status only</strong><span>Resource metrics are not published.</span>
+          {/if}
         </div>
       </section>
     {/if}
@@ -98,9 +123,9 @@
     {/if}
 
     <footer>
-      <span title={data.updatedAt === null ? undefined : new Date(data.updatedAt).toLocaleString()}>
-        Updated {formatRelativeTime(data.updatedAt)}
-      </span><ProductAttribution />
+      {#if data.updatedAt !== null}<span>
+          Updated <PublicTime timestamp={data.updatedAt} />
+        </span>{/if}<ProductAttribution />
     </footer>
   </main>
 </PublicSurface>

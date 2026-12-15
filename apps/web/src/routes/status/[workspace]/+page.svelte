@@ -1,6 +1,6 @@
 <script lang="ts">
   import ProductAttribution from "#lib/components/layout/product-attribution.svelte";
-  import { TriangleAlert } from "@lucide/svelte";
+  import { ArrowUp } from "@lucide/svelte";
 
   import PublicSurface from "#lib/components/status/public-surface.svelte";
   import PublicNavigation from "#lib/components/status/public-navigation.svelte";
@@ -9,9 +9,11 @@
   import PublicMachineList from "#lib/components/status/public-machine-list.svelte";
   import PublicServiceList from "#lib/components/status/public-service-list.svelte";
   import PublicStatusHeader from "#lib/components/status/public-status-header.svelte";
-  import { formatRelativeTime } from "#lib/utils/format.ts";
+  import { splitPublicIncidents } from "#lib/public-status-view.ts";
 
   let { data } = $props();
+  const empty = $derived(!data.machines.length && !data.servicePagination.total);
+  const incidents = $derived(splitPublicIncidents(data.incidents));
 </script>
 
 <svelte:head>
@@ -24,45 +26,36 @@
 </svelte:head>
 
 <PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
-  <main>
+  <main id="overview" class:empty={empty && !data.announcements.length && !data.incidents.length}>
     <PublicNavigation
       workspace={data.workspace}
       title={data.dashboard.appearance?.title}
       logoUrl={data.dashboard.appearance?.logoUrl}
+      showRefresh={!empty}
+      updatedAt={data.stale ? null : data.updatedAt}
     />
-    <PublicStatusHeader
-      dashboard={data.dashboard}
-      overallState={data.overallState}
-      machineCount={data.machines.length}
-      serviceCount={data.servicePagination.total}
-      incidentCount={data.incidents.length}
-    />
-    {#if data.stale}
-      <div class="stale-notice" role="status">
-        <TriangleAlert size={15} />
-        <span>
-          <strong>Live status is temporarily unavailable.</strong> Showing the last verified
-          snapshot from {formatRelativeTime(data.snapshotAt)}.
-        </span>
-      </div>
-    {/if}
+    <PublicStatusHeader {data} {empty} activeCount={incidents.active.length} />
+    <PublicIncidentList incidents={incidents.active} />
     <PublicAnnouncements announcements={data.announcements} />
-    <PublicIncidentList incidents={data.incidents} />
-    <PublicMachineList machines={data.machines} workspaceSlug={data.workspace.slug} />
-    <PublicServiceList
-      services={data.services}
-      pagination={data.servicePagination}
-      workspaceSlug={data.workspace.slug}
-    />
+    {#if data.machines.length}
+      {#key data.workspace.slug}
+        <PublicMachineList machines={data.machines} workspaceSlug={data.workspace.slug} />
+      {/key}
+    {/if}
+    {#if data.servicePagination.total}
+      <PublicServiceList
+        stale={data.stale}
+        services={data.services}
+        pagination={data.servicePagination}
+        workspaceSlug={data.workspace.slug}
+      />
+    {/if}
+    <PublicIncidentList incidents={incidents.resolved} resolved />
     <footer>
-      <span
-        title={(data.stale ? data.snapshotAt : data.updatedAt) === null
-          ? undefined
-          : new Date((data.stale ? data.snapshotAt : data.updatedAt) as number).toLocaleString()}
-      >
-        {data.stale ? "Snapshot captured" : "Updated"}
-        {formatRelativeTime(data.stale ? data.snapshotAt : data.updatedAt)}
-      </span><ProductAttribution />
+      <ProductAttribution />
+      {#if data.machines.length || data.services.length}
+        <a href="#overview">Back to top <ArrowUp size={14} /></a>
+      {/if}
     </footer>
   </main>
 </PublicSurface>
@@ -74,6 +67,16 @@
     padding: 0 32px 40px;
   }
 
+  main.empty {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  .empty footer {
+    margin-top: 0;
+    justify-content: center;
+    border: 0;
+  }
   footer {
     display: flex;
     align-items: center;
@@ -87,28 +90,17 @@
     font-size: var(--text-xs);
   }
 
-  .stale-notice {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin-bottom: var(--space-5);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
+  footer a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--control-size);
     color: var(--text-muted);
-    background: var(--status-degraded-bg);
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs);
+    text-decoration: none;
   }
 
-  .stale-notice :global(svg) {
-    flex: none;
-    margin-top: 1px;
-    color: var(--status-degraded);
-  }
-
-  .stale-notice strong {
-    color: var(--text);
+  footer a:hover {
+    color: var(--accent);
   }
 
   @media (max-width: 768px) {
