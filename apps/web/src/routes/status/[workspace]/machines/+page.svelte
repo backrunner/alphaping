@@ -10,7 +10,6 @@
   import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
-  import MachineLayout from "#lib/components/status/machine-layout.svelte";
   import PublicMachineCard from "#lib/components/status/public-machine-card.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import PublicEmpty from "#lib/components/status/public-empty.svelte";
@@ -25,7 +24,7 @@
   } from "#lib/public-status-view.ts";
 
   let { data } = $props();
-  useDashboard(() => data.workspace.slug, "public");
+  useDashboard(() => data.workspace.slug, "public", "visible");
   const pageSize = PUBLIC_MACHINE_PAGE_SIZE;
   const statusFilters = [
     ["all", "All"],
@@ -127,7 +126,7 @@
 
 <PublicHead seo={data.seo} />
 
-<PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
+<PublicSurface appearance={data.dashboard.appearance}>
   <main class:empty={!data.machines.length}>
     <PublicNavigation
       home={data.home}
@@ -181,21 +180,19 @@
               <Search size={16} aria-hidden="true" />
             </button>
           </div>
-          <div class="options">
-            <SelectField
-              portal={false}
-              name="sort"
-              label="Sort machines"
-              value={sort}
-              options={[
-                { value: "priority", label: "Problems first" },
-                { value: "name", label: "Name" },
-                { value: "recent", label: "Last report" },
-                ...usageSorts,
-              ]}
-              onvaluechange={submitFilters}
-            /><MachineLayout />
-          </div>
+          <SelectField
+            portal={false}
+            name="sort"
+            label="Sort machines"
+            value={sort}
+            options={[
+              { value: "priority", label: "Problems first" },
+              { value: "name", label: "Name" },
+              { value: "recent", label: "Last report" },
+              ...usageSorts,
+            ]}
+            onvaluechange={submitFilters}
+          />
         </form>
         <span class="result-count">
           {#if pageCount > 1}{(currentPage - 1) * pageSize + 1}–{Math.min(
@@ -360,12 +357,6 @@
     gap: var(--space-2);
     --control-size: 40px;
   }
-  .options {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    justify-content: space-between;
-  }
   .filters :global(.select-trigger) {
     width: auto;
   }
@@ -508,6 +499,7 @@
       width: 100%;
     }
 
+    .filters :global(.select-trigger),
     .search-field {
       width: 100%;
     }

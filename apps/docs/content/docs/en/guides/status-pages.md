@@ -18,12 +18,12 @@ Administrators can open **Admin → Appearance** to set:
 
 - The site title and introduction.
 - One of five palettes: Iris, Ocean, Mint, Sunset or Rose.
-- A light or dark default, and comfortable or compact density.
+- Light mode, dark mode or the device setting, and a card grid or compact rows.
 - A navigation Logo image.
 
 Use an HTTPS image on a public domain or a site-relative path for the logo. Avoid IP addresses, query strings, signatures and internal addresses. Transparent images are contained without cropping; loading failures fall back to the AlphaPing mark.
 
-Visitors can save their own theme preferences in the browser and reset to site defaults. Personal preferences do not write to the database or change resource visibility.
+All public pages use the appearance saved by the administrator. Changing the appearance does not change resource visibility.
 
 ## Choose search visibility
 
@@ -35,9 +35,9 @@ On a `status` domain, the overview lives at `/`. Older overview links redirect t
 
 ## Compare machines and inspect history
 
-Switch between cards and the compact view, or select the issue count to focus on affected machines. Choose **View all** to sort by CPU, memory or storage utilization, download speed or upload speed.
+Select the issue count to focus on affected machines. Choose **View all** to sort by CPU, memory or storage utilization, download speed or upload speed.
 
-Open a machine published in detailed mode to see the last 1, 6 or 24 hours in five-minute intervals, or 7 or 30 days in hourly intervals. The default is six hours. Headline values come from the latest report. Charts show average CPU and memory use, peak storage use and network traffic per completed interval. Network headlines show rates. Gaps represent missing data. Summary pages omit machine history.
+Open a machine published in detailed mode to see the last 1, 6 or 24 hours in five-minute intervals, or 7 or 30 days in hourly intervals. The default is six hours. Headline values come from the latest report. Charts show average CPU and memory use, peak storage use and network traffic per completed interval. The overview and machine list follow visible machines. Opening a machine switches live updates to that machine alone. Network headlines show current rates. Download, upload and combined traffic totals cover the selected window. Missing intervals leave gaps and are excluded from totals. The chart indicates partial coverage. Summary pages omit machine history.
 
 Hover, tap or focus a chart and use the arrow keys to inspect the same UTC time across charts. Service details show availability and response time over the last 24 hours.
 

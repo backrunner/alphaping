@@ -92,6 +92,7 @@
     <MetricChart
       title="Network"
       series={series.network}
+      trafficRange={history.range}
       window={history}
       bind:cursor
       unit="bytes"

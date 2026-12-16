@@ -1,15 +1,5 @@
 <script lang="ts">
-  import {
-    ArrowDown,
-    CircleAlert,
-    CircleCheck,
-    CircleX,
-    Clock3,
-    Layers,
-    Server,
-    TriangleAlert,
-    Wrench,
-  } from "@lucide/svelte";
+  import { CircleCheck, CircleX, Clock3, TriangleAlert, Wrench } from "@lucide/svelte";
   import type { PublicStatusView } from "#lib/public-status-view.ts";
   import PublicEmpty from "./public-empty.svelte";
   import PublicRefresh from "./public-refresh.svelte";
@@ -17,11 +7,9 @@
 
   let {
     data,
-    activeCount,
     empty,
   }: {
     data: PublicStatusView & { stale: boolean; snapshotAt: number };
-    activeCount: number;
     empty: boolean;
   } = $props();
 
@@ -32,8 +20,6 @@
     degraded: "Some systems are degraded",
     down: "System disruption detected",
   };
-  const machines = $derived(data.machines.length);
-  const services = $derived(data.servicePagination.total);
   const icons = {
     healthy: CircleCheck,
     degraded: TriangleAlert,
@@ -99,33 +85,6 @@
       {#if data.dashboard.appearance?.description}<p>
           {data.dashboard.appearance.description}
         </p>{/if}
-      <div class="summary">
-        {#if machines}
-          <a href="#public-machines-title">
-            <Server size={16} /><span>
-              {machines}
-              {machines === 1 ? "machine" : "machines"}
-            </span><ArrowDown size={13} />
-          </a>
-        {/if}
-        {#if services}
-          <a href="#services-title">
-            <Layers size={16} /><span>
-              {services}
-              {services === 1 ? "service" : "services"}
-            </span><ArrowDown size={13} />
-          </a>
-        {/if}
-        {#if activeCount}
-          <a class="alert" href="#incidents-title">
-            <CircleAlert size={16} /><span>
-              {activeCount} active {activeCount === 1 ? "incident" : "incidents"}
-            </span><ArrowDown size={13} />
-          </a>
-        {:else if services}
-          <span class="clear">No active incidents</span>
-        {/if}
-      </div>
     </div>
     {#if distribution.length}
       <div class="distribution" role="group" aria-label="Current monitor states">
@@ -182,8 +141,6 @@
   }
   h1,
   h1 span,
-  .summary,
-  a,
   .legend,
   .legend span,
   .snapshot {
@@ -220,31 +177,6 @@
   }
   .snapshot :global(svg) {
     flex: none;
-  }
-  .summary {
-    flex-wrap: wrap;
-    gap: 0 18px;
-    margin: 8px 0 -6px;
-    font-variant-numeric: tabular-nums;
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-  }
-  a {
-    gap: 7px;
-    min-height: var(--control-size);
-    color: inherit;
-    text-decoration: none;
-    font-weight: 520;
-  }
-  .alert {
-    color: var(--status-down);
-  }
-  a:hover {
-    color: var(--accent);
-  }
-  .clear {
-    border-left: 1px solid var(--border);
-    padding-left: 18px;
   }
   .distribution {
     flex: 0 0 32%;
@@ -293,9 +225,6 @@
       font-size: var(--text-xs);
       column-gap: 12px;
     }
-    .clear {
-      display: none;
-    }
   }
   @media (max-width: 700px) {
     .status-header {
@@ -309,10 +238,6 @@
     }
     .legend {
       margin-top: 7px;
-    }
-    .summary {
-      margin-top: 4px;
-      gap: 0 12px;
     }
     h1 {
       gap: 9px;

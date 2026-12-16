@@ -51,6 +51,55 @@ describe("dashboard subscriptions", () => {
     expect(() => dashboardReading(JSON.stringify(frame), ["one"], "member", 55_000)).toThrow();
   });
 
+  it("switches viewport, detail and return tickets without accepting events from old sockets", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("document", { visibilityState: "visible" });
+    vi.stubGlobal("navigator", { onLine: true });
+    const requests: unknown[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      requests.push(JSON.parse(String(init.body)));
+      return Promise.resolve(
+        Response.json({
+          url: "wss://live.example.com/v1/dashboard",
+          ticket: "test.ticket",
+          expiresAt: Date.now() + 120_000,
+        }),
+      );
+    });
+    const sockets: TestSocket[] = [];
+    class TestSocket {
+      close = vi.fn();
+      onmessage?: (event: { data: string }) => void;
+      constructor() {
+        sockets.push(this);
+      }
+      frame(index: number) {
+        this.onmessage?.({ data: JSON.stringify({ index, observedAt: Date.now() }) });
+      }
+    }
+    vi.stubGlobal("WebSocket", TestSocket);
+    const received: string[] = [];
+    const record = (id: string) => received.push(id);
+    const stopList = watchDashboard("/live-ticket", ["one", "two"], "public", record);
+    await vi.advanceTimersByTimeAsync(350);
+    sockets[0]?.frame(0);
+    stopList();
+    const stopDetail = watchDashboard("/live-ticket", ["two"], "public", record, "detail");
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]?.frame(0);
+    sockets[1]?.frame(0);
+    stopDetail();
+    const stopReturn = watchDashboard("/live-ticket", ["one", "three"], "public", record);
+    await vi.advanceTimersByTimeAsync(350);
+    sockets[1]?.frame(0);
+    sockets[2]?.frame(1);
+    stopReturn();
+    expect(requests).toEqual([["one", "two"], ["two"], ["one", "three"]]);
+    expect(received).toEqual(["one", "two", "three"]);
+    for (const socket of sockets) expect(socket.close).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("does not start hidden and aborts a pending ticket without scheduling retries", async () => {
     vi.useFakeTimers();
     const state = { visibilityState: "hidden" };

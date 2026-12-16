@@ -352,4 +352,4 @@ Web 根据当前域名绑定生成站内概览链接和规范网址，在投影�
 
 ## Dashboard 实时更新与 AlphaPush
 
-Web 基于当前公开策略或成员 view 权限签发有界批量票据。Live Hub 在同一 workspace 内复用 Agent 帧，按票据选择字段。通知 Worker 通过原生 /api/push 发送 AlphaPush，不增加队列或轮询。
+公开概览和列表订阅视口附近的机器，机器详情只订阅当前机器，服务详情仅刷新服务投影。切换页面时停止旧连接和待处理请求，不接受过期帧。Web 基于当前公开策略或成员 view 权限签发有界批量票据。Live Hub 在同一 workspace 内复用 Agent 帧，按票据选择字段。通知 Worker 通过原生 /api/push 发送 AlphaPush，不增加队列或轮询。

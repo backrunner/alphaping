@@ -2002,6 +2002,14 @@ export async function runWebManagementE2e({
   for (const privateValue of ["192.0.2.10", "e2e-private-value", "Expired maintenance notice"]) {
     if (publicPage.includes(privateValue)) throw new Error(`public status leaked ${privateValue}`);
   }
+  if (
+    !publicPage.includes('href="https://github.com/BackRunner/alphaping" target="_blank"') ||
+    publicPage.includes('href="#public-machines-title"') ||
+    publicPage.includes("Customize appearance") ||
+    publicPage.includes('aria-label="Machine layout"')
+  ) {
+    throw new Error("public status attribution or site-controlled layout regressed");
+  }
   if (!publicPage.includes("/status/operations/machines")) {
     throw new Error("public status page omitted the all-machines dashboard entry");
   }
@@ -2248,6 +2256,15 @@ export async function runWebManagementE2e({
   const details = await fetch(baseUrl + machinePath + "?range=24h");
   const trend = await details.text();
   assertGuestProjection(trend);
+  for (const expected of [
+    "Total traffic",
+    "11.0 KiB",
+    "6.0 KiB",
+    "5.0 KiB",
+    "2 of 288 intervals",
+  ]) {
+    if (!trend.includes(expected)) throw new Error("network traffic omitted " + expected);
+  }
   if (trend.includes("71899191")) throw new Error("history exposed private diagnostics");
   if (!trend.includes("43.2%") || !trend.includes("71.2%") || !trend.includes("3512874")) {
     throw new Error("time series omitted expected public samples, mean or peak");

@@ -1,10 +1,13 @@
 <script lang="ts">
   import { Radio } from "@lucide/svelte";
-  let { active }: { active?: boolean | undefined } = $props();
+  let { active, detail = false }: { active?: boolean | undefined; detail?: boolean | undefined } =
+    $props();
 </script>
 
 {#if active}
-  <span title="Visible machines · 10 second readings">
+  <span
+    title={detail ? "This machine · 10 second readings" : "Visible machines · 10 second readings"}
+  >
     <Radio size={14} aria-hidden="true" />Live
   </span>
 {/if}

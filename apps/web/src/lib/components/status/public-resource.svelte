@@ -20,7 +20,7 @@
   const resource = $derived("machine" in data ? data.machine : data.service);
 </script>
 
-<PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
+<PublicSurface appearance={data.dashboard.appearance} detail>
   <main>
     <PublicNavigation
       workspace={data.workspace}

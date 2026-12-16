@@ -133,12 +133,13 @@ function parseTicket(data: unknown): Ticket {
   return { url: url.href, ticket: data.ticket, expiresAt: data.expiresAt };
 }
 
-// One subscription for the visible set. Dispose on page hide, navigation or a scope change.
+// One subscription per page target. Dispose on page hide, navigation or a scope change.
 export function watchDashboard(
   endpoint: string,
   ids: readonly string[],
   audience: Audience,
   onFrame: (id: string, reading: Reading) => void,
+  target: "visible" | "detail" = "visible",
 ) {
   let disposed = false;
   let socket: WebSocket | undefined;
@@ -248,7 +249,9 @@ export function watchDashboard(
       if (!disposed) retry();
     }
   }
-  timer = setTimeout(() => void connect(), 350);
+  // Debounce scrolling, but request the selected machine as soon as its page mounts.
+  if (target === "detail") void connect();
+  else timer = setTimeout(() => void connect(), 350);
   return () => {
     disposed = true;
     disconnect();

@@ -26,3 +26,26 @@
     ),
     var(--bg);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.public-theme[data-detail])::view-transition-old(root) {
+    animation: public-fade-out 120ms ease-in both;
+  }
+  :root:has(.public-theme[data-detail])::view-transition-new(root) {
+    animation: public-arrive 190ms ease-out both;
+  }
+  :root:has(.public-theme[data-detail="true"])::view-transition-new(root) {
+    --public-offset: 8px;
+  }
+}
+@keyframes public-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes public-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--public-offset, -8px));
+  }
+}

@@ -8,7 +8,7 @@
   import { chartValue } from "#lib/public-chart.ts";
 
   let { data } = $props();
-  useDashboard(() => data.workspace.slug, "public");
+  useDashboard(() => data.workspace.slug, "public", "service");
   const timeline = $derived(data.service.timeline);
   const window = $derived({
     start: timeline[0]?.bucketStart ?? 0,

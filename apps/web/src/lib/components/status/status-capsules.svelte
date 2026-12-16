@@ -212,7 +212,7 @@
   .interval,
   .readings {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 2px 8px;

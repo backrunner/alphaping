@@ -9,7 +9,14 @@ export function dashboardContext() {
   return getContext<ReturnType<typeof useDashboard> | undefined>(key);
 }
 
-export function useDashboard(workspace: () => string, audience: Audience, detail?: () => string) {
+type DashboardTarget = "visible" | "service" | { machine: () => string };
+
+export function useDashboard(
+  workspace: () => string,
+  audience: Audience,
+  target: DashboardTarget = "visible",
+) {
+  const detail = typeof target === "object";
   const visible = new SvelteSet<string>();
   const readings = new SvelteMap<string, Reading>();
   let running = $state(false);
@@ -17,13 +24,19 @@ export function useDashboard(workspace: () => string, audience: Audience, detail
   const endpoint = $derived(
     (audience === "public" ? "/status/" : "/") + encodeURIComponent(workspace()) + "/live-ticket",
   );
-  const selection = $derived(
-    JSON.stringify(detail ? [detail()] : [...visible].sort().slice(0, MAX_DASHBOARD_TOPICS)),
-  );
+  // Keep the key stable when only the history range or the saved projection changes.
+  const selection = $derived.by(() => {
+    if (target === "service") return "[]";
+    if (target === "visible")
+      return JSON.stringify([...visible].sort().slice(0, MAX_DASHBOARD_TOPICS));
+    return JSON.stringify([target.machine()]);
+  });
 
   function observe(node: Element, id: string) {
+    let attached = true;
     const observer = new IntersectionObserver(
       ([entry]) => {
+        if (!attached) return;
         if (entry?.isIntersecting) visible.add(id);
         else visible.delete(id);
       },
@@ -31,6 +44,7 @@ export function useDashboard(workspace: () => string, audience: Audience, detail
     );
     observer.observe(node);
     return () => {
+      attached = false;
       observer.disconnect();
       visible.delete(id);
     };
@@ -40,15 +54,21 @@ export function useDashboard(workspace: () => string, audience: Audience, detail
     if (!running || selection === "[]") return;
     const ids = JSON.parse(selection) as string[];
     let stale: ReturnType<typeof setTimeout> | undefined;
-    const stop = watchDashboard(endpoint, ids, audience, (id, frame) => {
-      if ((readings.get(id)?.value.observedAt ?? 0) >= (frame.value.observedAt ?? 0)) return;
-      readings.set(id, frame);
-      live = true;
-      clearTimeout(stale);
-      stale = setTimeout(() => {
-        live = false;
-      }, 22_000);
-    });
+    const stop = watchDashboard(
+      endpoint,
+      ids,
+      audience,
+      (id, frame) => {
+        if ((readings.get(id)?.value.observedAt ?? 0) >= (frame.value.observedAt ?? 0)) return;
+        readings.set(id, frame);
+        live = true;
+        clearTimeout(stale);
+        stale = setTimeout(() => {
+          live = false;
+        }, 22_000);
+      },
+      detail ? "detail" : "visible",
+    );
     return () => {
       stop();
       clearTimeout(stale);
@@ -116,6 +136,7 @@ export function useDashboard(workspace: () => string, audience: Audience, detail
   });
 
   return setContext(key, {
+    detail,
     observe,
     get live() {
       return live;

@@ -61,7 +61,7 @@
 <main>
   <Heading
     title="Appearance"
-    description="Customize the branding and display defaults for your public status pages."
+    description="Customize the branding and layout of your public status pages."
   />
   <div class="appearance-editor">
     <form
@@ -151,7 +151,7 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend>Display defaults</legend>
+        <legend>Public display</legend>
         <div class="two-fields">
           <label>
             Color mode<SelectField
@@ -171,14 +171,15 @@
               label="Layout"
               bind:value={draft.density}
               options={[
-                { value: "comfortable", label: "Comfortable" },
-                { value: "compact", label: "Compact" },
+                { value: "comfortable", label: "Card grid" },
+                { value: "compact", label: "Compact rows" },
               ]}
             />
           </label>
         </div>
         <p class="hint">
-          Visitors can personalize their own view without changing your site defaults.
+          These settings apply to all visitors. Compact rows show one machine per row on wide
+          screens.
         </p>
       </fieldset>
       <fieldset>
@@ -585,6 +586,20 @@
   }
   .preview[data-density="compact"] .preview-cards > div {
     padding: 10px;
+  }
+  .preview[data-density="compact"] .sample-metrics span {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  .preview[data-density="compact"] .sample-metrics b {
+    margin: 0;
+    font-size: 12px;
+  }
+  .preview[data-density="compact"] .sample-track {
+    grid-column: 1 / -1;
+    margin-top: 0;
   }
   .preview-note {
     margin: 14px 4px 0;

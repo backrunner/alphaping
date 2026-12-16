@@ -14,15 +14,27 @@
   import { splitPublicIncidents } from "#lib/public-status-view.ts";
 
   let { data } = $props();
-  useDashboard(() => data.workspace.slug, "public");
+  useDashboard(() => data.workspace.slug, "public", "visible");
   const empty = $derived(!data.machines.length && !data.servicePagination.total);
   const incidents = $derived(splitPublicIncidents(data.incidents));
+
+  function backToTop(event: MouseEvent) {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    document.getElementById("overview")?.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduced ? "instant" : "smooth" });
+  }
 </script>
 
 <PublicHead seo={data.seo} />
 
-<PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
-  <main id="overview" class:empty={empty && !data.announcements.length && !data.incidents.length}>
+<PublicSurface appearance={data.dashboard.appearance}>
+  <main
+    id="overview"
+    tabindex="-1"
+    class:empty={empty && !data.announcements.length && !data.incidents.length}
+  >
     <PublicNavigation
       home={data.home}
       workspace={data.workspace}
@@ -31,7 +43,7 @@
       showRefresh={!empty}
       updatedAt={data.stale ? null : data.updatedAt}
     />
-    <PublicStatusHeader {data} {empty} activeCount={incidents.active.length} />
+    <PublicStatusHeader {data} {empty} />
     <PublicIncidentList incidents={incidents.active} />
     <PublicAnnouncements announcements={data.announcements} />
     {#if data.machines.length}
@@ -51,7 +63,7 @@
     <footer>
       <ProductAttribution />
       {#if data.machines.length || data.services.length}
-        <a href="#overview">Back to top <ArrowUp size={14} /></a>
+        <a href="#overview" onclick={backToTop}>Back to top <ArrowUp size={14} /></a>
       {/if}
     </footer>
   </main>

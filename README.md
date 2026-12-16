@@ -112,10 +112,9 @@ keys stay outside the repository and ordinary CI jobs.
 
 ## Appearance
 
-Open **Admin → Appearance** to choose Iris, Ocean, Mint, Sunset or Rose, set a
-light/dark default, adjust density and replace the navbar Logo with your own image.
-Changes apply across the public dashboard and resource pages. Visitors can change
-their own theme preferences locally and reset to the site's defaults.
+Open **Admin → Appearance** to set the palette, choose light, dark or device mode,
+switch between a card grid and compact rows, and replace the navigation logo.
+All visitors see the saved settings on the public dashboard and resource pages.
 
 Custom domains can open a public dashboard, machine or service directly at `/`.
 Configure `DOMAIN_ROUTES_JSON` in your Web Worker; guest hostnames reject login

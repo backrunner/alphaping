@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TrafficSummary from "./traffic-summary.svelte";
   import type { Snippet } from "svelte";
   import {
     bucketTime,
@@ -19,6 +20,7 @@
     ceiling = 0,
     current,
     caption,
+    trafficRange,
     color = "var(--chart-primary)",
   }: {
     title: string;
@@ -29,6 +31,7 @@
     ceiling?: number;
     current: Snippet;
     caption: string;
+    trafficRange?: string;
     color?: string;
   } = $props();
 
@@ -132,21 +135,26 @@
         </div>
       </div>
     </div>
-    <footer>
-      {#each series as item, i}
-        {@const values = stats[i]}
-        <div class:second={i > 0}>
-          {#if series.length > 1}<span>{item.label}</span>{/if}
-          <span>Avg <b>{chartValue(values?.average, unit)}</b></span>
-          <span>Peak <b>{chartValue(item.peak ?? values?.peak, unit)}</b></span>
-        </div>
-      {/each}
-    </footer>
+    {#if trafficRange}
+      <TrafficSummary range={trafficRange} {series} {stats} intervals={window.count} />
+    {:else}
+      <footer>
+        {#each series as item, i}
+          {@const values = stats[i]}
+          <div class:second={i > 0}>
+            <span>Avg <b>{chartValue(values?.average, unit)}</b></span>
+            <span>Peak <b>{chartValue(item.peak ?? values?.peak, unit)}</b></span>
+          </div>
+        {/each}
+      </footer>
+    {/if}
   {/if}
 </article>
 
 <style>
   article {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     padding: 20px 22px 16px;
     border: 1px solid var(--border);
@@ -164,7 +172,7 @@
   footer div,
   footer span {
     display: flex;
-    align-items: baseline;
+    align-items: center;
   }
   header,
   .times {
@@ -314,6 +322,8 @@
     font-weight: 580;
   }
   footer {
+    flex: 1;
+    align-content: center;
     border-top: 1px solid var(--border);
     padding-top: 10px;
     display: grid;
@@ -325,18 +335,6 @@
   }
   footer span {
     gap: 5px;
-  }
-  footer div span:nth-last-child(3) {
-    min-width: 94px;
-    align-items: center;
-  }
-  footer div span:nth-last-child(3)::before {
-    content: "";
-    width: 12px;
-    border-top: 2px solid var(--line);
-  }
-  footer div.second span:nth-last-child(3)::before {
-    border-top-style: dashed;
   }
   b {
     color: var(--text);
@@ -358,9 +356,6 @@
     footer div {
       gap: 4px 10px;
       font-size: 11px;
-    }
-    footer div span:nth-last-child(3) {
-      min-width: 70px;
     }
   }
   @media (max-width: 500px) {

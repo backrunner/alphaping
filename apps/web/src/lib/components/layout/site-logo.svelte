@@ -85,6 +85,7 @@
   .custom-logo {
     position: absolute;
     inset: 0;
+    border-radius: var(--radius-control);
     opacity: 0;
   }
   .custom-logo.loaded {

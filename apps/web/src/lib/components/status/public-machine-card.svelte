@@ -148,7 +148,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 8px;
-    align-items: start;
+    align-items: center;
   }
   h3,
   p {
@@ -196,6 +196,7 @@
   }
   .metric-name {
     display: flex;
+    align-items: center;
     gap: 7px;
     flex-wrap: wrap;
   }
@@ -204,6 +205,8 @@
     color: var(--text-faint);
   }
   .metric strong {
+    display: flex;
+    align-items: center;
     color: var(--text);
     font-size: 21px;
     font-weight: 575;
@@ -338,8 +341,9 @@
     .body {
       --inset: 14px;
     }
-    .metric-name span {
-      display: none;
+    .metric-name {
+      font-size: 11px;
+      gap: 4px;
     }
     .metrics {
       gap: 10px;
@@ -393,7 +397,6 @@
     }
     .metric-name {
       font-size: 11px;
-      align-items: baseline;
     }
     .detail {
       display: none;
@@ -437,6 +440,7 @@
   @container (min-width: 960px) {
     header {
       display: grid;
+      align-items: center;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 6px 14px;
     }
@@ -452,11 +456,10 @@
       font-size: 11px;
       grid-column: 2;
       grid-row: 2;
-      align-self: baseline;
     }
     .metric {
       grid-template-columns: max-content auto;
-      align-items: baseline;
+      align-items: center;
       column-gap: 5px;
     }
     .metric strong {

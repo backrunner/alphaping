@@ -38,7 +38,7 @@ Read [Cloudflare cost](../../06-cloudflare-storage-cost.md) for polling, history
 - Keep history requests on demand; decorative graphics must not imply fictional telemetry.
 - Use status text/icon/shape in addition to color.
 - Keep navigation dynamic and Containers under Machine detail.
-- Support validated site appearance defaults and browser-only visitor overrides; never accept arbitrary HTML/CSS/scripts or tracking assets.
+- Apply validated administrator settings for public colors, mode and layout to all visitors; never accept arbitrary HTML/CSS/scripts or tracking assets.
 - Respect reduced motion and WCAG AA; avoid continuous decorative animation and heavyweight rendering dependencies.
 
 ## RBAC Rules

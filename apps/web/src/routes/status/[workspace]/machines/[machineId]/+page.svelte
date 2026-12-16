@@ -7,11 +7,9 @@
   import PublicMachineTrends from "#lib/components/status/public-machine-trends.svelte";
   import { formatBytes, formatPercent } from "#lib/utils/format.ts";
   let { data } = $props();
-  const live = useDashboard(
-    () => data.workspace.slug,
-    "public",
-    () => data.machine.slug,
-  );
+  const live = useDashboard(() => data.workspace.slug, "public", {
+    machine: () => data.machine.slug,
+  });
   const machine = $derived(publicMachine(data.machine, live.read(data.machine.slug)));
 </script>
 
@@ -104,7 +102,7 @@
 
   .containers > header {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
     margin-bottom: var(--space-3);
@@ -115,9 +113,11 @@
     font-weight: 600;
   }
 
+  .containers p {
+    margin-top: var(--space-1);
+  }
   .containers p,
   .containers > header > span {
-    margin-top: var(--space-1);
     color: var(--text-faint);
     font-size: var(--text-xs);
   }

@@ -4,7 +4,6 @@
   import { publicStatusText } from "@alphaping/contracts";
   import { machineHasIssue } from "#lib/public-status-view.ts";
   import PublicMachineNoResults from "./public-machine-no-results.svelte";
-  import MachineLayout from "./machine-layout.svelte";
   import PublicMachineCard from "./public-machine-card.svelte";
 
   let {
@@ -61,7 +60,6 @@
         />
       </label>
     {/if}
-    <div class="views"><MachineLayout /></div>
     <a class="all-link" href={allHref}>View all<ArrowRight size={15} /></a>
   </header>
   {#if visible.length}
@@ -131,15 +129,8 @@
   a:hover {
     text-decoration: underline;
   }
-  .all-link {
+  :not(.search) + .all-link {
     margin-left: auto;
-  }
-  .views {
-    margin-left: auto;
-  }
-  .search + .views,
-  .views + .all-link {
-    margin-left: 0;
   }
   .search {
     gap: 8px;
@@ -203,42 +194,30 @@
   @media (max-width: 780px) {
     header {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px;
     }
     h2 {
       font-size: 19px;
       gap: 6px;
     }
-    .views {
-      grid-row: 1;
-      grid-column: 2;
-    }
     .search {
-      grid-column: 1 / 3;
+      grid-column: 1;
       grid-row: 2;
       width: 100%;
     }
     .issues {
       grid-row: 2;
       justify-self: end;
-      grid-column: 3;
+      grid-column: 2;
     }
     .search:nth-child(2) {
       grid-column: 1 / -1;
     }
     header .all-link {
       grid-row: 1;
-      grid-column: 3;
+      grid-column: 2;
       justify-self: end;
-    }
-  }
-  @media (max-width: 360px) {
-    .views {
-      display: none;
-    }
-    .search {
-      grid-column: 1 / 3;
     }
   }
 </style>

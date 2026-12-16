@@ -5,7 +5,6 @@
   import PublicRefresh from "./public-refresh.svelte";
   import PublicTime from "./public-time.svelte";
   import SiteLogo from "#lib/components/layout/site-logo.svelte";
-  import AppearancePicker from "#lib/components/layout/appearance-picker.svelte";
   let {
     home,
     workspace,
@@ -29,12 +28,11 @@
     <span>{title || workspace.name}</span>
   </a>
   <div class="nav-actions">
-    <LiveLabel active={live?.live} />
+    <LiveLabel active={live?.live} detail={live?.detail} />
     {#if updatedAt != null}
       <span class="freshness">Updated <PublicTime timestamp={updatedAt} /></span>
     {/if}
     {#if showRefresh}<PublicRefresh />{/if}
-    <AppearancePicker />
   </div>
 </nav>
 

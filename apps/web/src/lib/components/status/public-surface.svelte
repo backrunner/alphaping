@@ -1,98 +1,67 @@
 <script lang="ts">
   import "./public-theme.css";
-  import { onMount, type Snippet } from "svelte";
-  import {
-    appearancePalettes,
-    appearanceModes,
-    appearanceDensities,
-    normalizeSiteAppearance,
-    type SiteAppearance,
-  } from "@alphaping/contracts";
-  import { provideAppearance } from "#lib/appearance-context.ts";
+  import { onNavigate } from "$app/navigation";
+  import type { Snippet } from "svelte";
+  import { normalizeSiteAppearance, type SiteAppearance } from "@alphaping/contracts";
 
   let {
     appearance,
-    workspace,
+    detail = false,
     children,
-  }: { appearance?: SiteAppearance | undefined; workspace: string; children: Snippet } = $props();
-  const defaults = $derived(normalizeSiteAppearance(appearance));
-  let palette = $state<SiteAppearance["palette"] | "site">("site");
-  let mode = $state<SiteAppearance["mode"] | "site">("site");
-  let density = $state<SiteAppearance["density"] | "site">("site");
-  const storageKey = $derived(`alphaping:appearance:${workspace}`);
+  }: {
+    appearance?: SiteAppearance | undefined;
+    detail?: boolean;
+    children: Snippet;
+  } = $props();
+  const site = $derived(normalizeSiteAppearance(appearance));
 
-  function apply(value: Record<string, unknown>) {
-    palette = appearancePalettes.includes(value.palette as SiteAppearance["palette"])
-      ? (value.palette as SiteAppearance["palette"])
-      : "site";
-    mode = appearanceModes.includes(value.mode as SiteAppearance["mode"])
-      ? (value.mode as SiteAppearance["mode"])
-      : "site";
-    density = appearanceDensities.includes(value.density as SiteAppearance["density"])
-      ? (value.density as SiteAppearance["density"])
-      : "site";
-  }
-  function persist() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ palette, mode, density }));
-    } catch {
-      /* Preferences still apply for this visit. */
+  onNavigate(({ from, to, complete }) => {
+    if (
+      !from ||
+      !to ||
+      from.url.pathname === to.url.pathname ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const route = to.route.id;
+    const opening =
+      route === "/status/[workspace]/machines/[machineId]" ||
+      route === "/status/[workspace]/services/[serviceSlug]";
+    const returning =
+      detail &&
+      (route === "/" ||
+        route === "/status/[workspace]" ||
+        route === "/status/[workspace]/machines");
+    if (!opening && !returning) return;
+
+    if (!document.startViewTransition) {
+      return () => {
+        document.querySelector(".public-theme > main")?.animate(
+          [
+            { opacity: 0, transform: opening ? "translateY(8px)" : "translateY(-8px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          { duration: 180, easing: "ease-out" },
+        );
+      };
     }
-  }
-  provideAppearance({
-    get defaults() {
-      return defaults;
-    },
-    get palette() {
-      return palette;
-    },
-    get mode() {
-      return mode;
-    },
-    get density() {
-      return density;
-    },
-    set(key, value) {
-      apply({ palette, mode, density, [key]: value });
-      persist();
-    },
-    reset() {
-      apply({});
-      try {
-        localStorage.removeItem(storageKey);
-      } catch {
-        /* Browser storage may be unavailable. */
-      }
-    },
-  });
-  function restore() {
-    apply({});
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
-      if (stored && typeof stored === "object" && !Array.isArray(stored))
-        apply(stored as Record<string, unknown>);
-    } catch {
-      /* Use the site defaults. */
-    }
-  }
-  $effect(() => {
-    void storageKey;
-    restore();
-  });
-  onMount(() => {
-    const sync = (event: StorageEvent) => {
-      if (event.key === storageKey || event.key === null) restore();
-    };
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    // Let SvelteKit swap pages after the old view is captured, before the new snapshot.
+    return new Promise<void>((resolve) => {
+      const transition = document.startViewTransition(async () => {
+        resolve();
+        await complete;
+      });
+      void transition.finished.catch(() => resolve());
+    });
   });
 </script>
 
 <div
   class="appearance-surface public-theme"
-  data-palette={palette === "site" ? defaults.palette : palette}
-  data-mode={mode === "site" ? defaults.mode : mode}
-  data-density={density === "site" ? defaults.density : density}
+  data-palette={site.palette}
+  data-mode={site.mode}
+  data-density={site.density}
+  data-detail={detail}
 >
   {@render children()}
 </div>

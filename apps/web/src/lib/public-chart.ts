@@ -41,8 +41,11 @@ export function machineSeries(history: PublicMachineHistory) {
 export function statistics(values: readonly Reading[]) {
   const measured = values.filter((n): n is number => n !== null && Number.isFinite(n));
   if (!measured.length) return null;
+  const total = measured.reduce((sum, value) => sum + value, 0);
   return {
-    average: measured.reduce((sum, value) => sum + value, 0) / measured.length,
+    total,
+    count: measured.length,
+    average: total / measured.length,
     peak: Math.max(...measured),
   };
 }

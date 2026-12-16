@@ -24,7 +24,16 @@ describe("public time series", () => {
     expect(series.cpu[0]?.values).toEqual([0, null, 210, null]);
     expect(series.cpu[0]?.peak).toBe(420);
     expect(series.network[1]?.values).toEqual([55, null, 55, null]);
-    expect(statistics([0, null, 210, null])).toEqual({ average: 105, peak: 210 });
+    expect(statistics([0, null, 210, null])).toEqual({
+      average: 105,
+      peak: 210,
+      total: 210,
+      count: 2,
+    });
+    expect(series.network.map(({ values }) => statistics(values))).toEqual([
+      { average: 0, peak: 0, total: 0, count: 2 },
+      { average: 55, peak: 55, total: 110, count: 2 },
+    ]);
     expect(statistics([null, null])).toBeNull();
     expect(chartValue(0, "bytes")).toBe("0 B");
     expect(chartValue(null, "bytes")).toBe("—");
