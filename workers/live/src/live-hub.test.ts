@@ -1,13 +1,19 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { signViewerLiveTicket } from "@alphaping/contracts";
+import {
+  signViewerLiveTicket,
+  sealDashboardTicket,
+  openDashboardTicket,
+} from "@alphaping/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { liveConnectionAvailable } from "./live-hub.js";
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 const WORKSPACE = "workspace-live-test";
-const SESSION = Uint8Array.from({ length: 16 }, (_, index) => index + 1);
+function session(machinePk: number) {
+  return Uint8Array.from({ length: 16 }, (_, index) => index + machinePk);
+}
 const PREFIX = new Uint8Array([9, 8, 7, 6]);
 const sockets: WebSocket[] = [];
 const messageQueues = new WeakMap<WebSocket, Array<string | ArrayBuffer>>();
@@ -61,7 +67,7 @@ async function agentTicket(machinePk: number, now = Date.now()): Promise<string>
         issuedAt: now,
         notBefore: now,
         expiresAt: now + 15 * 60_000,
-        sessionId: base64Url(SESSION),
+        sessionId: base64Url(session(machinePk)),
         noncePrefix: base64Url(PREFIX),
       }),
     ),
@@ -72,13 +78,18 @@ async function agentTicket(machinePk: number, now = Date.now()): Promise<string>
   return `${payload}.${base64Url(signature)}`;
 }
 
-async function connect(ticket: string): Promise<WebSocket> {
-  const response = await exports.default.fetch(`https://live.example.test/v1/live/${WORKSPACE}`, {
-    headers: {
-      Upgrade: "websocket",
-      "Sec-WebSocket-Protocol": `alphaping.v1, alphaping.ticket.${ticket}`,
+async function connect(ticket: string, batch = false): Promise<WebSocket> {
+  const response = await exports.default.fetch(
+    batch
+      ? "https://live.example.test/v1/dashboard"
+      : `https://live.example.test/v1/live/${WORKSPACE}`,
+    {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": `alphaping.v1, alphaping.ticket.${ticket}`,
+      },
     },
-  });
+  );
   expect(response.status).toBe(101);
   const socket = response.webSocket;
   expect(socket).not.toBeNull();
@@ -140,7 +151,7 @@ async function liveFrame(machinePk: number, sequence: number, observedAt = Date.
   );
   const aad = new Uint8Array(44);
   aad.set([0x41, 0x50, 0x4c, 0x31], 0);
-  aad.set(SESSION, 4);
+  aad.set(session(machinePk), 4);
   const view = new DataView(aad.buffer);
   view.setBigUint64(20, BigInt(machinePk), false);
   view.setBigUint64(28, BigInt(sequence), false);
@@ -148,7 +159,7 @@ async function liveFrame(machinePk: number, sequence: number, observedAt = Date.
   const nonce = new Uint8Array(12);
   nonce.set(PREFIX, 0);
   new DataView(nonce.buffer).setBigUint64(4, BigInt(sequence), false);
-  const sessionKey = await keyedDigest("alphaping/v1/live-key", [SESSION]);
+  const sessionKey = await keyedDigest("alphaping/v1/live-key", [session(machinePk)]);
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt(
       { name: "AES-GCM", iv: nonce.buffer, additionalData: aad.buffer, tagLength: 128 },
@@ -168,6 +179,112 @@ afterEach(() => {
 });
 
 describe("LiveHub", () => {
+  it("rejects tampered, expired and mixed dashboard scopes", async () => {
+    const input = {
+      workspaceId: WORKSPACE,
+      subjectId: null,
+      scopes: [{ machinePk: 9, profile: "summary" as const }],
+    };
+    const sealed = await sealDashboardTicket(input, SECRET);
+    expect((await openDashboardTicket(sealed.ticket, SECRET)).scopes).toEqual(input.scopes);
+    await expect(openDashboardTicket(sealed.ticket, SECRET, sealed.expiresAt)).rejects.toThrow();
+    await expect(openDashboardTicket("9" + sealed.ticket, SECRET)).rejects.toThrow();
+    await expect(
+      sealDashboardTicket({ ...input, scopes: [{ machinePk: 9, profile: "member" }] }, SECRET),
+    ).rejects.toThrow();
+    await expect(
+      sealDashboardTicket(
+        {
+          ...input,
+          scopes: Array.from({ length: 13 }, (_, i) => ({ machinePk: i + 1, profile: "summary" })),
+        },
+        SECRET,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("multiplexes without leaking topics, cumulative counters or member fields to guests", async () => {
+    const agent = await connect(await agentTicket(71));
+    await nextMessage(agent);
+    const guest = await connect(
+      (
+        await sealDashboardTicket(
+          {
+            workspaceId: WORKSPACE,
+            subjectId: null,
+            scopes: [
+              { machinePk: 72, profile: "summary" },
+              { machinePk: 71, profile: "detailed" },
+            ],
+          },
+          SECRET,
+        )
+      ).ticket,
+      true,
+    );
+    expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: true });
+    const member = await connect(
+      (
+        await sealDashboardTicket(
+          {
+            workspaceId: WORKSPACE,
+            subjectId: "member-2",
+            scopes: [{ machinePk: 71, profile: "member" }],
+          },
+          SECRET,
+        )
+      ).ticket,
+      true,
+    );
+    await nextMessage(agent);
+    const now = Date.now();
+    agent.send(await liveFrame(71, 1, now));
+    expect(JSON.parse(String(await nextMessage(guest)))).toEqual({
+      index: 1,
+      observedAt: now,
+      cpuPermille: 420,
+      memoryUsedBytes: 2048,
+      memoryTotalBytes: 8192,
+      storageUsedBytes: 4096,
+      storageTotalBytes: 16384,
+      networkRxBps: 512,
+      networkTxBps: 256,
+    });
+    expect(JSON.parse(String(await nextMessage(member)))).toMatchObject({
+      index: 0,
+      snapshot: { topic: "machine:71", networkRxTotal: 65536 },
+    });
+    member.close();
+    expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: true });
+    guest.close();
+    expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: false });
+  });
+
+  it("restricts summary updates to time and closes invalid renewal messages", async () => {
+    const agent = await connect(await agentTicket(73));
+    await nextMessage(agent);
+    const guest = await connect(
+      (
+        await sealDashboardTicket(
+          {
+            workspaceId: WORKSPACE,
+            subjectId: null,
+            scopes: [{ machinePk: 73, profile: "summary" }],
+          },
+          SECRET,
+        )
+      ).ticket,
+      true,
+    );
+    await nextMessage(agent);
+    const now = Date.now();
+    agent.send(await liveFrame(73, 1, now));
+    expect(JSON.parse(String(await nextMessage(guest)))).toEqual({ index: 0, observedAt: now });
+    const closed = nextClose(guest);
+    guest.send('{"type":"subscribe","topic":"machine:74"}');
+    expect((await closed).code).toBe(1008);
+  });
+
   it("keeps live connection admission bounded", () => {
     expect(liveConnectionAvailable(0, 4)).toBe(true);
     expect(liveConnectionAvailable(3, 4)).toBe(true);

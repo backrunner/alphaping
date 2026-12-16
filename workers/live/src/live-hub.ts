@@ -4,6 +4,11 @@ import {
   decryptAgentLiveFrame,
   decodeBase64Url,
   parseAgentLiveFrame,
+  validDashboardClaims,
+  LIVE_PROTOCOL,
+  type DashboardClaims,
+  type LiveViewerSnapshot,
+  type DashboardScope,
 } from "@alphaping/contracts";
 import { DurableObject } from "cloudflare:workers";
 
@@ -28,6 +33,51 @@ interface ViewerSocketAttachment extends BaseSocketAttachment {
 }
 
 type SocketAttachment = AgentSocketAttachment | ViewerSocketAttachment;
+
+interface DashboardAttachment {
+  role: "dashboard";
+  claims: DashboardClaims;
+  demandUntil: number;
+}
+
+function dashboard(socket: WebSocket, now: number): DashboardAttachment | null {
+  const state = socket.deserializeAttachment() as DashboardAttachment | null;
+  return state?.role === "dashboard" &&
+    validDashboardClaims(state.claims, now) &&
+    Number.isSafeInteger(state.demandUntil)
+    ? state
+    : null;
+}
+
+function dashboardFrame(
+  index: number,
+  profile: DashboardScope["profile"],
+  snapshot: LiveViewerSnapshot,
+) {
+  const {
+    observedAt,
+    cpuPermille,
+    memoryUsedBytes,
+    memoryTotalBytes,
+    storageUsedBytes,
+    storageTotalBytes,
+    networkRxBps,
+    networkTxBps,
+  } = snapshot;
+  if (profile === "member") return JSON.stringify({ index, snapshot });
+  if (profile === "summary") return JSON.stringify({ index, observedAt });
+  return JSON.stringify({
+    index,
+    observedAt,
+    cpuPermille,
+    memoryUsedBytes,
+    memoryTotalBytes,
+    storageUsedBytes,
+    storageTotalBytes,
+    networkRxBps,
+    networkTxBps,
+  });
+}
 
 interface SessionSequenceState {
   committed: number | null;
@@ -112,6 +162,8 @@ function topicMachinePk(topic: string): number | null {
 }
 
 export class LiveHub extends DurableObject<Env> {
+  // Loss on hibernation just causes an extra demand signal, never a missed one.
+  private readonly lastRenewal = new Map<string, number>();
   private readonly sequenceStates = new Map<string, SessionSequenceState>();
 
   private activeConnections(tag: string, role: SocketAttachment["role"], now: number): number {
@@ -130,6 +182,19 @@ export class LiveHub extends DurableObject<Env> {
 
   private hasViewer(topic: string, excluded?: WebSocket): boolean {
     const now = Date.now();
+    const machinePk = topicMachinePk(topic);
+    if (
+      this.ctx.getWebSockets("dashboard").some((socket) => {
+        if (socket === excluded || socket.readyState !== WebSocket.OPEN) return false;
+        const viewer = dashboard(socket, now);
+        return (
+          viewer &&
+          viewer.demandUntil > now &&
+          viewer.claims.scopes.some((s) => s.machinePk === machinePk)
+        );
+      })
+    )
+      return true;
     return this.ctx.getWebSockets(`topic:${topic}`).some((socket) => {
       if (socket === excluded || socket.readyState !== WebSocket.OPEN) return false;
       const current = attachment(socket);
@@ -137,14 +202,27 @@ export class LiveHub extends DurableObject<Env> {
     });
   }
 
-  private sendDemand(topic: string, excludedViewer?: WebSocket): void {
-    const active = this.hasViewer(topic, excludedViewer);
+  private renewDashboard(claims: DashboardClaims, now: number) {
+    for (const scope of claims.scopes) {
+      const topic = "machine:" + scope.machinePk;
+      if (now - (this.lastRenewal.get(topic) ?? 0) < 10_000) continue;
+      this.sendDemand(topic, undefined, true);
+    }
+  }
+
+  private sendDemand(topic: string, excludedViewer?: WebSocket, knownActive = false): void {
+    const active = knownActive || this.hasViewer(topic, excludedViewer);
+    if (!active) this.lastRenewal.delete(topic);
     const now = Date.now();
     for (const socket of this.ctx.getWebSockets(`topic:${topic}`)) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       const current = attachment(socket);
       if (current?.role !== "agent" || current.expiresAt <= now) continue;
       try {
+        if (active) {
+          if (this.lastRenewal.size >= 2048) this.lastRenewal.clear();
+          this.lastRenewal.set(topic, now);
+        }
         socket.send(
           JSON.stringify({
             type: "demand",
@@ -160,10 +238,62 @@ export class LiveHub extends DurableObject<Env> {
     }
   }
 
+  private acceptDashboard(request: Request): Response {
+    const now = Date.now();
+    const claims: unknown = JSON.parse(request.headers.get("x-alphaping-dashboard") ?? "null");
+    if (!validDashboardClaims(claims, now)) return new Response("Unauthorized", { status: 401 });
+    const tag =
+      claims.subjectId === null ? "public-dashboard" : "member-dashboard:" + claims.subjectId;
+    let connections = 0;
+    for (const socket of this.ctx.getWebSockets(tag)) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const current = dashboard(socket, now);
+      if (!current || current.demandUntil <= now) socket.close(1008, "Viewer expired");
+      else connections++;
+    }
+    if (connections >= (claims.subjectId === null ? 128 : MAX_VIEWER_CONNECTIONS_PER_TOPIC))
+      return new Response("Connection limit reached", { status: 429 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ["dashboard", tag]);
+    pair[1].serializeAttachment({
+      role: "dashboard",
+      claims,
+      demandUntil: now + DEMAND_TTL_MS,
+    } satisfies DashboardAttachment);
+    for (const scope of claims.scopes)
+      this.sendDemand("machine:" + scope.machinePk, undefined, true);
+    return new Response(null, {
+      status: 101,
+      webSocket: pair[0],
+      headers: { "sec-websocket-protocol": LIVE_PROTOCOL },
+    });
+  }
+
+  private broadcastDashboard(machinePk: number, snapshot: LiveViewerSnapshot) {
+    const now = Date.now();
+    for (const socket of this.ctx.getWebSockets("dashboard")) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const current = dashboard(socket, now);
+      if (!current || current.demandUntil <= now) {
+        socket.close(1008, "Viewer expired");
+        continue;
+      }
+      const index = current.claims.scopes.findIndex((s) => s.machinePk === machinePk);
+      const scope = current.claims.scopes[index];
+      if (!scope) continue;
+      try {
+        socket.send(dashboardFrame(index, scope.profile, snapshot));
+      } catch {
+        socket.close(1011, "Snapshot delivery failed");
+      }
+    }
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Upgrade required", { status: 426 });
     }
+    if (new URL(request.url).pathname === "/v1/dashboard") return this.acceptDashboard(request);
     const role = request.headers.get("x-alphaping-role");
     const subjectId = request.headers.get("x-alphaping-subject");
     const projection = request.headers.get("x-alphaping-projection");
@@ -262,8 +392,23 @@ export class LiveHub extends DurableObject<Env> {
   }
 
   override async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
-    const current = attachment(socket);
     const now = Date.now();
+    const batch = dashboard(socket, now);
+    if (batch) {
+      if (
+        message !== '{"type":"demand_refresh"}' ||
+        batch.demandUntil <= now ||
+        batch.demandUntil > now + DEMAND_TTL_MS - 5000
+      ) {
+        socket.close(1008, "Invalid renewal");
+        return;
+      }
+      socket.serializeAttachment({ ...batch, demandUntil: now + DEMAND_TTL_MS });
+      this.renewDashboard(batch.claims, now);
+      socket.send('{"type":"renewed"}');
+      return;
+    }
+    const current = attachment(socket);
     if (!current || current.expiresAt <= now) {
       socket.close(1008, "Ticket expired");
       return;
@@ -374,6 +519,7 @@ export class LiveHub extends DurableObject<Env> {
           });
         }
       }
+      this.broadcastDashboard(machinePk, snapshot);
       const projection = JSON.stringify(snapshot);
       for (const viewer of this.ctx.getWebSockets(`topic:${current.topics[0]}`)) {
         if (viewer.readyState !== WebSocket.OPEN) continue;
@@ -396,6 +542,12 @@ export class LiveHub extends DurableObject<Env> {
   }
 
   override webSocketClose(socket: WebSocket): void {
+    const batch = dashboard(socket, Date.now());
+    if (batch) {
+      for (const scope of batch.claims.scopes)
+        this.sendDemand("machine:" + scope.machinePk, socket);
+      return;
+    }
     const current = attachment(socket);
     if (current?.role === "viewer") this.sendDemand(current.topics[0], socket);
     if (

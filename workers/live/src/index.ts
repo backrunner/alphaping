@@ -1,4 +1,9 @@
-import { LIVE_PROTOCOL, ticketFromProtocols, verifyLiveTicket } from "@alphaping/contracts";
+import {
+  LIVE_PROTOCOL,
+  openDashboardTicket,
+  ticketFromProtocols,
+  verifyLiveTicket,
+} from "@alphaping/contracts";
 
 import { LiveHub } from "./live-hub.js";
 
@@ -8,12 +13,24 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     const match = /^\/v1\/live\/([^/]+)$/.exec(url.pathname);
-    if (request.method !== "GET" || match?.[1] === undefined) {
+    const dashboard = url.pathname === "/v1/dashboard";
+    if (request.method !== "GET" || (!dashboard && match?.[1] === undefined)) {
       return new Response("Not found", { status: 404 });
     }
     try {
+      if (dashboard) {
+        const scope = await openDashboardTicket(
+          ticketFromProtocols(request),
+          env.LIVE_TICKET_SECRET,
+        );
+        const headers = new Headers(request.headers);
+        headers.set("x-alphaping-dashboard", JSON.stringify(scope));
+        return env.LIVE_HUBS.getByName(scope.workspaceId).fetch(
+          new Request(request.url, { headers }),
+        );
+      }
       const claims = await verifyLiveTicket(ticketFromProtocols(request), env.LIVE_TICKET_SECRET);
-      if (claims.workspaceId !== match[1]) return new Response("Not found", { status: 404 });
+      if (claims.workspaceId !== match?.[1]) return new Response("Not found", { status: 404 });
       const headers = new Headers(request.headers);
       headers.set("x-alphaping-role", claims.role);
       headers.set("x-alphaping-subject", claims.subjectId);

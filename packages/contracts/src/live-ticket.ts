@@ -229,3 +229,93 @@ export async function deriveAgentLiveKey(secret: string, sessionId: string): Pro
   if (sessionBytes.byteLength !== 16) throw new Error("invalid_session");
   return keyedDigest(secret, "alphaping/v1/live-key", [sessionBytes]);
 }
+
+// Public dashboard tickets must also conceal workspace IDs and telemetry keys.
+export const MAX_DASHBOARD_TOPICS = 12;
+export interface DashboardScope {
+  machinePk: number;
+  profile: "summary" | "detailed" | "member";
+}
+export interface DashboardClaims {
+  workspaceId: string;
+  subjectId: string | null;
+  scopes: readonly DashboardScope[];
+  issuedAt: number;
+  expiresAt: number;
+}
+
+export function validDashboardClaims(value: unknown, now: number): value is DashboardClaims {
+  if (!value || typeof value !== "object") return false;
+  const c = value as Record<string, unknown>;
+  return (
+    validScope(c.workspaceId, 128) &&
+    (c.subjectId === null || validScope(c.subjectId, 128)) &&
+    validTimestamp(c.issuedAt) &&
+    validTimestamp(c.expiresAt) &&
+    c.issuedAt <= now + 5000 &&
+    c.expiresAt > now &&
+    c.expiresAt > c.issuedAt &&
+    c.expiresAt - c.issuedAt <= 300_000 &&
+    Array.isArray(c.scopes) &&
+    c.scopes.length > 0 &&
+    c.scopes.length <= MAX_DASHBOARD_TOPICS &&
+    c.scopes.every((s: unknown) => {
+      if (!s || typeof s !== "object" || !("machinePk" in s) || !("profile" in s)) return false;
+      return (
+        validTimestamp(s.machinePk) &&
+        s.machinePk > 0 &&
+        (c.subjectId === null
+          ? s.profile === "summary" || s.profile === "detailed"
+          : s.profile === "member")
+      );
+    }) &&
+    new Set(c.scopes.map((s: DashboardScope) => s.machinePk)).size === c.scopes.length
+  );
+}
+
+async function dashboardKey(secret: string) {
+  const bytes = await keyedDigest(secret, "alphaping/v1/dashboard-ticket", []);
+  return crypto.subtle.importKey("raw", new Uint8Array(bytes), "AES-GCM", false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+export async function sealDashboardTicket(
+  input: Omit<DashboardClaims, "issuedAt" | "expiresAt">,
+  secret: string,
+  now = Date.now(),
+) {
+  const claims = { ...input, issuedAt: now, expiresAt: now + 300_000 };
+  if (!validDashboardClaims(claims, now)) throw new Error("invalid_dashboard_scope");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    await dashboardKey(secret),
+    encoder.encode(JSON.stringify(claims)),
+  );
+  return {
+    ticket: encodeBase64Url(iv) + "." + encodeBase64Url(new Uint8Array(ciphertext)),
+    expiresAt: claims.expiresAt,
+  };
+}
+
+export async function openDashboardTicket(
+  ticket: string,
+  secret: string,
+  now = Date.now(),
+): Promise<DashboardClaims> {
+  const [nonce, body, extra] = ticket.split(".");
+  if (!nonce || !body || extra !== undefined || ticket.length > 4096)
+    throw new Error("invalid_dashboard_ticket");
+  const iv = new Uint8Array(decodeBase64Url(nonce, 12));
+  if (iv.length !== 12) throw new Error("invalid_dashboard_ticket");
+  const data = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    await dashboardKey(secret),
+    new Uint8Array(decodeBase64Url(body)),
+  );
+  const claims: unknown = JSON.parse(new TextDecoder().decode(data));
+  if (!validDashboardClaims(claims, now)) throw new Error("invalid_dashboard_ticket");
+  return claims;
+}
