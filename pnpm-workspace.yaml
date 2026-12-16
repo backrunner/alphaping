@@ -9,6 +9,7 @@ allowBuilds:
   workerd: true
 
 overrides:
+  "semver@>=7 <7.8.6": 7.8.6
   "cookie@<0.7.0": 0.7.2
   "cross-spawn@>=7.0.0 <7.1.2": 7.1.2
   "minimatch@>=7 <11.0.13": 11.0.13
