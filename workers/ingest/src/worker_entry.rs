@@ -44,6 +44,7 @@ struct AgentKeyRow {
     sampling_interval_seconds: f64,
     offline_after_seconds: f64,
     maintenance_until: Option<f64>,
+    resource_alerts: f64,
     wrapped_data_key: Vec<u8>,
     nonce_prefix: Vec<u8>,
     valid_from: f64,
@@ -736,6 +737,13 @@ async fn load_agent_key(
                 a.applied_config_revision, a.last_seen_at, a.agent_version, m.desired_config_revision,
                 m.sampling_interval_seconds, m.offline_after_seconds,
                 m.maintenance_until,
+                EXISTS (
+                  SELECT 1 FROM notification_rules r
+                  JOIN notification_channels c ON c.id = r.channel_id AND c.workspace_id = r.workspace_id
+                  WHERE r.workspace_id = m.workspace_id AND r.resource_type = 'machine'
+                    AND r.resource_id = m.id AND r.dimension = 'resource'
+                    AND r.enabled = 1 AND c.enabled = 1
+                ) AS resource_alerts,
                 k.wrapped_data_key, k.nonce_prefix,
                 k.valid_from, k.valid_until, a.auth_cooldown_until,
                 m.container_catalog_digest
@@ -1079,6 +1087,7 @@ fn state_transition_statement(
     report: &MachineReport,
     state: MachineHealthState,
     offline_after_seconds: u64,
+    resource_alerts: bool,
     now: i64,
 ) -> Result<worker::D1PreparedStatement, IngestError> {
     let latest = report.samples.last().ok_or(IngestError::BadRequest)?;
@@ -1102,7 +1111,8 @@ fn state_transition_statement(
                          THEN 'agent_report_received' ELSE ?4 END
              FROM machine_latest
              WHERE workspace_pk = ?5 AND machine_pk = ?6 AND state != ?3
-               AND observed_at <= ?1 AND ?1 >= ?7",
+               AND observed_at <= ?1 AND ?1 >= ?7
+               AND NOT (?8 = 0 AND state IN ('degraded', 'down') AND ?3 = 'healthy')",
         )
         .bind(&[
             number(latest.observed_at_ms),
@@ -1112,6 +1122,7 @@ fn state_transition_statement(
             unsigned(report.workspace_pk),
             unsigned(report.machine_pk),
             number(live_cutoff),
+            unsigned(u64::from(resource_alerts)),
         ])?)
 }
 
@@ -1301,7 +1312,8 @@ async fn durable_ack(
     let maintenance = agent_key
         .maintenance_until
         .is_some_and(|until| until as i64 > now);
-    let machine_state = machine_health_state(latest_sample, maintenance);
+    let resource_alerts = agent_key.resource_alerts == 1.0;
+    let machine_state = machine_health_state(latest_sample, maintenance, resource_alerts);
     let previous_container_inventory = if !duplicate && report.container_inventory.is_some() {
         telemetry_db
             .prepare(
@@ -1335,6 +1347,7 @@ async fn durable_ack(
             report,
             machine_state,
             agent_key.offline_after_seconds.max(0.0) as u64,
+            resource_alerts,
             now,
         )?);
         statements.push(latest_statement(

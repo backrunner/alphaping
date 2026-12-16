@@ -80,9 +80,16 @@ fn usage_permille(used: u64, total: u64) -> u64 {
     used.saturating_mul(1_000) / total
 }
 
-pub fn machine_health_state(sample: &MetricSample, maintenance: bool) -> MachineHealthState {
+pub fn machine_health_state(
+    sample: &MetricSample,
+    maintenance: bool,
+    resource_alerts: bool,
+) -> MachineHealthState {
     if maintenance {
         return MachineHealthState::Maintenance;
+    }
+    if !resource_alerts {
+        return MachineHealthState::Healthy;
     }
     let memory = usage_permille(sample.memory_used_bytes, sample.memory_total_bytes);
     let storage = usage_permille(sample.storage_used_bytes, sample.storage_total_bytes);
@@ -577,6 +584,30 @@ mod tests {
     }
 
     #[test]
+    fn resource_usage_alone_does_not_trigger_alerts() {
+        let sample = MetricSample {
+            cpu_permille: 1000,
+            memory_used_bytes: 100,
+            memory_total_bytes: 100,
+            storage_used_bytes: 100,
+            storage_total_bytes: 100,
+            ..MetricSample::default()
+        };
+        assert_eq!(
+            machine_health_state(&sample, false, false),
+            MachineHealthState::Healthy
+        );
+        assert_eq!(
+            machine_health_state(&sample, true, false),
+            MachineHealthState::Maintenance
+        );
+        assert_eq!(
+            machine_health_state(&sample, false, true),
+            MachineHealthState::Down
+        );
+    }
+
+    #[test]
     fn machine_thresholds_apply_down_before_degraded_and_maintenance_first() {
         let sample = MetricSample {
             cpu_permille: 799,
@@ -587,7 +618,7 @@ mod tests {
             ..MetricSample::default()
         };
         assert_eq!(
-            machine_health_state(&sample, false),
+            machine_health_state(&sample, false, true),
             MachineHealthState::Healthy
         );
         assert_eq!(
@@ -596,7 +627,8 @@ mod tests {
                     cpu_permille: 800,
                     ..sample
                 },
-                false
+                false,
+                true
             ),
             MachineHealthState::Degraded
         );
@@ -606,12 +638,13 @@ mod tests {
                     memory_used_bytes: 950,
                     ..sample
                 },
-                false
+                false,
+                true
             ),
             MachineHealthState::Down
         );
         assert_eq!(
-            machine_health_state(&sample, true),
+            machine_health_state(&sample, true, true),
             MachineHealthState::Maintenance
         );
     }

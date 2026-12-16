@@ -202,6 +202,8 @@ Admin settings 的公开资源表使用 50 行 URL-backed keyset pagination，�
 
 服务状态并发收敛把原有事务外 `check_latest WHERE service_pk` 读取移动到 check latest 条件写之后的同一 D1 batch，并使用单次 `MAX(severity rank)` 扫描；event/service 后续只按现有复合主键点查。它不新增服务集合扫描、Worker request、稳态 service latest/event write 或热表二级索引，因此上述 rows-read/write 基线不变。
 
+资源告警开关随 Agent key 查询读取，复用 notification_rules_resource_idx 对工作区、机器、维度和 enabled 的等值查找。无规则时只查索引，匹配后按 channel 主键确认并在首个启用渠道停止，不增加请求、SQL 往返或稳态写入。按每分钟一次报告、30 天估算，30/100/200/1000 台分别增加 129.6/432/864/4320 万次索引探测，渠道查找次数取决于候选规则数。这是查询操作数，实际计费 rows_read 需用 D1 metadata 核实。
+
 机器离线收敛复用 Checks Worker 现有每分钟 Cron，不增加 Worker request。每台每分钟最多读取一条 CONTROL_DB 配置和一条 TELEMETRY_DB latest；100 台增加 8.64m rows read/月。按 100+100 的 dashboard、scheduler、中央 revision fence、Agent path、liveness 和 5m reserve，非公开页控制面（含通知）合计约 72.81m rows read/月；加入一个持续活跃 edge location 的公开状态页后为 3.282b，占 Paid included reads 的 13.13%。离线/恢复只在状态转换时写 latest/event，低频写入由 25% margin 覆盖。
 
 `service_state_sync_jobs` 复用 Checks Worker 的既有每分钟 Cron，不增加 Worker request。每次 check target/policy/delete/maintenance mutation 写一个按 check 或 service 合并的 CONTROL_DB job，并在 15 分钟保护窗内重复重放；扫描和处理每轮上限 50，每次尝试在同一行更新 `next_attempt_at,last_attempted_at` 以轮转积压。长维护窗口在保护窗成功收敛后休眠到结束时间，不产生窗口全程的每分钟写入。该负载只随人工配置 mutation 产生，不随 report/check 周期增长，因此不进入稳态账本，由 25% 配置/重试 margin 覆盖。

@@ -457,6 +457,15 @@ try {
   ) {
     throw new Error("durable backfill changed the current config, heartbeat, or container catalog");
   }
+  const [unrouted] = query(
+    "TELEMETRY_DB",
+    `SELECT state, cpu_permille,
+       (SELECT COUNT(*) FROM state_events WHERE reason_code = 'resource_threshold') AS alerts
+     FROM machine_latest WHERE machine_pk = 1`,
+  );
+  if (unrouted?.state !== "healthy" || unrouted.cpu_permille !== 980 || unrouted.alerts !== 0) {
+    throw new Error("unconfigured CPU threshold changed machine health or emitted an alert");
+  }
   const commandNow = Date.now();
   run(
     pnpm,
@@ -472,7 +481,15 @@ try {
       "--persist-to",
       persistTo,
       "--command",
-      `INSERT INTO agent_commands
+      `INSERT INTO notification_channels
+        (id, workspace_id, name, provider, config_ciphertext, config_nonce, created_by, created_at, updated_at)
+       VALUES ('channel', '${workspaceId}', 'E2E', 'discord', X'00', zeroblob(12),
+               '${userId}', ${commandNow}, ${commandNow});
+       INSERT INTO notification_rules
+        (id, workspace_id, resource_type, resource_id, dimension, channel_id, created_by, created_at, updated_at)
+       VALUES ('rule', '${workspaceId}', 'machine', '${machineId}', 'resource', 'channel',
+               '${userId}', ${commandNow}, ${commandNow});
+       INSERT INTO agent_commands
         (id, workspace_id, agent_id, type, payload_json, state, not_before, expires_at,
          attempt_limit, payload_schema_version, created_by, created_at)
        SELECT '${commandId}', '${workspaceId}', id, 'check_update', '{"bypassRollout":true}',
