@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
   import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { page } from "$app/state";
   import ResourceSearch from "#lib/components/admin/resource-search.svelte";
@@ -53,6 +54,23 @@
     endpointHost: "Endpoint",
     group: "Group",
   };
+
+  $effect(() =>
+    registerTools([
+      snapshot(
+        "alphaping_notifications",
+        "Read channel availability and routing counts in this resource group.",
+        () => ({
+          channels: channels.map(({ name, provider, enabled }) => ({ name, provider, enabled })),
+          routes: rules.length,
+          activeRoutes: rules.filter(
+            (rule) => rule.enabled && active.some((channel) => channel.id === rule.channelId),
+          ).length,
+          moreGroups: !!pagination.nextCursor,
+        }),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>Notifications · AlphaPing</title></svelte:head>

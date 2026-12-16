@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickerTools } from "#lib/webmcp/navigation.ts";
   import { page } from "$app/state";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import {
@@ -48,6 +49,17 @@
       .join("")
       .toUpperCase();
   }
+
+  $effect(() => {
+    if (!creating && !restoring) {
+      return pickerTools(() => ({
+        active,
+        currentPage: list.page,
+        pageCount: list.pages,
+        add: data.add === "machine" || data.add === "service" ? data.add : null,
+      }));
+    }
+  });
 </script>
 
 <svelte:head><title>{creating ? "New workspace" : "Workspaces"} · AlphaPing</title></svelte:head>

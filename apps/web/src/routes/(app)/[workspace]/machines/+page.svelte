@@ -2,6 +2,7 @@
   import LiveLabel from "#lib/components/dashboard/live-label.svelte";
   import { useDashboard } from "#lib/state/dashboard.svelte.ts";
   import SearchField from "#lib/components/ui/search-field.svelte";
+  import { listTools } from "#lib/webmcp/navigation.ts";
   import { page } from "$app/state";
   import { billingDayMs, isoDay } from "@alphaping/contracts";
   import {
@@ -146,6 +147,15 @@
   );
   const visibleMachines = $derived(
     filteredMachines.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+  );
+
+  $effect(() =>
+    listTools("machines", () => ({
+      items: visibleMachines,
+      currentPage,
+      pageCount,
+      pagination: data.pagination,
+    })),
   );
 </script>
 

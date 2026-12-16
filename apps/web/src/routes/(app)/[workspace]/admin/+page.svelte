@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { monitorDraft } from "#lib/webmcp/draft.ts";
   import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { page } from "$app/state";
   import { ArrowRight, Terminal, Server, Activity } from "@lucide/svelte";
@@ -75,7 +76,13 @@
           </a>
         </nav>
         <div hidden={service}>
-          <form method="POST" action="?/machine" use:saveForm class="editor">
+          <form
+            method="POST"
+            action="?/machine"
+            use:monitorDraft={service ? null : "machine"}
+            use:saveForm
+            class="editor"
+          >
             <MachineFields defaultInterval={data.defaultSamplingIntervalSeconds} />
             <Disclosure variant="group">
               {#snippet label()}Billing and traffic (optional){/snippet}
@@ -94,6 +101,7 @@
         </div>
         <div hidden={!service} id="service-monitor">
           <ServiceMonitorForm
+            active={service}
             agents={data.agents}
             agentPagination={data.agentPagination}
             result={form}

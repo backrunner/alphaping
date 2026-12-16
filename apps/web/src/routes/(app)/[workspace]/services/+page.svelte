@@ -1,5 +1,6 @@
 <script lang="ts">
   import SearchField from "#lib/components/ui/search-field.svelte";
+  import { listTools } from "#lib/webmcp/navigation.ts";
   import { page } from "$app/state";
   import { ChevronLeft, ChevronRight, Plus, Search, SquareActivity } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
@@ -70,6 +71,8 @@
   const visibleServices = $derived(
     filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize),
   );
+
+  $effect(() => listTools("services", () => ({ items: visibleServices, currentPage, pageCount })));
 </script>
 
 <svelte:head><title>Services · {data.workspace.name}</title></svelte:head>

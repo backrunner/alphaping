@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
+  import { incidentStatus } from "#lib/webmcp/snapshots.ts";
   import { page } from "$app/state";
   import { Bell, Megaphone, Plus } from "@lucide/svelte";
 
@@ -39,6 +41,16 @@
     announcementFormOpen = !showCreateAnnouncement;
     if (announcementFormOpen) incidentFormOpen = false;
   }
+
+  $effect(() =>
+    registerTools([
+      snapshot(
+        "alphaping_incidents",
+        "Read visible recent incidents and impacted services. Timestamps are epoch ms.",
+        () => incidentStatus(visibleIncidents),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>Incidents · {data.workspace.name}</title></svelte:head>

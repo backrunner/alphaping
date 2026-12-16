@@ -1,5 +1,7 @@
 <script lang="ts">
   import MachineName from "#lib/components/machines/machine-name.svelte";
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
+  import { machineStatus } from "#lib/webmcp/snapshots.ts";
   import { ArrowLeft } from "@lucide/svelte";
   import { Tabs } from "bits-ui";
   import type { LiveViewerSnapshot } from "@alphaping/contracts";
@@ -71,6 +73,16 @@
     if (latest.id !== data.machine.id) return;
     currentLatest = mergeMachineDurableFallback(currentLatest, latest);
   }
+
+  $effect(() =>
+    registerTools([
+      snapshot(
+        "alphaping_machine_status",
+        "Read the displayed machine metrics. Check observedAt (epoch ms) for freshness.",
+        () => machineStatus(currentLatest),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>{data.machine.name} · {data.workspace.name}</title></svelte:head>

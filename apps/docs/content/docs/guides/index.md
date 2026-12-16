@@ -9,6 +9,7 @@ order: 2
 - [机器与容器](/docs/guides/machines)：阅读资源指标、机器状态和容器运行情况。
 - [服务检查](/docs/guides/services)：选择 HTTP、TCP 或 ICMP，配置执行器和确认窗口。
 - [告警通知](/docs/guides/notifications)：配置通知渠道与路由规则，及时获知故障与恢复。
+- [用 WebMCP 操作控制台](/docs/guides/webmcp)：通过浏览器助手排查故障、预填监控表单。
 
 ## 分享与协作
 

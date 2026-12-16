@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { monitorDraft } from "#lib/webmcp/draft.ts";
   import { Globe2, RadioTower, Server, ShieldCheck } from "@lucide/svelte";
 
   import ServiceRequestFields from "#lib/components/admin/service-request-fields.svelte";
@@ -8,10 +9,12 @@
 
   import { saveForm } from "#lib/components/ui/save-form.ts";
   let {
+    active,
     agents,
     agentPagination,
     result,
   }: {
+    active: boolean;
     agents: readonly { id: string; name: string }[];
     agentPagination: { page: number; hasPrevious: boolean; hasNext: boolean };
     result: { kind?: string; message?: string; created?: boolean; serviceId?: string } | null;
@@ -31,7 +34,13 @@
   }
 </script>
 
-<form method="POST" action="?/service" class="editor" use:saveForm>
+<form
+  method="POST"
+  action="?/service"
+  class="editor"
+  use:monitorDraft={active && kind === "http" && executor === "cloudflare" ? "service" : null}
+  use:saveForm
+>
   <h2>Service details</h2>
   <div class="segments" role="group" aria-label="Check type">
     <button type="button" aria-pressed={kind === "http"} onclick={() => selectKind("http")}>

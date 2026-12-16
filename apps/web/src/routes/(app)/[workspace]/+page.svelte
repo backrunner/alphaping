@@ -2,6 +2,8 @@
   import { dashboardSummary } from "#lib/state/dashboard-live.ts";
   import LiveLabel from "#lib/components/dashboard/live-label.svelte";
   import { useDashboard } from "#lib/state/dashboard.svelte.ts";
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
+  import { overview } from "#lib/webmcp/snapshots.ts";
   import { Boxes, Plus } from "@lucide/svelte";
 
   import Metric from "#lib/components/dashboard/metric.svelte";
@@ -14,6 +16,14 @@
   let { data } = $props();
   const live = useDashboard(() => data.workspace.slug, "member");
   const summary = $derived(dashboardSummary(data, live.read));
+
+  $effect(() =>
+    registerTools([
+      snapshot("alphaping_overview", "Read the dashboard summary for accessible resources.", () =>
+        overview(data),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>{data.workspace.name} · AlphaPing</title></svelte:head>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import SearchField from "#lib/components/ui/search-field.svelte";
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
   import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { ChevronLeft, ChevronRight } from "@lucide/svelte";
   import Heading from "#lib/components/admin/page-heading.svelte";
@@ -19,6 +20,24 @@
     month: "short",
     year: "numeric",
   });
+
+  $effect(() =>
+    registerTools([
+      snapshot(
+        "alphaping_audit",
+        "Read visible audit actions and resource types on this page. Times are epoch ms.",
+        () => ({
+          page: data.audit.page,
+          pages: data.audit.pages,
+          entries: entries.map(({ action, createdAt, resourceType }) => ({
+            action,
+            createdAt,
+            resourceType,
+          })),
+        }),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>Audit log · AlphaPing</title></svelte:head>

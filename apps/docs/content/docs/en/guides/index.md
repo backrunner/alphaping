@@ -9,6 +9,7 @@ order: 2
 - [Machines and containers](/docs/guides/machines): read resource metrics, machine state and container status.
 - [Service checks](/docs/guides/services): choose HTTP, TCP or ICMP, an executor and confirmation windows.
 - [Notifications](/docs/guides/notifications): configure alert channels and routing rules for outages and recoveries.
+- [Use WebMCP in the console](/docs/guides/webmcp) to investigate outages and prepare monitors with a browser assistant.
 
 ## Sharing and collaboration
 

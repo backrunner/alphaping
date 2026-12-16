@@ -1,5 +1,7 @@
 <script lang="ts">
   import { validity } from "#lib/components/ui/validity.ts";
+  import { registerTools, snapshot } from "#lib/webmcp/registry.ts";
+  import { serviceStatus } from "#lib/webmcp/snapshots.ts";
   import {
     ArrowLeft,
     CalendarClock,
@@ -27,6 +29,16 @@
     const target = data.service.maintenanceUntil;
     maintenanceUntil = formatLocalDateTimeInput(target);
   });
+
+  $effect(() =>
+    registerTools([
+      snapshot(
+        "alphaping_service_status",
+        "Read service health and checks on the current page. Timestamps are epoch ms.",
+        () => serviceStatus(data),
+      ),
+    ]),
+  );
 </script>
 
 <svelte:head><title>{data.service.name} · {data.workspace.name}</title></svelte:head>
