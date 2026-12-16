@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LiveLabel from "#lib/components/dashboard/live-label.svelte";
+  import { useDashboard } from "#lib/state/dashboard.svelte.ts";
   import { page } from "$app/state";
   import { billingDayMs, isoDay } from "@alphaping/contracts";
   import {
@@ -18,6 +20,7 @@
   import SelectField from "#lib/components/ui/select/select.svelte";
 
   let { data } = $props();
+  const live = useDashboard(() => data.workspace.slug, "member");
   const pageSize = 60;
   let filtersOpen = $state(false);
   const statusOptions = ["all", "online", "impaired", "offline", "unknown"] as const;
@@ -150,7 +153,7 @@
 <main class="machines-page">
   <header class="page-header">
     <div>
-      <h1>Machines</h1>
+      <h1>Machines <LiveLabel active={live.live} /></h1>
       <p>
         {data.machines.length}
         {grouped ? "in this group" : queryValue ? "matching machines" : "monitored resources"}

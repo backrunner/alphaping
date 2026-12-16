@@ -21,6 +21,11 @@ const DASHBOARD_SESSIONS = 5;
 const DASHBOARD_HOURS_PER_DAY = 8;
 const DAYS_PER_MONTH = 30;
 const VIEWER_REFRESH_SECONDS = 290;
+const OVERVIEW_SESSIONS = 2; // one public + one authenticated viewer
+const OVERVIEW_TOPIC_LIMIT = 12;
+const ACTIVE_SECONDS = DASHBOARD_HOURS_PER_DAY * DAYS_PER_MONTH * 3600;
+const OVERVIEW_REFRESHES = (OVERVIEW_SESSIONS * ACTIVE_SECONDS) / 60;
+const INCLUDED_CPU_MS = 30_000_000;
 const PUBLIC_STATUS_CACHE_TTL_SECONDS = 30;
 const PUBLIC_STATUS_MAX_SERVICE_PAGES = 8;
 const PUBLIC_STATUS_SERVICE_PAGE_SIZE = 25;
@@ -81,14 +86,23 @@ function reportBytesForContainers(containersPerMachine) {
 }
 
 function liveRequests(machines) {
-  const visibleTopics = Math.min(machines, DASHBOARD_SESSIONS);
+  // Existing detail sessions plus two disjoint sets of overview machines.
+  // An overlapping topic only incurs one Agent frame per interval.
+  const visibleTopics = Math.min(
+    machines,
+    DASHBOARD_SESSIONS + OVERVIEW_SESSIONS * OVERVIEW_TOPIC_LIMIT,
+  );
+  const viewers = machines > 0 ? DASHBOARD_SESSIONS + OVERVIEW_SESSIONS : 0;
   const agentConnections = machines * (MONTH_MINUTES / 10);
-  const visibleSeconds = visibleTopics * DASHBOARD_HOURS_PER_DAY * DAYS_PER_MONTH * 3_600;
+  const visibleSeconds = viewers * ACTIVE_SECONDS;
   const viewerConnections = Math.ceil(visibleSeconds / VIEWER_REFRESH_SECONDS);
   const agentFrames = visibleTopics * DASHBOARD_HOURS_PER_DAY * DAYS_PER_MONTH * (3_600 / 10);
-  const demandRefreshes =
-    visibleTopics * DASHBOARD_HOURS_PER_DAY * DAYS_PER_MONTH * (3_600 / 15) + viewerConnections;
+  const demandRefreshes = visibleSeconds / 15 + viewerConnections;
   return {
+    visibleTopics,
+    viewerConnections,
+    // Upper bound for a single workspace DO kept awake for the entire visible window.
+    visibleDurationGbSeconds: viewers ? ACTIVE_SECONDS * 0.125 : 0,
     workerRequests: agentConnections + viewerConnections * 2,
     durableObjectRequests:
       agentConnections + viewerConnections + Math.ceil((agentFrames + demandRefreshes) / 20),
@@ -198,7 +212,15 @@ export function estimateScale(
     publicStatusActiveEdgeLocations,
     publicStatusRefreshesPerWindow,
   );
+  const live = liveRequests(machines);
+  // Allow four scope/permission reads per machine, plus membership. Count the
+  // authenticated summary and 30 timeline buckets per preview. Public
+  // revalidations share the already modeled per-edge projection windows.
+  const overviewReads =
+    live.viewerConnections * (4 * OVERVIEW_TOPIC_LIMIT + 2) +
+    (OVERVIEW_REFRESHES / 2) * (4 * machines + 6 * checks + 30 * Math.min(10, checks) + 500);
   const controlPlaneReads =
+    overviewReads +
     DASHBOARD_REQUESTS * (machines + checks) +
     checks * MONTH_MINUTES * 2 +
     machines * MONTH_MINUTES * 5 +
@@ -210,14 +232,21 @@ export function estimateScale(
     MACHINE_NON_RAW_STORAGE_GB +
     (REPORTS_PER_MACHINE_7D * reportBytesForContainers(containersPerMachine)) / 1_000_000_000;
   const storageGb = machines * machineStorageGb + checks * 0.0116 + 0.5;
-  const live = liveRequests(machines);
   const workersRequests =
+    HOURLY_RUNS +
+    OVERVIEW_REFRESHES +
     machines * MONTH_MINUTES +
     MONTH_MINUTES +
     DASHBOARD_REQUESTS +
     live.workerRequests +
     publicStatus.workerRequests +
     notifications.workerRequests;
+  // Conservative CPU envelope from the cost baseline, including non-ingest traffic.
+  const cpuMs =
+    machines * MONTH_MINUTES * 10 +
+    checks * MONTH_MINUTES * 2 +
+    (workersRequests - machines * MONTH_MINUTES) * 3;
+  const cpuOverage = (Math.max(0, cpuMs - INCLUDED_CPU_MS) / 1_000_000) * 0.02;
   const d1WriteOverage =
     (Math.max(0, budgetedWrites - D1_INCLUDED_WRITES) / 1_000_000) * D1_WRITE_PRICE_PER_MILLION;
   const d1ReadOverage =
@@ -234,6 +263,11 @@ export function estimateScale(
     checks,
     containersPerMachine,
     catalogWrites,
+    cpuMs,
+    cpuOverage,
+    overviewReads,
+    visibleTopics: live.visibleTopics,
+    visibleDurationGbSeconds: live.visibleDurationGbSeconds,
     checkSchedulerCursorWrites: CHECK_SCHEDULER_CURSOR_WRITES,
     fixedRetentionWrites: FIXED_RETENTION_WRITES,
     r2ClassAOperations: R2_ARTIFACT_LIST_OPERATIONS,
@@ -293,11 +327,14 @@ console.table(
     requests: millions(scale.workersRequests),
     liveDoRequests: millions(scale.durableObjectRequests),
     r2ClassA: millions(scale.r2ClassAOperations),
-    overage: `$${scale.platformOverage.toFixed(2)}`,
+    cpuMs: millions(scale.cpuMs),
+    monthlyPaid: `$${(5 + scale.platformOverage + scale.cpuOverage).toFixed(2)}`,
   })),
 );
 
 const baseline = estimateScale(100, 100);
+if (baseline.visibleTopics !== 29 || baseline.visibleDurationGbSeconds > 400_000)
+  throw new Error("live duration or fanout drift");
 if (
   baseline.budgetedWrites > D1_INCLUDED_WRITES ||
   baseline.modeledReads > D1_INCLUDED_READS ||
@@ -305,18 +342,18 @@ if (
 ) {
   throw new Error("100 machines + 100 checks no longer fit the Cloudflare Paid baseline");
 }
-if (baseline.workersRequests !== 5_703_394 || baseline.durableObjectRequests !== 483_642) {
+if (baseline.workersRequests !== 5_744_832 || baseline.durableObjectRequests !== 599_339) {
   throw new Error(
     `live request ledger drifted: ${baseline.workersRequests} Worker / ${baseline.durableObjectRequests} DO requests`,
   );
 }
 if (
-  baseline.controlPlaneReads !== 72_811_200 ||
+  baseline.controlPlaneReads !== 99_774_000 ||
   baseline.publicStatusRouteCacheKeys !== 4 ||
   baseline.publicStatusRowsPerRefreshWindow !== 37_144 ||
   baseline.publicStatusLiveProjections !== 345_600 ||
   baseline.publicStatusReadRows !== 3_209_241_600 ||
-  baseline.modeledReads !== 3_282_052_800
+  baseline.modeledReads !== 3_309_015_600
 ) {
   throw new Error(`D1 read ledger drifted: ${baseline.modeledReads}`);
 }
@@ -335,7 +372,7 @@ const regionalPublicStatus = estimateScale(100, 100, {
 });
 if (
   regionalPublicStatus.publicStatusReadRows !== 16_046_208_000 ||
-  regionalPublicStatus.workersRequests !== 8_468_194 ||
+  regionalPublicStatus.workersRequests !== 8_509_632 ||
   regionalPublicStatus.platformOverage !== 0
 ) {
   throw new Error("regional public status cost ledger drifted");
@@ -346,7 +383,7 @@ const publicStatusRefreshBurst = estimateScale(100, 100, {
 if (
   publicStatusRefreshBurst.publicStatusReadRows !== 6_418_483_200 ||
   publicStatusRefreshBurst.publicStatusWorkerRequests !== 1_382_400 ||
-  publicStatusRefreshBurst.modeledReads !== 6_491_294_400
+  publicStatusRefreshBurst.modeledReads !== 6_518_257_200
 ) {
   throw new Error("public status refresh burst ledger drifted");
 }

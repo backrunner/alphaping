@@ -1,30 +1,10 @@
+import { liveOrigin } from "#lib/server/dashboard-ticket.ts";
 import { env } from "cloudflare:workers";
 import { signViewerLiveTicket } from "@alphaping/contracts";
 import { loadAuthorizedMachineScope, MachineNotFoundError } from "@alphaping/db";
 import { json } from "@sveltejs/kit";
 
 import type { RequestHandler } from "./$types";
-
-function liveOrigin(value: string): string | null {
-  if (value.length > 256) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return null;
-  }
-  if (
-    parsed.protocol !== "wss:" ||
-    parsed.username !== "" ||
-    parsed.password !== "" ||
-    parsed.pathname !== "/" ||
-    parsed.search !== "" ||
-    parsed.hash !== ""
-  ) {
-    return null;
-  }
-  return `${parsed.protocol}//${parsed.host}`;
-}
 
 export const GET: RequestHandler = async ({ locals, params }) => {
   if (!locals.session || !env.CONTROL_DB) return json({ message: "Not found" }, { status: 404 });

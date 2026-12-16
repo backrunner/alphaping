@@ -1631,6 +1631,28 @@ export async function runWebManagementE2e({
     headers: { cookie: memberCookie },
   });
   assertResponse(response, 404, "ungranted member machine API");
+  async function verifyBatchTicket(path, cookie, ids, status) {
+    const result = await fetch(baseUrl + path + "/live-ticket", {
+      method: "POST",
+      headers: { origin: baseUrl, "content-type": "application/json", cookie },
+      body: JSON.stringify(ids),
+    });
+    assertResponse(result, status, "dashboard live ticket");
+    if (status !== 200) return;
+    const body = await result.json();
+    if (
+      !body.available ||
+      typeof body.ticket !== "string" ||
+      !body.url.endsWith("/v1/dashboard") ||
+      !result.headers.get("cache-control")?.includes("no-store") ||
+      JSON.stringify(body).includes(machine.id)
+    )
+      throw new Error("dashboard ticket is missing, cacheable or disclosed an internal ID");
+  }
+  await verifyBatchTicket("/operations", memberCookie, [machine.id], 404);
+  await verifyBatchTicket("/operations", adminCookie, [machine.id], 200);
+  await verifyBatchTicket("/operations", adminCookie, [machine.id, "missing"], 404);
+  await verifyBatchTicket("/operations", "", [machine.id], 404);
   response = await fetch(`${baseUrl}/operations/services/${service.id}`, {
     headers: { cookie: memberCookie },
   });
@@ -1696,6 +1718,7 @@ export async function runWebManagementE2e({
     headers: { cookie: memberCookie },
   });
   assertResponse(response, 200, "granted member machine API");
+  await verifyBatchTicket("/operations", memberCookie, [machine.id], 200);
   for (const path of ["", `/${machine.id}?tab=billing`, `/${machine.id}/latest`]) {
     const view = await fetch(`${baseUrl}/operations/machines${path}`, {
       headers: { cookie: memberCookie },
@@ -1794,6 +1817,7 @@ export async function runWebManagementE2e({
     { visibility: "public" },
     "dashboard publication",
   );
+  await verifyBatchTicket("/status/operations", "", [machine.public_slug], 404);
   const emptyMachines = await fetch(`${baseUrl}/status/operations/machines`);
   assertResponse(emptyMachines, 200, "public dashboard before publishing machines");
   const emptyMachinesPage = await emptyMachines.text();
@@ -1867,6 +1891,36 @@ export async function runWebManagementE2e({
       if (text.includes(marker)) throw new Error(`guest response exposed fixture ${marker}`);
     }
   }
+  const discovery = (path) => fetchDomain(baseUrl, path, "status.example.test");
+  assertResponse(await discovery("/sitemap.xml"), 404, "default sitemap isolation");
+  if ((await discovery("/robots.txt")).body.includes("Sitemap:"))
+    throw new Error("indexing disabled but sitemap advertised");
+  const legacy = await fetchDomain(
+    baseUrl,
+    "/status/operations?servicePage=2",
+    "status.example.test",
+  );
+  assertResponse(legacy, 307, "status domain legacy overview");
+  if (legacy.headers.location !== "/?servicePage=2")
+    throw new Error("status domain lost its overview page");
+  await verifyBatchTicket("/status/operations", "", [machine.public_slug], 200);
+  await verifyBatchTicket("/status/operations", adminCookie, [machine.id], 404);
+  await verifyBatchTicket(
+    "/status/operations",
+    "",
+    [machine.public_slug, machine.public_slug],
+    404,
+  );
+  const machinePath = `/status/operations/machines/${machine.public_slug}`;
+  const servicePath = `/status/operations/services/${service.public_slug}`;
+  for (const path of ["/status/operations/machines", machinePath, servicePath]) {
+    const detail = await fetchDomain(baseUrl, path, "status.example.test");
+    assertResponse(detail, 200, "status domain subpage");
+    assertGuestProjection(detail.body);
+    if (!detail.body.includes('href="/"') || detail.body.includes('href="/status/operations"')) {
+      throw new Error("public navigation lost its domain root");
+    }
+  }
   let domainResponse = await fetchDomain(baseUrl, "/", "status.example.test");
   assertGuestProjection(domainResponse.body);
   assertResponse(domainResponse, 200, "status domain root");
@@ -1916,6 +1970,12 @@ export async function runWebManagementE2e({
   }
   const publicPage = await response.text();
   assertGuestProjection(publicPage);
+  if (
+    response.headers.get("x-robots-tag") !== "noindex" ||
+    !publicPage.includes('name="robots" content="noindex"')
+  ) {
+    throw new Error("public indexing must be off for existing dashboards");
+  }
   if (!publicPage.includes(`/status/operations/services/${service.public_slug}`))
     throw new Error("opaque service link missing");
   for (const expected of [
@@ -1957,6 +2017,18 @@ export async function runWebManagementE2e({
   assertResponse(response, 200, "public machine detail from dashboard");
   const publicMachineDetail = await response.text();
   assertGuestProjection(publicMachineDetail);
+  if (
+    !publicMachineDetail.includes("Resource usage") ||
+    !publicMachineDetail.includes('href="/status/operations"')
+  ) {
+    throw new Error("machine metrics or default overview link missing");
+  }
+  if (
+    publicPage.includes("cpuAveragePermille") ||
+    publicMachineDashboard.includes("cpuAveragePermille")
+  ) {
+    throw new Error("machine history leaked into a collection");
+  }
   for (const html of [publicPage, publicMachineDashboard, publicMachineDetail]) {
     if (/cpuSteal|balloonBytes|virtioBalloon|Host contention/i.test(html)) {
       throw new Error("public status exposed private host diagnostics");
@@ -2040,6 +2112,31 @@ export async function runWebManagementE2e({
   ) {
     throw new Error("clearing an empty machine search must preserve its sort order");
   }
+  const settings = {
+    title: "Operations",
+    description: "Monitor health",
+    palette: "iris",
+    mode: "system",
+    density: "comfortable",
+    indexing: "overview",
+  };
+  const appearancePath = "/operations/admin/appearance";
+  await submitAction(baseUrl, appearancePath, memberCookie, settings, "member indexing change", {
+    type: "failure",
+    actionStatus: 404,
+  });
+  await submitAction(
+    baseUrl,
+    appearancePath,
+    adminCookie,
+    { ...settings, indexing: "invalid" },
+    "invalid indexing scope",
+    { type: "failure", actionStatus: 400 },
+  );
+  await submitAction(baseUrl, appearancePath, adminCookie, settings, "index public overview");
+  const overviewOnly = await fetch(baseUrl + machinePath);
+  if (overviewOnly.headers.get("x-robots-tag") !== "noindex")
+    throw new Error("overview setting indexed a machine");
   await new Promise((resolve) => setTimeout(resolve, PUBLIC_STATUS_FRESH_CACHE_WAIT_MS));
   for (const [binding, table] of [
     ["telemetry", "machine_latest"],
@@ -2070,6 +2167,102 @@ export async function runWebManagementE2e({
     } finally {
       await query(`ALTER TABLE ${table}_unavailable RENAME TO ${table}`);
     }
+  }
+
+  const overviewMap = await discovery("/sitemap.xml");
+  assertResponse(overviewMap, 200, "overview sitemap");
+  if (
+    !overviewMap.body.includes("<loc>http://status.example.test/</loc>") ||
+    overviewMap.body.includes("/status/")
+  )
+    throw new Error("overview sitemap contained resource links");
+  for (let request = 0; request < 2; request++) {
+    const home = await fetchDomain(baseUrl, "/", "status.example.test");
+    assertResponse(home, 200, "indexed custom overview");
+    if (
+      home.headers["x-robots-tag"] !== "index, follow" ||
+      !home.body.includes('name="robots" content="index, follow"') ||
+      !home.body.includes('rel="canonical" href="http://status.example.test/"') ||
+      !home.body.includes('property="og:description" content="Monitor health"') ||
+      home.body.match(/name="description"/g)?.length !== 1
+    ) {
+      throw new Error("custom domain metadata diverged on live or cached HTML");
+    }
+  }
+  await submitAction(
+    baseUrl,
+    appearancePath,
+    adminCookie,
+    { ...settings, indexing: "all" },
+    "index public details",
+  );
+  const publicMap = await discovery("/sitemap.xml");
+  assertGuestProjection(publicMap.body);
+  if (
+    !(await discovery("/robots.txt")).body.includes(
+      "Sitemap: http://status.example.test/sitemap.xml",
+    )
+  )
+    throw new Error("missing status sitemap declaration");
+  for (const path of [machinePath, servicePath, "/status/operations/machines"]) {
+    if (!publicMap.body.includes("<loc>http://status.example.test" + path + "</loc>"))
+      throw new Error("public sitemap omitted published page");
+    const indexed = await fetch(baseUrl + path);
+    const html = await indexed.text();
+    if (
+      indexed.headers.get("x-robots-tag") !== "index, follow" ||
+      !html.includes(`rel="canonical" href="${baseUrl}${path}"`)
+    ) {
+      throw new Error("indexed public resource metadata missing");
+    }
+    for (const suffix of ["/__data.json", "?q=192.0.2.10&token=only-for-tests"]) {
+      const variant = await fetch(baseUrl + path + suffix);
+      if (variant.headers.get("x-robots-tag") !== "noindex")
+        throw new Error("public data or filter variant was indexable");
+      assertGuestProjection(await variant.text());
+    }
+  }
+  // Both samples must be in closed buckets even if the test crosses a five-minute boundary.
+  await queryTelemetryDb(`UPDATE machine_rollups_5m SET bucket_start = ${machineBlockStart - 600_000}
+    WHERE machine_pk = ${machine.telemetry_pk} AND bucket_start = ${machineBlockStart};
+    INSERT INTO machine_rollups_5m
+     (machine_pk, workspace_pk, bucket_start, sample_count, cpu_avg_permille, cpu_max_permille,
+      memory_avg_bytes, storage_max_bytes, network_rx_bytes, network_tx_bytes, balloon_max_bytes)
+     VALUES (${machine.telemetry_pk},1,${machineBlockStart - 300_000},20,447,712,3512874,5226991,1029,2600,71899191)`);
+  const details = await fetch(baseUrl + machinePath + "?range=24h");
+  const trend = await details.text();
+  assertGuestProjection(trend);
+  if (trend.includes("71899191")) throw new Error("history exposed private diagnostics");
+  if (!trend.includes("43.2%") || !trend.includes("71.2%") || !trend.includes("3512874")) {
+    throw new Error("time series omitted expected public samples, mean or peak");
+  }
+  await queryControlDb(`UPDATE resource_public_policies SET projection_profile = 'summary'
+      WHERE resource_type = 'machine' AND resource_id = '${machine.id}'`);
+  const summary = await fetch(baseUrl + machinePath + "/__data.json?range=24h");
+  const summaryJson = await summary.text();
+  if (
+    !summaryJson.includes("Edge E2E") ||
+    summaryJson.includes("3512874") ||
+    summaryJson.includes("cpuAveragePermille")
+  ) {
+    throw new Error("summary machine returned detailed history");
+  }
+  await queryControlDb(
+    `UPDATE dashboard_resources SET public_override = 'deny' WHERE resource_type = 'machine' AND resource_id = '${machine.id}'`,
+  );
+  assertResponse(
+    await fetch(baseUrl + machinePath + "?range=7d"),
+    404,
+    "explicitly denied history",
+  );
+  await verifyBatchTicket("/status/operations", "", [machine.public_slug], 404);
+  const afterDeny = await discovery("/sitemap.xml?after=deny");
+  assertResponse(afterDeny, 200, "status sitemap after denial");
+  if (
+    afterDeny.body.includes(machine.public_slug) ||
+    !afterDeny.body.includes(service.public_slug)
+  ) {
+    throw new Error("status sitemap did not respect a dashboard resource denial");
   }
 
   await submitAction(

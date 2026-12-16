@@ -61,6 +61,7 @@ export function publicStatusAppearance(appearance: SiteAppearance): SiteAppearan
     title: publicStatusText(appearance.title),
     description: publicStatusText(appearance.description),
     logoUrl: publicLogo(appearance.logoUrl),
+    indexing: appearance.indexing,
     palette: appearance.palette,
     mode: appearance.mode,
     density: appearance.density,

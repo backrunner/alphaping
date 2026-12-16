@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { useDashboard } from "#lib/state/dashboard.svelte.ts";
+  import PublicHead from "#lib/components/status/public-head.svelte";
   import ProductAttribution from "#lib/components/layout/product-attribution.svelte";
   import { publicStatusText } from "@alphaping/contracts";
   import { tick } from "svelte";
@@ -8,16 +10,23 @@
   import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
 
+  import MachineLayout from "#lib/components/status/machine-layout.svelte";
   import PublicMachineCard from "#lib/components/status/public-machine-card.svelte";
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import PublicEmpty from "#lib/components/status/public-empty.svelte";
   import PublicMachineNoResults from "#lib/components/status/public-machine-no-results.svelte";
   import SelectField from "#lib/components/ui/select/select.svelte";
   import PublicTime from "#lib/components/status/public-time.svelte";
-  import { machineHasIssue } from "#lib/public-status-view.ts";
+  import {
+    machineHasIssue,
+    usageScore,
+    usageSorts,
+    PUBLIC_MACHINE_PAGE_SIZE,
+  } from "#lib/public-status-view.ts";
 
   let { data } = $props();
-  const pageSize = 60;
+  useDashboard(() => data.workspace.slug, "public");
+  const pageSize = PUBLIC_MACHINE_PAGE_SIZE;
   const statusFilters = [
     ["all", "All"],
     ["issues", "Issues"],
@@ -29,7 +38,12 @@
     ["unknown", "Unknown"],
   ] as const;
   const statusOptions = statusFilters.map(([value]) => value);
-  const sortOptions = ["priority", "name", "recent"] as const;
+  const sortOptions = [
+    "priority",
+    "name",
+    "recent",
+    ...usageSorts.map((item) => item.value),
+  ] as const;
   type StatusFilter = (typeof statusOptions)[number];
   type SortOption = (typeof sortOptions)[number];
 
@@ -84,6 +98,7 @@
     return matches.toSorted((left, right) => {
       if (sort === "name") return left.name.localeCompare(right.name);
       if (sort === "recent") return (right.observedAt ?? 0) - (left.observedAt ?? 0);
+      if (sort !== "priority") return usageScore(right, sort) - usageScore(left, sort);
       const priority = { down: 0, degraded: 1, offline: 2, unknown: 3, maintenance: 4, healthy: 5 };
       return priority[left.state] - priority[right.state] || left.name.localeCompare(right.name);
     });
@@ -110,14 +125,12 @@
   }
 </script>
 
-<svelte:head>
-  <title>Machines · {data.dashboard.appearance?.title || data.workspace.name} status</title>
-  <meta name="description" content={`Public machine overview for ${data.workspace.name}`} />
-</svelte:head>
+<PublicHead seo={data.seo} />
 
 <PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
   <main class:empty={!data.machines.length}>
     <PublicNavigation
+      home={data.home}
       workspace={data.workspace}
       title={data.dashboard.appearance?.title}
       logoUrl={data.dashboard.appearance?.logoUrl}
@@ -125,7 +138,7 @@
     {#if data.machines.length}
       <header class="page-header">
         <div>
-          <a class="back" href={`/status/${data.workspace.slug}`}>
+          <a class="back" href={data.home}>
             <ArrowLeft size={15} />Status overview
           </a>
           <div class="title-row">
@@ -168,18 +181,21 @@
               <Search size={16} aria-hidden="true" />
             </button>
           </div>
-          <SelectField
-            portal={false}
-            name="sort"
-            label="Sort machines"
-            value={sort}
-            options={[
-              { value: "priority", label: "Problems first" },
-              { value: "name", label: "Name" },
-              { value: "recent", label: "Last report" },
-            ]}
-            onvaluechange={submitFilters}
-          />
+          <div class="options">
+            <SelectField
+              portal={false}
+              name="sort"
+              label="Sort machines"
+              value={sort}
+              options={[
+                { value: "priority", label: "Problems first" },
+                { value: "name", label: "Name" },
+                { value: "recent", label: "Last report" },
+                ...usageSorts,
+              ]}
+              onvaluechange={submitFilters}
+            /><MachineLayout />
+          </div>
         </form>
         <span class="result-count">
           {#if pageCount > 1}{(currentPage - 1) * pageSize + 1}–{Math.min(
@@ -221,7 +237,7 @@
         title="No public machines yet"
         description="Machines will appear here once they’re published on this status page."
       >
-        <a class="overview" href={`/status/${data.workspace.slug}`}>
+        <a class="overview" href={data.home}>
           <ArrowLeft size={16} />Status overview
         </a>
       </PublicEmpty>
@@ -295,7 +311,7 @@
 
   h1 {
     margin: 0;
-    font-size: 34px;
+    font-size: 28px;
     line-height: 1.2;
     font-weight: 610;
   }
@@ -343,6 +359,12 @@
     align-items: center;
     gap: var(--space-2);
     --control-size: 40px;
+  }
+  .options {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: space-between;
   }
   .filters :global(.select-trigger) {
     width: auto;
@@ -471,7 +493,7 @@
       --control-size: 44px;
     }
   }
-  @media (max-width: 620px) {
+  @media (max-width: 740px) {
     .summary a {
       padding: 0 9px;
     }
@@ -502,6 +524,11 @@
   }
 
   :global([data-density="compact"]) .machine-grid {
-    gap: 12px;
+    gap: 10px;
+  }
+  @media (min-width: 800px) {
+    :global([data-density="compact"]) .machine-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

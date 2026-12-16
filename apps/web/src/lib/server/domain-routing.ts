@@ -93,8 +93,12 @@ export function domainRouteForRequest(serialized: string, hostname: string): Dom
   return normalized ? (cachedRoutes.get(normalized) ?? null) : null;
 }
 
+export function isStatusDiscoveryPath(route: DomainRoute | null, pathname: string): boolean {
+  return route?.kind === "status" && (pathname === "/robots.txt" || pathname === "/sitemap.xml");
+}
+
 export function domainRouteAllowsPath(route: DomainRoute, pathname: string): boolean {
-  if (route.kind === "admin") return true;
+  if (route.kind === "admin" || isStatusDiscoveryPath(route, pathname)) return true;
   if (pathname === "/" || pathname === "/__data.json" || pathname.startsWith("/_app/")) return true;
   const statusRoot = `/status/${encodeURIComponent(route.workspace)}`;
   return pathname === statusRoot || pathname.startsWith(`${statusRoot}/`);

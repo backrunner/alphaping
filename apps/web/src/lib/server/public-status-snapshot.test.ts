@@ -76,6 +76,21 @@ describe("public status snapshot", () => {
     });
   });
 
+  it("keeps validated totals across pages and drops invalid status counts", () => {
+    const empty = { healthy: 0, degraded: 0, down: 0, offline: 0, unknown: 0, maintenance: 0 };
+    const snapshot = buildPublicStatusSnapshot({ ...page, statusCounts: { ...empty } }, now);
+    expect(
+      parsePublicStatusSnapshot(JSON.stringify(snapshot), "operations", now)?.page.statusCounts,
+    ).toEqual(empty);
+    const invalid = {
+      ...snapshot,
+      page: { ...snapshot.page, statusCounts: { ...empty, healthy: 200 } },
+    };
+    expect(
+      parsePublicStatusSnapshot(JSON.stringify(invalid), "operations", now)?.page.statusCounts,
+    ).toBeUndefined();
+  });
+
   it("rejects previous versions and reapplies privacy rules to cached fields", () => {
     const snapshot = buildPublicStatusSnapshot(page, now);
     expect(
@@ -214,6 +229,7 @@ describe("public status snapshot", () => {
           logoUrl: "https://cdn.example.test/logo.svg",
           palette: "mint" as const,
           mode: "dark" as const,
+          indexing: "overview" as const,
           density: "compact" as const,
           css: "private-css",
           token: "private-theme-token",
@@ -231,6 +247,7 @@ describe("public status snapshot", () => {
       logoUrl: "https://cdn.example.test/logo.svg",
       palette: "mint",
       mode: "dark",
+      indexing: "overview",
       density: "compact",
     });
   });

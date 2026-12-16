@@ -1,3 +1,4 @@
+import { presentStatusPage } from "#lib/server/public-page.ts";
 import { env } from "cloudflare:workers";
 import {
   loadPublicMachineStatusPage,
@@ -12,7 +13,8 @@ import { listUserWorkspaces } from "#lib/server/workspace-lifecycle.ts";
 
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals, setHeaders, url }) => {
+export const load: PageServerLoad = async (event) => {
+  const { locals, url } = event;
   if (locals.domainRoute?.kind === "admin") {
     if (!locals.session) throw redirect(303, "/login?returnTo=%2F");
     throw redirect(303, `/${locals.domainRoute.workspace}`);
@@ -29,36 +31,31 @@ export const load: PageServerLoad = async ({ locals, setHeaders, url }) => {
         servicePageParam: url.searchParams.get("servicePage"),
         extraHeaders: { "x-alphaping-domain-route": route.kind },
       });
-      setHeaders(loaded.headers);
-      return { kind: "status" as const, page: loaded.page };
+      return {
+        kind: "status" as const,
+        page: presentStatusPage(loaded.page, event, loaded.headers),
+      };
     }
     try {
-      setHeaders({
-        "cache-control": "public, max-age=30, must-revalidate",
-        "x-alphaping-domain-route": route.kind,
-        "x-alphaping-status-source": "live",
-        "x-robots-tag": "noindex",
-      });
+      const headers = { "x-alphaping-domain-route": route.kind };
       if (route.kind === "machine") {
-        return {
-          kind: "machine" as const,
-          page: await loadPublicMachineStatusPage(
-            env.CONTROL_DB,
-            env.TELEMETRY_DB,
-            route.workspace,
-            route.resource,
-          ),
-        };
-      }
-      return {
-        kind: "service" as const,
-        page: await loadPublicServiceStatusPage(
+        const page = await loadPublicMachineStatusPage(
           env.CONTROL_DB,
           env.TELEMETRY_DB,
           route.workspace,
           route.resource,
-        ),
-      };
+          Date.now(),
+          url.searchParams.get("range"),
+        );
+        return { kind: "machine" as const, page: presentStatusPage(page, event, headers) };
+      }
+      const page = await loadPublicServiceStatusPage(
+        env.CONTROL_DB,
+        env.TELEMETRY_DB,
+        route.workspace,
+        route.resource,
+      );
+      return { kind: "service" as const, page: presentStatusPage(page, event, headers) };
     } catch (cause) {
       if (cause instanceof PublicStatusNotFoundError) throw error(404, "Status page not found");
       if (cause instanceof PublicStatusDataError) throw error(503, "Status data is unavailable");

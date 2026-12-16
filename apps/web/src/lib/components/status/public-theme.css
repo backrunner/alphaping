@@ -1,0 +1,28 @@
+.appearance-surface.public-theme {
+  --chart-primary: var(--accent);
+  --chart-secondary: light-dark(#197e9b, #6bd9eb);
+  --chart-tertiary: light-dark(#546b92, #a2bbed);
+  --bg: light-dark(#f6f7fa, #111317);
+  --surface: light-dark(#fff, #1b1e24);
+  --surface-subtle: light-dark(#f3f5f9, #24272f);
+  --surface-strong: light-dark(#e9ebf1, #333743);
+  --text: light-dark(#1c212b, #f0f2f7);
+  --text-muted: light-dark(#545d70, #bcc2d0);
+  --text-faint: light-dark(#626b7d, #a6aec0);
+  --border: light-dark(#e0e4ec, #333743);
+  --border-strong: light-dark(#b3bbca, #555e72);
+  --shadow-card: 0 1px 2px rgb(24 34 55 / 0.04), 0 6px 16px -8px rgb(24 34 55 / 0.08);
+  --shadow-panel: var(--shadow-card);
+  background:
+    radial-gradient(
+      ellipse 75% 520px at 8% -90px,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 72% 550px at 94% 0,
+      color-mix(in srgb, var(--palette-companion) 16%, transparent),
+      transparent
+    ),
+    var(--bg);
+}

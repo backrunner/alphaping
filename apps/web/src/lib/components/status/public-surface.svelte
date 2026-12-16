@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./public-theme.css";
   import { onMount, type Snippet } from "svelte";
   import {
     appearancePalettes,
@@ -88,7 +89,7 @@
 </script>
 
 <div
-  class="appearance-surface"
+  class="appearance-surface public-theme"
   data-palette={palette === "site" ? defaults.palette : palette}
   data-mode={mode === "site" ? defaults.mode : mode}
   data-density={density === "site" ? defaults.density : density}

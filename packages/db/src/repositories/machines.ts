@@ -720,3 +720,35 @@ export async function loadMachineDetail(
     canManage,
   };
 }
+
+export async function memberDashboardScope(
+  db: D1Database,
+  slug: string,
+  userId: string,
+  ids: readonly string[],
+) {
+  const { workspace } = await loadWorkspaceAccess(db, slug, userId);
+  const auth = resourceCapabilityCondition(
+    { workspaceId: workspace.id, userId, role: workspace.role },
+    "machine",
+    "m.id",
+    "view",
+  );
+  const rows = await db
+    .prepare(
+      `SELECT m.id, m.telemetry_pk FROM machines m
+    WHERE m.workspace_id=? AND m.deleted_at IS NULL AND m.id IN (${ids.map(() => "?").join(",")}) AND (${auth.sql})`,
+    )
+    .bind(workspace.id, ...ids, ...auth.binds)
+    .all<{ id: string; telemetry_pk: number }>();
+  const keys = new Map(rows.results.map((row) => [row.id, row.telemetry_pk]));
+  return {
+    workspaceId: workspace.id,
+    subjectId: userId,
+    scopes: ids.map((id) => {
+      const machinePk = keys.get(id);
+      if (!machinePk) throw new MachineNotFoundError();
+      return { machinePk, profile: "member" as const };
+    }),
+  };
+}

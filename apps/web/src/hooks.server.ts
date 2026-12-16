@@ -10,6 +10,7 @@ import {
   DomainRoutingConfigError,
   domainRouteAllowsPath,
   domainRouteForRequest,
+  isStatusDiscoveryPath,
   type DomainRoute,
 } from "#lib/server/domain-routing.ts";
 import { requestBodyLimit, withBoundedRequestBody } from "#lib/server/request-body.ts";
@@ -106,8 +107,19 @@ export const handle: Handle = async ({ event, resolve }) => {
     return response;
   }
 
-  if (isPublicStatusPath(pathname) || isPublicDomainRoot(event.locals.domainRoute, pathname)) {
+  if (
+    isPublicStatusPath(pathname) ||
+    isPublicDomainRoot(event.locals.domainRoute, pathname) ||
+    isStatusDiscoveryPath(event.locals.domainRoute, pathname)
+  ) {
     const response = await resolve(event);
+    if (
+      event.isDataRequest ||
+      !response.ok ||
+      !response.headers.get("content-type")?.includes("text/html")
+    ) {
+      response.headers.set("x-robots-tag", "noindex");
+    }
     applySecurityHeaders(response);
     return response;
   }

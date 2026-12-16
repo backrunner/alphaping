@@ -19,6 +19,8 @@ import {
   type PublicStatusBucketRow,
   type PublicStatusService,
 } from "./public-status-projection.js";
+import { readPublicMachineHistory, type PublicMachineHistory } from "./public-machine-history.js";
+export type { PublicHistoryPoint, PublicMachineHistory } from "./public-machine-history.js";
 import { queryEachInBatches, queryInBatches } from "./d1-query-batches.js";
 import { loadLatestIncidentUpdates } from "./incident-updates.js";
 import { parseContainerInventory } from "./machines.js";
@@ -124,6 +126,7 @@ export interface PublicStatusServicePagination {
 
 export interface PaginatedPublicStatusPage extends PublicStatusPage {
   overallState: PublicStatusOverallState;
+  statusCounts?: Record<PublicStatusMachine["state"], number>;
   servicePagination: PublicStatusServicePagination;
 }
 
@@ -157,6 +160,7 @@ export interface PublicMachineStatusPage {
   workspace: { name: string; slug: string };
   dashboard: { name: string; appearance?: SiteAppearance };
   machine: PublicStatusMachine;
+  history: PublicMachineHistory | null;
   updatedAt: number | null;
 }
 
@@ -205,16 +209,8 @@ const PUBLIC_MACHINE_COLUMNS = `m.id, m.public_slug, m.telemetry_pk,
        THEN '' ELSE m.description END AS description,
   m.offline_after_seconds, m.maintenance_until, m.container_monitoring_enabled`;
 
-async function loadPublicMachineProjection(
-  controlDb: D1Database,
-  telemetryDb: D1Database,
-  workspace: PublicWorkspaceRow,
-  now: number,
-): Promise<{
-  machines: readonly PublicStatusMachine[];
-  latest: readonly PublicMachineLatestRow[];
-}> {
-  const machines = (
+async function listPublishedMachines(controlDb: D1Database, workspace: PublicWorkspaceRow) {
+  return (
     await controlDb
       .prepare(
         `SELECT ${PUBLIC_MACHINE_COLUMNS},
@@ -231,6 +227,61 @@ async function loadPublicMachineProjection(
       .bind(workspace.id, workspace.dashboard_id)
       .all<PublicMachineRow>()
   ).results;
+}
+
+async function listPublishedServices(controlDb: D1Database, workspace: PublicWorkspaceRow) {
+  return (
+    await controlDb
+      .prepare(
+        `SELECT s.id, s.telemetry_pk, s.name, s.public_slug, s.description, s.maintenance_until,
+                p.projection_profile
+     FROM dashboard_resources dr
+     JOIN services s ON s.id = dr.resource_id AND s.workspace_id = ? AND s.deleted_at IS NULL
+     JOIN resource_public_policies p
+       ON p.workspace_id = s.workspace_id AND p.resource_type = 'service'
+      AND p.resource_id = s.id AND p.effect = 'allow'
+     WHERE dr.dashboard_id = ? AND dr.resource_type = 'service'
+       AND s.public_slug IS NOT NULL AND dr.public_override != 'deny'
+     ORDER BY dr.sort_order, s.name LIMIT 200`,
+      )
+      .bind(workspace.id, workspace.dashboard_id)
+      .all<PublicServiceRow>()
+  ).results;
+}
+
+// Search discovery uses exactly the same policy joins and resource caps as
+// the overview. Do not enumerate workspaces or load telemetry for crawlers.
+export async function loadPublicStatusIndex(
+  controlDb: D1Database,
+  slug: string,
+  includeLinks: boolean,
+) {
+  if (!isPublicWorkspaceSlug(slug)) throw new PublicStatusNotFoundError();
+  const workspace = await loadPublicWorkspace(controlDb, slug);
+  const { indexing } = parseSiteAppearance(workspace.appearance_json);
+  if (indexing !== "all" || !includeLinks) return { indexing, machines: [], services: [] };
+  const [machines, services] = await Promise.all([
+    listPublishedMachines(controlDb, workspace),
+    listPublishedServices(controlDb, workspace),
+  ]);
+  function aliases(rows: readonly (PublicMachineRow | PublicServiceRow)[]) {
+    return rows
+      .filter((row) => isPublicResourceSlug(row.public_slug) && row.public_slug !== row.id)
+      .map((row) => row.public_slug);
+  }
+  return { indexing, machines: aliases(machines), services: aliases(services) };
+}
+
+async function loadPublicMachineProjection(
+  controlDb: D1Database,
+  telemetryDb: D1Database,
+  workspace: PublicWorkspaceRow,
+  now: number,
+): Promise<{
+  machines: readonly PublicStatusMachine[];
+  latest: readonly PublicMachineLatestRow[];
+}> {
+  const machines = await listPublishedMachines(controlDb, workspace);
   const machinePks = machines.map((machine) => machine.telemetry_pk);
   const containerMachineIds = machines
     .filter((machine) => machine.container_monitoring_enabled !== 0)
@@ -343,6 +394,7 @@ export async function loadPublicMachineStatusPage(
   workspaceSlug: string,
   machineSlug: string,
   now = Date.now(),
+  range: string | null = null,
 ): Promise<PublicMachineStatusPage> {
   if (!isPublicResourceSlug(machineSlug)) throw new PublicStatusNotFoundError();
   const machine = await controlDb
@@ -367,7 +419,7 @@ export async function loadPublicMachineStatusPage(
   if (!machine) throw new PublicStatusNotFoundError();
 
   const containersEnabled = machine.container_monitoring_enabled !== 0;
-  const [latest, publicContainers] = await Promise.all([
+  const [latest, publicContainers, history] = await Promise.all([
     telemetryDb
       .prepare(
         `SELECT machine_pk, observed_at, received_at, state, cpu_permille,
@@ -391,6 +443,7 @@ export async function loadPublicMachineStatusPage(
           .bind(machine.workspace_id, machine.id)
           .all<PublicContainerRow>()
       : Promise.resolve({ results: [] as PublicContainerRow[] }),
+    readPublicMachineHistory(telemetryDb, machine, now, range),
   ]);
   const projected = projectPublicStatusMachine({
     machine,
@@ -409,6 +462,7 @@ export async function loadPublicMachineStatusPage(
       machine.appearance_json,
     ),
     machine: projected,
+    history,
     updatedAt: projected.observedAt,
   };
 }
@@ -559,23 +613,7 @@ export async function loadPublicStatusPage(
     workspace,
     now,
   );
-  const services = (
-    await controlDb
-      .prepare(
-        `SELECT s.id, s.telemetry_pk, s.name, s.public_slug, s.description, s.maintenance_until,
-                p.projection_profile
-     FROM dashboard_resources dr
-     JOIN services s ON s.id = dr.resource_id AND s.workspace_id = ? AND s.deleted_at IS NULL
-     JOIN resource_public_policies p
-       ON p.workspace_id = s.workspace_id AND p.resource_type = 'service'
-      AND p.resource_id = s.id AND p.effect = 'allow'
-     WHERE dr.dashboard_id = ? AND dr.resource_type = 'service'
-       AND s.public_slug IS NOT NULL AND dr.public_override != 'deny'
-     ORDER BY dr.sort_order, s.name LIMIT 200`,
-      )
-      .bind(workspace.id, workspace.dashboard_id)
-      .all<PublicServiceRow>()
-  ).results;
+  const services = await listPublishedServices(controlDb, workspace);
   const servicePage = buildPublicStatusServicePage(
     services,
     options.servicePage ?? 1,
@@ -759,6 +797,14 @@ export async function loadPublicStatusPage(
     (latest, machine) => Math.max(latest ?? 0, machine.observed_at),
     serviceUpdatedAt,
   );
+  const states = [
+    ...publicMachines.map((machine) => machine.state),
+    ...services.map((service) =>
+      resolveServiceState(service, latestByService.get(service.telemetry_pk), now),
+    ),
+  ];
+  const statusCounts = { healthy: 0, degraded: 0, down: 0, offline: 0, maintenance: 0, unknown: 0 };
+  for (const state of states) statusCounts[state] += 1;
   return {
     ...publicIdentity(
       workspace.name,
@@ -778,12 +824,39 @@ export async function loadPublicStatusPage(
       expiresAt: announcement.expires_at,
     })),
     updatedAt,
-    overallState: summarizePublicStatusState([
-      ...publicMachines.map((machine) => machine.state),
-      ...services.map((service) =>
-        resolveServiceState(service, latestByService.get(service.telemetry_pk), now),
-      ),
-    ]),
+    overallState: summarizePublicStatusState(states),
+    statusCounts,
     servicePagination: servicePage.pagination,
+  };
+}
+
+// Recheck publication at renewal. Never trust the profile or a database key from the browser.
+export async function publicDashboardScope(
+  db: D1Database,
+  slug: string,
+  aliases: readonly string[],
+) {
+  const workspace = await loadPublicWorkspace(db, slug);
+  const rows = await db
+    .prepare(
+      `SELECT m.id,m.public_slug,m.telemetry_pk,p.projection_profile
+    FROM machines m JOIN dashboard_resources dr ON dr.dashboard_id=? AND dr.resource_type='machine'
+      AND dr.resource_id=m.id AND dr.public_override!='deny'
+    JOIN resource_public_policies p ON p.workspace_id=m.workspace_id AND p.resource_type='machine'
+      AND p.resource_id=m.id AND p.effect='allow'
+    WHERE m.workspace_id=? AND m.deleted_at IS NULL AND m.public_slug IN (${aliases.map(() => "?").join(",")})`,
+    )
+    .bind(workspace.dashboard_id, workspace.id, ...aliases)
+    .all<Pick<PublicMachineRow, "id" | "public_slug" | "telemetry_pk" | "projection_profile">>();
+  const published = new Map(rows.results.map((row) => [row.public_slug, row]));
+  return {
+    workspaceId: workspace.id,
+    subjectId: null,
+    scopes: aliases.map((alias) => {
+      const row = published.get(alias);
+      if (!isPublicResourceSlug(alias) || !row || row.id === alias)
+        throw new PublicStatusNotFoundError();
+      return { machinePk: row.telemetry_pk, profile: row.projection_profile };
+    }),
   };
 }

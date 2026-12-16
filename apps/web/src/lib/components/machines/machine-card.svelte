@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { dashboardContext } from "#lib/state/dashboard.svelte.ts";
+  import { memberMachine } from "#lib/state/dashboard-live.ts";
+  const live = dashboardContext();
   import HostPressure from "#lib/components/machines/host-pressure.svelte";
   import BillingSummary from "./billing-summary.svelte";
   import type { MachineBilling } from "@alphaping/contracts";
@@ -9,9 +12,10 @@
   import { formatBytes, formatPercent, formatRate, formatRelativeTime } from "#lib/utils/format.ts";
 
   let {
-    machine,
+    machine: saved,
     workspaceSlug,
   }: { machine: DashboardMachine & { billing?: MachineBilling }; workspaceSlug: string } = $props();
+  const machine = $derived(memberMachine(saved, live?.read(saved.id)));
   const hasTelemetry = $derived(machine.observedAt !== null);
   const labels = $derived(Object.entries(machine.labels).slice(0, 2));
   const cpuPercent = $derived(Math.min(100, machine.cpuPermille / 10));
@@ -28,6 +32,7 @@
 </script>
 
 <a
+  {@attach (node) => live?.observe(node, saved.id)}
   class="machine"
   href={`/${workspaceSlug}/machines/${machine.id}`}
   title={`Open ${machine.name} machine details`}
@@ -109,8 +114,8 @@
       <time>{formatRelativeTime(machine.observedAt)}</time>
     </div>
   </footer>
-  {#if machine.billing}
-    <div class="machine__billing"><BillingSummary billing={machine.billing} /></div>
+  {#if saved.billing}
+    <div class="machine__billing"><BillingSummary billing={saved.billing} /></div>
   {/if}
 </a>
 

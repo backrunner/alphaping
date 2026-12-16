@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { dashboardSummary } from "#lib/state/dashboard-live.ts";
+  import LiveLabel from "#lib/components/dashboard/live-label.svelte";
+  import { useDashboard } from "#lib/state/dashboard.svelte.ts";
   import { Boxes, Plus } from "@lucide/svelte";
 
   import Metric from "#lib/components/dashboard/metric.svelte";
@@ -9,6 +12,8 @@
   import { formatBytes, formatRate } from "#lib/utils/format.ts";
 
   let { data } = $props();
+  const live = useDashboard(() => data.workspace.slug, "member");
+  const summary = $derived(dashboardSummary(data, live.read));
 </script>
 
 <svelte:head><title>{data.workspace.name} · AlphaPing</title></svelte:head>
@@ -16,81 +21,81 @@
 <main class="content">
   <header class="page-header">
     <div>
-      <h1>Overview</h1>
+      <h1>Overview <LiveLabel active={live.live} /></h1>
       <p>
-        {data.summary.machines >= 500
+        {summary.machines >= 500
           ? "Machine metrics cover the first 500 machines by name. Open Machines to search all."
           : "Machine health, service status and recent activity"}
       </p>
     </div>
-    {#if data.workspace.role === "admin" && (data.summary.machines || data.summary.services)}
+    {#if data.workspace.role === "admin" && (summary.machines || summary.services)}
       <Button onclick={() => (window.location.href = `/${data.workspace.slug}/admin`)}>
         <Plus size={14} />Add monitor
       </Button>
     {/if}
   </header>
 
-  {#if data.summary.machines || data.summary.services}<section
+  {#if summary.machines || summary.services}<section
       class="summary"
       aria-label="Monitoring summary"
     >
-      {#if data.summary.machines}<Metric
+      {#if summary.machines}<Metric
           label="Machines"
-          value={data.summary.machines}
+          value={summary.machines}
           href={`/${data.workspace.slug}/machines`}
         />
         <Metric
           label="Online"
-          value={data.summary.online}
+          value={summary.online}
           tone="healthy"
           href={`/${data.workspace.slug}/machines?status=online`}
         />
         <Metric
           label="Impaired"
-          value={data.summary.impaired}
-          tone={data.summary.impaired > 0 ? "danger" : "default"}
+          value={summary.impaired}
+          tone={summary.impaired > 0 ? "danger" : "default"}
           href={`/${data.workspace.slug}/machines?status=impaired`}
         />
         <Metric
           label="Offline"
-          value={data.summary.offline}
-          tone={data.summary.offline > 0 ? "danger" : "default"}
+          value={summary.offline}
+          tone={summary.offline > 0 ? "danger" : "default"}
           href={`/${data.workspace.slug}/machines?status=offline`}
         />
         <Metric
           label="Download"
-          value={formatRate(data.summary.networkRxBps)}
-          detail={formatBytes(data.summary.networkRxTotal)}
+          value={formatRate(summary.networkRxBps)}
+          detail={formatBytes(summary.networkRxTotal)}
           href={`/${data.workspace.slug}/machines?sort=download`}
         />
         <Metric
           label="Upload"
-          value={formatRate(data.summary.networkTxBps)}
-          detail={formatBytes(data.summary.networkTxTotal)}
+          value={formatRate(summary.networkTxBps)}
+          detail={formatBytes(summary.networkTxTotal)}
           href={`/${data.workspace.slug}/machines?sort=upload`}
         />
-      {/if}{#if data.summary.services > 0}
+      {/if}{#if summary.services > 0}
         <Metric
           label="Service faults"
-          value={data.summary.servicesDown}
-          tone={data.summary.servicesDown > 0 ? "danger" : "default"}
+          value={summary.servicesDown}
+          tone={summary.servicesDown > 0 ? "danger" : "default"}
           href={`/${data.workspace.slug}/services?status=down`}
         />
       {/if}
       <Metric
         label="Active incidents"
-        value={data.summary.activeIncidents}
-        tone={data.summary.activeIncidents > 0 ? "danger" : "default"}
+        value={summary.activeIncidents}
+        tone={summary.activeIncidents > 0 ? "danger" : "default"}
         href={`/${data.workspace.slug}/incidents?state=active`}
       />
     </section>{/if}
 
-  {#if data.summary.machines > 0}
+  {#if summary.machines > 0}
     <section class="section">
       <header class="section__header">
         <div>
           <h2>Machines</h2>
-          <span>Showing {data.machines.length} of {data.summary.machines}</span>
+          <span>Showing {data.machines.length} of {summary.machines}</span>
         </div>
         <a href={`/${data.workspace.slug}/machines`}>View all</a>
       </header>
@@ -102,13 +107,13 @@
     </section>
   {/if}
 
-  {#if data.summary.services > 0}
+  {#if summary.services > 0}
     <section class="section">
       <header class="section__header">
         <div>
           <h2>Services</h2>
           <span>
-            Showing {data.services.length} of {data.summary.services} over the last 150 minutes
+            Showing {data.services.length} of {summary.services} over the last 150 minutes
           </span>
         </div>
         <a href={`/${data.workspace.slug}/services`}>Open status view</a>
@@ -121,7 +126,7 @@
     </section>
   {/if}
 
-  {#if data.summary.machines === 0 && data.summary.services === 0}
+  {#if summary.machines === 0 && summary.services === 0}
     <EmptyState
       icon={Boxes}
       title={data.workspace.role === "admin" ? "No monitors configured" : "No monitors available"}

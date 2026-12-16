@@ -83,7 +83,8 @@
   }
 
   async function pollFallback() {
-    if (fallbackRequest || !active || document.visibilityState !== "visible") return;
+    if (!navigator.onLine || fallbackRequest || !active || document.visibilityState !== "visible")
+      return;
     const generation = lifecycle;
     const request = createRequestScope();
     fallbackRequest = request;
@@ -134,7 +135,13 @@
   }
 
   function scheduleReconnect(generation: number) {
-    if (!active || document.visibilityState !== "visible" || generation !== lifecycle) return;
+    if (
+      !navigator.onLine ||
+      !active ||
+      document.visibilityState !== "visible" ||
+      generation !== lifecycle
+    )
+      return;
     const ceiling = liveReconnectCeiling(reconnectAttempt);
     const delay = Math.round(ceiling / 2 + Math.random() * (ceiling / 2));
     reconnectAttempt += 1;
@@ -159,7 +166,14 @@
   }
 
   async function connect() {
-    if (!active || document.visibilityState !== "visible" || socket || ticketRequest) return;
+    if (
+      !navigator.onLine ||
+      !active ||
+      document.visibilityState !== "visible" ||
+      socket ||
+      ticketRequest
+    )
+      return;
     const generation = lifecycle;
     state = "connecting";
     const request = createRequestScope();
@@ -283,11 +297,21 @@
 
   onMount(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === "hidden") stop();
+      if (!navigator.onLine || document.visibilityState !== "visible") stop();
       else if (active) void connect();
     };
     document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", handleVisibility);
+    window.addEventListener("offline", stop);
+    window.addEventListener("online", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", stop);
+      window.removeEventListener("pageshow", handleVisibility);
+      window.removeEventListener("offline", stop);
+      window.removeEventListener("online", handleVisibility);
+    };
   });
 </script>
 

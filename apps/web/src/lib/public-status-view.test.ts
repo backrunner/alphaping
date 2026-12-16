@@ -4,6 +4,8 @@ import {
   machineHasIssue,
   normalizePublicStatusServicePage,
   splitPublicIncidents,
+  usageScore,
+  usageSorts,
   type PublicStatusView,
 } from "./public-status-view.js";
 
@@ -40,6 +42,39 @@ describe("public status view", () => {
       resolved: [resolved],
     });
     expect(splitPublicIncidents([resolved]).active).toEqual([]);
+  });
+
+  it("compares capacities by ratio, with unpublished values below a measured zero", () => {
+    const sample = {
+      name: "Machine",
+      slug: "a".repeat(32),
+      state: "healthy" as const,
+      description: "",
+      containers: [],
+      observedAt: 1,
+      cpuPermille: 0,
+      memoryUsedBytes: 0,
+      memoryTotalBytes: 500,
+      storageUsedBytes: 0,
+      storageTotalBytes: 1000,
+      networkRxBps: 0,
+      networkTxBps: 0,
+    };
+    for (const { value } of usageSorts) {
+      const hidden = {
+        ...sample,
+        cpuPermille: null,
+        memoryUsedBytes: null,
+        storageUsedBytes: null,
+        networkRxBps: null,
+        networkTxBps: null,
+      };
+      expect(usageScore(hidden, value)).toBeLessThan(usageScore(sample, value));
+    }
+    expect(usageScore({ ...sample, memoryUsedBytes: 400 }, "memory")).toBeGreaterThan(
+      usageScore({ ...sample, memoryUsedBytes: 500, memoryTotalBytes: 1000 }, "memory"),
+    );
+    expect(usageScore({ ...sample, storageTotalBytes: 0 }, "storage")).toBe(-1);
   });
 
   it("only flags offline, faulty or degraded machines in the issues filter", () => {

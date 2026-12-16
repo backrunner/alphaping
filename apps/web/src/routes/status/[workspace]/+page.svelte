@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { useDashboard } from "#lib/state/dashboard.svelte.ts";
+  import PublicHead from "#lib/components/status/public-head.svelte";
   import ProductAttribution from "#lib/components/layout/product-attribution.svelte";
   import { ArrowUp } from "@lucide/svelte";
 
@@ -12,22 +14,17 @@
   import { splitPublicIncidents } from "#lib/public-status-view.ts";
 
   let { data } = $props();
+  useDashboard(() => data.workspace.slug, "public");
   const empty = $derived(!data.machines.length && !data.servicePagination.total);
   const incidents = $derived(splitPublicIncidents(data.incidents));
 </script>
 
-<svelte:head>
-  <title>{data.dashboard.appearance?.title || data.workspace.name} Status · AlphaPing</title>
-  <meta
-    name="description"
-    content={data.dashboard.appearance?.description ||
-      `Current monitor availability for ${data.workspace.name}`}
-  />
-</svelte:head>
+<PublicHead seo={data.seo} />
 
 <PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
   <main id="overview" class:empty={empty && !data.announcements.length && !data.incidents.length}>
     <PublicNavigation
+      home={data.home}
       workspace={data.workspace}
       title={data.dashboard.appearance?.title}
       logoUrl={data.dashboard.appearance?.logoUrl}

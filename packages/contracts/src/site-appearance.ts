@@ -2,7 +2,10 @@ export const appearancePalettes = ["iris", "ocean", "mint", "sunset", "rose"] as
 export const appearanceModes = ["system", "light", "dark"] as const;
 export const appearanceDensities = ["comfortable", "compact"] as const;
 
+export const indexingModes = ["off", "overview", "all"] as const;
+
 export interface SiteAppearance {
+  indexing: (typeof indexingModes)[number];
   title: string;
   description: string;
   logoUrl: string;
@@ -12,6 +15,7 @@ export interface SiteAppearance {
 }
 
 export const defaultSiteAppearance: Readonly<SiteAppearance> = {
+  indexing: "off",
   title: "",
   description: "",
   logoUrl: "",
@@ -69,7 +73,12 @@ export function validateSiteAppearance(value: unknown): SiteAppearance {
   if (!appearanceDensities.includes(input.density as SiteAppearance["density"])) {
     throw new Error("Choose a supported layout density");
   }
+  const indexing = input.indexing === undefined ? "off" : input.indexing;
+  if (indexing !== "off" && indexing !== "overview" && indexing !== "all") {
+    throw new Error("Choose a supported search indexing setting");
+  }
   const appearance: SiteAppearance = {
+    indexing,
     title,
     description,
     logoUrl: validateSiteLogoUrl(input.logoUrl),

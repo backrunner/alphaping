@@ -1,275 +1,128 @@
 <script lang="ts">
-  import ProductAttribution from "#lib/components/layout/product-attribution.svelte";
-  import PublicSurface from "#lib/components/status/public-surface.svelte";
-  import PublicNavigation from "#lib/components/status/public-navigation.svelte";
-  import { ArrowLeft, Clock3, Gauge, History } from "@lucide/svelte";
-
-  import StatusCapsules from "#lib/components/status/status-capsules.svelte";
-  import StatusLabel from "#lib/components/status/status-label.svelte";
+  import { useDashboard } from "#lib/state/dashboard.svelte.ts";
+  import PublicHead from "#lib/components/status/public-head.svelte";
+  import PublicResource from "#lib/components/status/public-resource.svelte";
   import PublicTime from "#lib/components/status/public-time.svelte";
+  import MetricChart from "#lib/components/status/metric-chart.svelte";
+  import StatusCapsules from "#lib/components/status/status-capsules.svelte";
+  import { chartValue } from "#lib/public-chart.ts";
 
   let { data } = $props();
+  useDashboard(() => data.workspace.slug, "public");
+  const timeline = $derived(data.service.timeline);
+  const window = $derived({
+    start: timeline[0]?.bucketStart ?? 0,
+    count: timeline.length,
+    step: 1_800_000,
+  });
+  const availability = $derived([
+    { label: "Availability", values: timeline.map((point) => point.availabilityPermille) },
+  ]);
+  const latency = $derived([
+    { label: "Response time", values: timeline.map((point) => point.latencyMs) },
+  ]);
+  let cursor = $state<number | null>(null);
 </script>
 
-<svelte:head>
-  <title
-    >{data.service.name} status · {data.dashboard.appearance?.title || data.workspace.name}</title
-  >
-  <meta name="description" content={`Current public service status for ${data.service.name}`} />
-</svelte:head>
-
-<PublicSurface appearance={data.dashboard.appearance} workspace={data.workspace.slug}>
-  <main>
-    <PublicNavigation
-      workspace={data.workspace}
-      title={data.dashboard.appearance?.title}
-      logoUrl={data.dashboard.appearance?.logoUrl}
-    />
-    <a class="back" href={`/status/${data.workspace.slug}`}><ArrowLeft size={15} />All status</a>
-    <header class="resource-header">
-      <div>
-        <h1>{data.service.name}</h1>
-        {#if data.service.description}<p>{data.service.description}</p>{/if}
-      </div>
-      <StatusLabel status={data.service.state} />
+<PublicHead seo={data.seo} />
+<PublicResource {data}>
+  <section class="timeline" aria-labelledby="timeline-title">
+    <header>
+      <h2 id="timeline-title">Availability history</h2>
+      {#if data.service.lastTransitionAt !== null}
+        <span>Last transition <PublicTime timestamp={data.service.lastTransitionAt} /></span>
+      {/if}
     </header>
-
-    <section class="summary" aria-label="Service status summary">
-      <div>
-        <span><Gauge size={14} />Availability</span>
-        <strong>
-          {data.service.availability24hPermille === null
-            ? "No history"
-            : `${(data.service.availability24hPermille / 10).toFixed(1)}%`}
-        </strong>
-        <small>last 24 hours</small>
-      </div>
-      <div>
-        <span><Clock3 size={14} />Last checked</span>
-        <strong><PublicTime timestamp={data.service.lastCheckedAt} /></strong>
-      </div>
-      <div>
-        <span><History size={14} />Last transition</span>
-        <strong><PublicTime timestamp={data.service.lastTransitionAt} /></strong>
-      </div>
-    </section>
-
-    <section class="timeline" aria-labelledby="timeline-title">
-      <header>
-        <div>
-          <h2 id="timeline-title">Availability history</h2>
-          <p>Thirty-minute status windows</p>
-        </div>
-        <span>Last 24 hours</span>
-      </header>
-      <div class="track">
-        <StatusCapsules
-          bucketMinutes={30}
-          buckets={data.service.timeline}
-          label={`${data.service.name} availability over 24 hours`}
-        />
-      </div>
-      <div class="track-label"><span>24 hours ago</span><span>Now</span></div>
-    </section>
-
-    <footer>
-      <span>Updated <PublicTime timestamp={data.updatedAt} /></span><ProductAttribution />
-    </footer>
-  </main>
-</PublicSurface>
+    <StatusCapsules
+      bucketMinutes={30}
+      buckets={timeline}
+      label={data.service.name + " availability over 24 hours"}
+    />
+    <div class="scale">
+      <span>24h ago</span><span>30 min intervals · UTC charts</span><span>Now</span>
+    </div>
+  </section>
+  {#if !timeline.some((point) => point.latencyMs !== null)}
+    <p>No response times recorded in the last 24 hours.</p>
+  {/if}
+  <section class="charts" aria-label="Service status summary">
+    <MetricChart
+      title="Availability"
+      caption="Last 24 hours"
+      series={availability}
+      {window}
+      bind:cursor
+      unit="permille"
+      ceiling={1000}
+    >
+      {#snippet current()}{chartValue(data.service.availability24hPermille, "permille")}{/snippet}
+    </MetricChart>
+    <MetricChart
+      title="Response time"
+      caption="Latest interval"
+      series={latency}
+      {window}
+      bind:cursor
+      unit="milliseconds"
+      color="var(--chart-secondary)"
+    >
+      {#snippet current()}{chartValue(timeline.at(-1)?.latencyMs, "milliseconds")}{/snippet}
+    </MetricChart>
+  </section>
+</PublicResource>
 
 <style>
-  main {
-    max-width: var(--content-narrow);
-    margin: 0 auto;
-    padding: 0 32px 40px;
-  }
-
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    text-decoration: none;
-  }
-
-  .back:hover {
-    color: var(--accent);
-  }
-
-  .resource-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    margin-top: 24px;
-    padding: 32px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: linear-gradient(120deg, var(--surface), var(--accent-soft));
-    box-shadow: var(--shadow-panel);
-  }
-
-  h1,
-  h2,
-  p {
-    margin: 0;
-  }
-
-  h1 {
-    margin-top: var(--space-1);
-    font-size: 34px;
-    font-weight: 600;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-  }
-
-  .resource-header p {
-    max-width: 64ch;
-    margin-top: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    line-height: var(--leading-base);
-  }
-
-  .summary {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin-top: var(--space-6);
-  }
-
-  .summary > div {
-    min-width: 0;
-    padding: 24px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  .summary span,
-  .summary strong,
-  .summary small {
-    display: flex;
-  }
-
-  .summary span {
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  .summary strong {
-    margin-top: 16px;
-    font-family: var(--font-mono);
-    font-size: 26px;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-
-  .summary small {
-    margin-top: var(--space-1);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-
   .timeline {
-    margin-top: var(--space-6);
-    padding: 24px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
+    margin: 24px 0 16px;
+    padding: 22px;
     background: var(--surface);
+    border-radius: var(--radius-panel);
+    border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
   }
-
-  .timeline > header {
+  header,
+  .scale {
     display: flex;
-    align-items: baseline;
     justify-content: space-between;
-    gap: var(--space-4);
-    margin-bottom: var(--space-3);
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
   }
-
-  .timeline h2 {
-    font-size: 20px;
+  header {
+    margin-bottom: 16px;
+  }
+  h2 {
+    font-size: 17px;
+    color: var(--text);
+    margin: 0;
     font-weight: 600;
   }
-
-  .timeline p,
-  .timeline > header > span {
-    margin-top: var(--space-1);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
+  .scale {
+    margin-top: 10px;
   }
-
-  .track {
-    --capsule-count: 48;
-
-    margin-top: 24px;
+  p {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
-
-  .track-label {
-    display: flex;
-    justify-content: space-between;
-    margin-top: var(--space-2);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
+  .charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
-
-  footer {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
-    margin-top: var(--space-8);
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--border);
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-
-  @media (max-width: 768px) {
-    main {
-      padding: 0 24px 32px;
-    }
-  }
-
-  @media (max-width: 620px) {
-    .summary {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (max-width: 740px) {
+    .charts {
+      grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }
-    .summary > div {
-      padding: 18px;
-    }
-    .summary > div:first-child {
-      grid-column: 1 / -1;
-    }
-    .summary strong {
-      font-size: 22px;
-    }
-    .timeline > header {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .resource-header {
-      padding: 24px;
-      align-items: flex-start;
-      flex-direction: column;
+    .timeline {
+      padding: 16px;
     }
   }
-
-  @media (max-width: 480px) {
-    main {
-      padding: 0 18px 28px;
+  @media (max-width: 360px) {
+    .scale {
+      font-size: 11px;
     }
   }
 </style>

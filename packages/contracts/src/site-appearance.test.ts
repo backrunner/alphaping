@@ -19,6 +19,12 @@ describe("site appearance boundary", () => {
       }),
     ).toEqual({ ...defaultSiteAppearance, palette: "mint" });
   });
+  it("requires an explicit supported opt-in for search indexing", () => {
+    expect(parseSiteAppearance("{}").indexing).toBe("off");
+    expect(parseSiteAppearance('{"indexing":true}').indexing).toBe("off");
+    expect(() => validateSiteAppearance({ ...defaultSiteAppearance, indexing: "yes" })).toThrow();
+    expect(parseSiteAppearance('{"indexing":"all"}').indexing).toBe("all");
+  });
   it("rejects CSS injection, unsupported options and unbounded text", () => {
     expect(() =>
       validateSiteAppearance({

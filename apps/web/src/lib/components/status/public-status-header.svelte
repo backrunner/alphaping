@@ -1,10 +1,19 @@
 <script lang="ts">
-  import { ArrowDown, CircleAlert, Layers, Server, TriangleAlert } from "@lucide/svelte";
+  import {
+    ArrowDown,
+    CircleAlert,
+    CircleCheck,
+    CircleX,
+    Clock3,
+    Layers,
+    Server,
+    TriangleAlert,
+    Wrench,
+  } from "@lucide/svelte";
   import type { PublicStatusView } from "#lib/public-status-view.ts";
   import PublicEmpty from "./public-empty.svelte";
   import PublicRefresh from "./public-refresh.svelte";
   import PublicTime from "./public-time.svelte";
-  import StatusOrbit from "./status-orbit.svelte";
 
   let {
     data,
@@ -25,6 +34,32 @@
   };
   const machines = $derived(data.machines.length);
   const services = $derived(data.servicePagination.total);
+  const icons = {
+    healthy: CircleCheck,
+    degraded: TriangleAlert,
+    down: CircleX,
+    unknown: Clock3,
+    maintenance: Wrench,
+  };
+  const Icon = $derived(icons[data.overallState]);
+  const labels = {
+    healthy: "Healthy",
+    degraded: "Degraded",
+    down: "Fault",
+    offline: "Offline",
+    maintenance: "Maintenance",
+    unknown: "Unknown",
+  };
+  const states = Object.keys(labels) as (keyof typeof labels)[];
+  const distribution = $derived(
+    states
+      .map((state) => ({
+        state,
+        label: labels[state],
+        count: data.statusCounts?.[state] ?? 0,
+      }))
+      .filter((item) => item.count),
+  );
 </script>
 
 {#snippet snapshot()}
@@ -51,13 +86,16 @@
   </PublicEmpty>
 {:else}
   <header class="status-header">
-    <StatusOrbit state={data.overallState} />
     <div class="hero-content">
       {@render snapshot()}
       {#if !data.stale && data.updatedAt !== null}
         <span class="freshness">Updated <PublicTime timestamp={data.updatedAt} /></span>
       {/if}
-      <h1>{headings[data.overallState]}</h1>
+      <h1>
+        <span class={data.overallState}><Icon size={25} strokeWidth={2} /></span>{headings[
+          data.overallState
+        ]}
+      </h1>
       {#if data.dashboard.appearance?.description}<p>
           {data.dashboard.appearance.description}
         </p>{/if}
@@ -89,175 +127,210 @@
         {/if}
       </div>
     </div>
+    {#if distribution.length}
+      <div class="distribution" role="group" aria-label="Current monitor states">
+        <div class="bar" aria-hidden="true">
+          {#each distribution as item}
+            <span class={item.state} style:flex={item.count}></span>
+          {/each}
+        </div>
+        <div class="legend">
+          {#each distribution as item}
+            <span class={item.state}><i></i><b>{item.count}</b>{item.label}</span>
+          {/each}
+        </div>
+      </div>
+    {/if}
   </header>
 {/if}
 
 <style>
+  .healthy {
+    --signal: var(--status-healthy);
+  }
+  .degraded {
+    --signal: var(--status-degraded);
+  }
+  .down {
+    --signal: var(--status-down);
+  }
+  .maintenance {
+    --signal: var(--status-maintenance);
+  }
+  .unknown,
+  .offline {
+    --signal: var(--status-offline);
+  }
+
   .status-header {
-    position: relative;
-    display: grid;
+    display: flex;
     align-items: center;
-    min-height: 232px;
-    padding: 36px 34% 36px 40px;
-    border: 1px solid color-mix(in srgb, var(--accent) 11%, var(--border));
-    border-radius: var(--radius-hero);
-    background:
-      radial-gradient(
-        ellipse 36% 126% at 93% 106%,
-        color-mix(in srgb, var(--palette-companion) 26%, transparent),
-        transparent
-      ),
-      radial-gradient(
-        ellipse 46% 148% at 82% 0%,
-        color-mix(in srgb, var(--accent) 14%, transparent),
-        transparent
-      ),
-      linear-gradient(110deg, var(--surface) 24%, var(--accent-soft));
+    justify-content: space-between;
+    gap: 32px;
+    padding: 24px 28px;
+    background: linear-gradient(
+      115deg,
+      var(--surface),
+      color-mix(in srgb, var(--surface) 70%, transparent)
+    );
+    border: 1px solid color-mix(in srgb, var(--surface) 42%, var(--border));
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow-panel);
   }
   .hero-content {
-    position: relative;
     min-width: 0;
   }
+  h1,
+  h1 span,
+  .summary,
+  a,
+  .legend,
+  .legend span,
+  .snapshot {
+    display: flex;
+    align-items: center;
+  }
   h1 {
+    gap: 12px;
     margin: 0;
-    font-size: 42px;
-    line-height: 1.15;
-    font-weight: 610;
+    font-size: 28px;
+    letter-spacing: -0.035em;
+    font-weight: 620;
+    line-height: 1.22;
     text-wrap: balance;
   }
+  h1 span {
+    color: var(--signal);
+  }
   p {
-    margin: 12px 0 0;
+    margin: 8px 0 0;
+    max-width: 60ch;
     color: var(--text-muted);
-    font-size: 15px;
-    line-height: 1.6;
-    text-wrap: pretty;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
   }
   .freshness {
     display: none;
   }
   .snapshot {
-    display: flex;
-    align-items: center;
     gap: 8px;
     color: var(--status-degraded);
     font-size: 13px;
-    margin-bottom: 16px;
-    text-wrap: balance;
+    margin-bottom: 12px;
   }
   .snapshot :global(svg) {
     flex: none;
   }
   .summary {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 4px 24px;
-    margin: 20px 0 -6px;
+    gap: 0 18px;
+    margin: 8px 0 -6px;
     font-variant-numeric: tabular-nums;
     font-size: var(--text-sm);
+    color: var(--text-muted);
   }
   a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    gap: 7px;
     min-height: var(--control-size);
-    color: var(--text);
-    font-weight: 520;
+    color: inherit;
     text-decoration: none;
-    border-radius: var(--radius-control);
+    font-weight: 520;
   }
-  a :global(svg) {
-    color: var(--text-muted);
-  }
-  a :global(svg:last-child) {
-    margin-left: -4px;
-  }
-  .clear {
-    padding-left: 24px;
-    border-left: 1px solid var(--border-strong);
-    color: var(--text-muted);
-  }
-  .alert,
-  .alert :global(svg) {
+  .alert {
     color: var(--status-down);
   }
-  a:hover,
-  a:hover :global(svg) {
+  a:hover {
     color: var(--accent);
   }
-  @media (max-width: 1000px) {
-    .status-header {
-      padding: 32px 32% 32px 32px;
-    }
-    h1 {
-      font-size: 36px;
-    }
-    .summary {
-      column-gap: 16px;
-    }
-    .clear {
-      padding-left: 16px;
-    }
+  .clear {
+    border-left: 1px solid var(--border);
+    padding-left: 18px;
   }
-  @media (max-width: 780px) {
-    .status-header {
-      padding: 28px 30% 28px 24px;
-    }
+  .distribution {
+    flex: 0 0 32%;
+    max-width: 328px;
+  }
+  .bar {
+    display: flex;
+    gap: 3px;
+  }
+  .bar span {
+    min-width: 4px;
+    height: 9px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--signal) 82%, var(--surface));
+  }
+  .legend {
+    gap: 6px 16px;
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    margin-top: 10px;
+  }
+  .legend span {
+    gap: 5px;
+    color: var(--text-muted);
+  }
+  .legend i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--signal);
+  }
+  .legend b {
+    color: var(--text);
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 900px) {
     h1 {
-      font-size: 32px;
+      font-size: 24px;
     }
-    p {
-      font-size: 14px;
+    .status-header {
+      gap: 18px;
+      padding: 20px;
+    }
+    .legend {
+      font-size: var(--text-xs);
+      column-gap: 12px;
     }
     .clear {
       display: none;
     }
   }
-  @media (max-width: 620px) {
+  @media (max-width: 700px) {
     .status-header {
-      padding: 24px;
-      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      padding: 18px;
     }
-    h1 {
-      max-width: calc(100% - 52px);
+    .distribution {
+      max-width: none;
+    }
+    .legend {
+      margin-top: 7px;
     }
     .summary {
-      margin: 14px 0 -4px;
-      gap: 0 16px;
+      margin-top: 4px;
+      gap: 0 12px;
+    }
+    h1 {
+      gap: 9px;
+      font-size: 22px;
+    }
+    h1 span :global(svg) {
+      width: 22px;
+    }
+    .bar span {
+      height: 6px;
     }
   }
   @media (max-width: 560px) {
     .freshness {
       display: block;
-      color: var(--text-muted);
       font-size: var(--text-xs);
-      margin: 0 0 12px;
-      font-variant-numeric: tabular-nums;
-    }
-    .status-header .snapshot {
-      padding-right: 48px;
-    }
-    h1 {
-      max-width: none;
-      padding-right: 8px;
-    }
-    h1:first-child {
-      padding-right: 46px;
-    }
-  }
-  @media (max-width: 370px) {
-    .status-header {
-      padding: 20px 16px;
-    }
-    h1 {
-      font-size: 28px;
-    }
-    .summary {
-      gap: 0 12px;
-    }
-    a {
-      gap: 6px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
     }
   }
 </style>

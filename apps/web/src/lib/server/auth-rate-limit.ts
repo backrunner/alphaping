@@ -1,7 +1,7 @@
 const UNKNOWN_CLIENT_KEY = "client:unknown";
 const INVALID_ACCOUNT_KEY = "account:invalid";
 
-function clientKey(headers: Headers): string {
+export function clientKey(headers: Headers): string {
   const address = headers.get("cf-connecting-ip")?.trim();
   if (!address || address.length > 64 || !/^[0-9a-f:.]+$/i.test(address)) {
     return UNKNOWN_CLIENT_KEY;

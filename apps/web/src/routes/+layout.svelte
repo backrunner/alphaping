@@ -2,13 +2,16 @@
   import "@fontsource-variable/geist";
   import "@fontsource-variable/geist-mono";
   import "../app.css";
+  import { page } from "$app/state";
 
   let { children } = $props();
 </script>
 
 <svelte:head>
   <title>AlphaPing</title>
-  <meta name="description" content="Infrastructure and service monitoring control plane" />
+  {#if !("seo" in page.data) && !("kind" in page.data && "page" in page.data)}
+    <meta name="description" content="Infrastructure and service monitoring control plane" />
+  {/if}
 </svelte:head>
 
 {@render children()}

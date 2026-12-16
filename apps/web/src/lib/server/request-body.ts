@@ -4,7 +4,7 @@ export const MAX_AUTH_REQUEST_BODY_BYTES = 16 * 1024;
 export const MAX_FORM_REQUEST_BODY_BYTES = 512 * 1024;
 
 export function requestBodyLimit(pathname: string): number {
-  return pathname.startsWith("/api/auth")
+  return pathname.startsWith("/api/auth") || pathname.endsWith("/live-ticket")
     ? MAX_AUTH_REQUEST_BODY_BYTES
     : MAX_FORM_REQUEST_BODY_BYTES;
 }

@@ -4,7 +4,8 @@ import { error, redirect } from "@sveltejs/kit";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ depends, locals, params }) => {
+  depends("alphaping:dashboard");
   if (!locals.session) throw redirect(303, "/login");
   if (!env.CONTROL_DB) throw error(503, "Cloudflare bindings are unavailable");
   try {

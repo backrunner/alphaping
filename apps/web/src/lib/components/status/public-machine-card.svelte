@@ -1,12 +1,16 @@
 <script lang="ts">
+  import { dashboardContext } from "#lib/state/dashboard.svelte.ts";
+  import { publicMachine } from "#lib/state/dashboard-live.ts";
+  const live = dashboardContext();
   import { ArrowDown, ArrowUp, ArrowUpRight, Box, Clock3, LockKeyhole } from "@lucide/svelte";
   import type { PublicStatusMachine } from "@alphaping/db";
   import { formatBytes, formatPercent, formatRate } from "#lib/utils/format.ts";
   import PublicTime from "./public-time.svelte";
   import StatusLabel from "./status-label.svelte";
 
-  let { machine, workspaceSlug }: { machine: PublicStatusMachine; workspaceSlug: string } =
+  let { machine: saved, workspaceSlug }: { machine: PublicStatusMachine; workspaceSlug: string } =
     $props();
+  const machine = $derived(publicMachine(saved, live?.read(saved.slug)));
 
   function capacity(name: string, used: number | null, total: number | null) {
     const [value, unit] = used === null ? ["—", ""] : formatBytes(used).split(" ");
@@ -31,7 +35,12 @@
   ]);
 </script>
 
-<a class="machine" href={`/status/${workspaceSlug}/machines/${machine.slug}`}>
+<a
+  {@attach (node) => live?.observe(node, saved.slug)}
+  data-sveltekit-preload-data="off"
+  class="machine"
+  href={`/status/${workspaceSlug}/machines/${machine.slug}`}
+>
   <div class="body" class:summary={machine.cpuPermille === null}>
     <header>
       <h3>{machine.name}</h3>
@@ -52,7 +61,12 @@
       <div class="metrics">
         {#each metrics as metric}
           <div class="metric">
-            <span>{metric.name}</span>
+            <span class="metric-name">
+              {metric.name}
+              {#if metric.name !== "CPU" && metric.percent !== null}
+                <span>{Math.round(metric.percent)}%</span>
+              {/if}
+            </span>
             <strong>{metric.value}<small>{metric.unit}</small></strong>
             <span class="detail">{metric.detail}</span>
             <div class="meter" aria-hidden="true" class:missing={metric.percent === null}>
@@ -119,7 +133,7 @@
     color: var(--accent);
   }
   .body {
-    --inset: 20px;
+    --inset: 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -140,7 +154,8 @@
     margin: 0;
   }
   h3 {
-    font-size: 17px;
+    font-size: 16px;
+    overflow-wrap: anywhere;
     font-weight: 610;
     line-height: 22px;
   }
@@ -167,8 +182,8 @@
   }
   .metrics {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+    grid-template-columns: 0.78fr 1fr 1fr;
+    gap: 18px;
     margin-top: auto;
   }
   .metric {
@@ -178,11 +193,20 @@
     overflow-wrap: anywhere;
     grid-template-rows: auto 1fr auto auto;
   }
+  .metric-name {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .metric-name span {
+    font-size: 11px;
+    color: var(--text-faint);
+  }
   .metric strong {
     color: var(--text);
-    font-size: 20px;
-    font-weight: 550;
-    font-family: var(--font-mono);
+    font-size: 21px;
+    font-weight: 575;
+    letter-spacing: -0.02em;
     line-height: 1.3;
   }
   .metric small {
@@ -196,20 +220,22 @@
     color: var(--text-faint);
   }
   .meter {
-    height: 6px;
-    margin-top: 6px;
+    height: 5px;
+    margin-top: 5px;
     border-radius: 2px;
     background: var(--surface-strong);
-    mask-image: repeating-linear-gradient(
-      90deg,
-      black 0 calc(5% - 1px),
-      transparent calc(5% - 1px) 5%
-    );
   }
   .meter i {
     display: block;
     height: 100%;
-    background: var(--accent);
+    border-radius: inherit;
+    background: var(--chart-primary);
+  }
+  .metric:nth-child(2) i {
+    background: var(--chart-secondary);
+  }
+  .metric:nth-child(3) i {
+    background: var(--chart-tertiary);
   }
   .missing {
     visibility: hidden;
@@ -274,7 +300,7 @@
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
-    padding: 14px 0;
+    padding: 12px 0;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
   }
@@ -286,6 +312,9 @@
   }
   .network :global(svg) {
     color: var(--accent);
+  }
+  .network span + span :global(svg) {
+    color: var(--chart-secondary);
   }
   .time {
     white-space: nowrap;
@@ -299,12 +328,17 @@
   :global([data-density="compact"]) .body {
     --inset: 14px;
   }
-  :global([data-density="compact"]) footer {
-    padding: 10px 0;
+  @container (max-width: 719px) {
+    :global([data-density="compact"]) footer {
+      padding: 10px 0;
+    }
   }
   @container (max-width: 328px) {
     .body {
       --inset: 14px;
+    }
+    .metric-name span {
+      display: none;
     }
     .metrics {
       gap: 10px;
@@ -317,13 +351,63 @@
       font-size: 11px;
     }
   }
+  @container (max-width: 719px) {
+    :global([data-density="compact"]) .body {
+      gap: 10px;
+    }
+    :global([data-density="compact"]) .metric strong {
+      font-size: 17px;
+    }
+    :global([data-density="compact"]) .metric {
+      gap: 2px;
+    }
+    :global([data-density="compact"]) .meter {
+      margin-top: 2px;
+    }
+  }
   @container (min-width: 720px) {
     .body {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(280px, 1.4fr) auto;
+      grid-template-columns: minmax(0, 1fr) minmax(315px, 1.55fr) 148px;
       align-items: center;
-      gap: 32px;
+      gap: 20px;
       padding-bottom: var(--inset);
+    }
+    header {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+    .metadata {
+      max-width: 100%;
+    }
+    .metric {
+      grid-template-rows: auto auto auto;
+      gap: 1px;
+    }
+    .metric strong {
+      font-size: 16px;
+      white-space: nowrap;
+    }
+    .metric-name {
+      font-size: 11px;
+      align-items: baseline;
+    }
+    .detail {
+      display: none;
+    }
+    .body {
+      padding: 10px 16px;
+    }
+    h3 {
+      font-size: 15px;
+    }
+    .network {
+      font-size: 11px;
+    }
+    .meter {
+      margin-top: 3px;
     }
     .body.summary {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -339,7 +423,7 @@
     footer {
       flex-direction: column;
       align-items: start;
-      padding: 0 0 0 24px;
+      padding: 0 0 0 18px;
       border: 0;
       border-left: 1px solid var(--border);
     }
@@ -347,6 +431,49 @@
       flex-direction: column;
       align-items: start;
       gap: 6px;
+    }
+  }
+  @container (min-width: 960px) {
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px 14px;
+    }
+    footer {
+      flex-direction: row;
+      align-items: center;
+    }
+    .network {
+      font-size: var(--text-xs);
+    }
+    .detail {
+      display: block;
+      font-size: 11px;
+      grid-column: 2;
+      grid-row: 2;
+      align-self: baseline;
+    }
+    .metric {
+      grid-template-columns: max-content auto;
+      align-items: baseline;
+      column-gap: 5px;
+    }
+    .metric strong {
+      grid-row: 2;
+    }
+    .metric-name,
+    .meter {
+      grid-column: 1 / -1;
+    }
+    .metric:first-child .detail {
+      display: none;
+    }
+    .metric:first-child strong {
+      grid-column: 1 / -1;
+    }
+    .body {
+      grid-template-columns: minmax(0, 1fr) minmax(405px, 1.25fr) 210px;
+      gap: 28px;
     }
   }
 </style>

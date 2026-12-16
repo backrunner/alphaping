@@ -1,15 +1,20 @@
 <script lang="ts">
+  import { dashboardContext } from "#lib/state/dashboard.svelte.ts";
+  import LiveLabel from "#lib/components/dashboard/live-label.svelte";
+  const live = dashboardContext();
   import PublicRefresh from "./public-refresh.svelte";
   import PublicTime from "./public-time.svelte";
   import SiteLogo from "#lib/components/layout/site-logo.svelte";
   import AppearancePicker from "#lib/components/layout/appearance-picker.svelte";
   let {
+    home,
     workspace,
     title = "",
     logoUrl = "",
     updatedAt,
     showRefresh = true,
   }: {
+    home: string;
     workspace: { name: string; slug: string };
     title?: string | undefined;
     showRefresh?: boolean;
@@ -19,11 +24,12 @@
 </script>
 
 <nav class="public-nav" aria-label="Status navigation">
-  <a class="brand" href={`/status/${workspace.slug}`}>
+  <a class="brand" href={home}>
     <SiteLogo {logoUrl} size={36} />
     <span>{title || workspace.name}</span>
   </a>
   <div class="nav-actions">
+    <LiveLabel active={live?.live} />
     {#if updatedAt != null}
       <span class="freshness">Updated <PublicTime timestamp={updatedAt} /></span>
     {/if}
@@ -38,7 +44,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    padding: 22px 0;
+    padding: 18px 0;
   }
   .brand {
     display: flex;

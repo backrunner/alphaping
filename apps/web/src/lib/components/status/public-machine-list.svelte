@@ -4,6 +4,7 @@
   import { publicStatusText } from "@alphaping/contracts";
   import { machineHasIssue } from "#lib/public-status-view.ts";
   import PublicMachineNoResults from "./public-machine-no-results.svelte";
+  import MachineLayout from "./machine-layout.svelte";
   import PublicMachineCard from "./public-machine-card.svelte";
 
   let {
@@ -60,6 +61,7 @@
         />
       </label>
     {/if}
+    <div class="views"><MachineLayout /></div>
     <a class="all-link" href={allHref}>View all<ArrowRight size={15} /></a>
   </header>
   {#if visible.length}
@@ -87,7 +89,7 @@
 
 <style>
   section {
-    margin-top: var(--space-8);
+    margin-top: var(--space-6);
   }
   header,
   h2,
@@ -132,7 +134,11 @@
   .all-link {
     margin-left: auto;
   }
-  .search + .all-link {
+  .views {
+    margin-left: auto;
+  }
+  .search + .views,
+  .views + .all-link {
     margin-left: 0;
   }
   .search {
@@ -183,33 +189,56 @@
     gap: 16px;
   }
   :global([data-density="compact"]) .machine-grid {
-    gap: 12px;
+    gap: 10px;
+  }
+  @media (min-width: 800px) {
+    :global([data-density="compact"]) .machine-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .more {
     margin: 12px auto 0;
     width: fit-content;
   }
-  @media (max-width: 680px) {
+  @media (max-width: 780px) {
     header {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 10px;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 8px;
+    }
+    h2 {
+      font-size: 19px;
+      gap: 6px;
+    }
+    .views {
+      grid-row: 1;
+      grid-column: 2;
     }
     .search {
+      grid-column: 1 / 3;
       grid-row: 2;
       width: 100%;
     }
     .issues {
       grid-row: 2;
-      grid-column: 2;
+      justify-self: end;
+      grid-column: 3;
     }
     .search:nth-child(2) {
       grid-column: 1 / -1;
     }
     header .all-link {
       grid-row: 1;
-      grid-column: 2;
+      grid-column: 3;
       justify-self: end;
+    }
+  }
+  @media (max-width: 360px) {
+    .views {
+      display: none;
+    }
+    .search {
+      grid-column: 1 / 3;
     }
   }
 </style>

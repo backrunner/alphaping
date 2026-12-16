@@ -23,6 +23,7 @@ export const actions: Actions = {
         palette: form.get("palette"),
         mode: form.get("mode"),
         density: form.get("density"),
+        indexing: form.get("indexing") ?? "off",
       });
       return { saved: true };
     } catch (cause) {

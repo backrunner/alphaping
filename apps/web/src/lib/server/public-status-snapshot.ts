@@ -343,6 +343,19 @@ function sanitizePage(value: unknown, workspaceSlug: string): PublicStatusPage |
   };
 }
 
+function sanitizeCounts(value: unknown, total: number): PublicStatusView["statusCounts"] {
+  if (!isRecord(value)) return;
+  const counts = { healthy: 0, degraded: 0, down: 0, offline: 0, maintenance: 0, unknown: 0 };
+  for (const key of Object.keys(counts) as (keyof typeof counts)[]) {
+    const count = integer(value[key], 0, total);
+    if (count === null) return;
+    counts[key] = count;
+  }
+  return Object.values(counts).reduce((sum, count) => sum + count, 0) === total
+    ? counts
+    : undefined;
+}
+
 function sanitizeView(value: unknown, workspaceSlug: string): PublicStatusView | null {
   if (!isRecord(value) || !isRecord(value.servicePagination)) return null;
   const page = sanitizePage(value, workspaceSlug);
@@ -377,8 +390,10 @@ function sanitizeView(value: unknown, workspaceSlug: string): PublicStatusView |
   ) {
     return null;
   }
+  const statusCounts = sanitizeCounts(value.statusCounts, total + page.machines.length);
   return {
     ...page,
+    ...(statusCounts ? { statusCounts } : {}),
     overallState: value.overallState as PublicStatusView["overallState"],
     servicePagination: { page: currentPage, pageSize, pageCount, total, from, to },
   };
@@ -508,7 +523,11 @@ export async function writePublicStatusSnapshot(
     cache.put(
       publicStatusSnapshotKey(origin, page.workspace.slug, page.servicePagination.page),
       new Response(serialized, {
-        headers: { "cache-control": cacheControl, "content-type": "application/json" },
+        headers: {
+          "cache-control": cacheControl,
+          "content-type": "application/json",
+          "x-alphaping-cached-at": String(cachedAt),
+        },
       }),
     ),
     cache.put(
@@ -539,10 +558,19 @@ export async function readPublicStatusSnapshot(
   workspaceSlug: string,
   now: number,
   servicePage = 1,
+  freshOnly = false,
 ): Promise<{ page: PublicStatusView; cachedAt: number } | null> {
   try {
     const readPage = async (requested: number) => {
       const response = await cache.match(publicStatusSnapshotKey(origin, workspaceSlug, requested));
+      // Skip deserializing a large expired projection on routine refresh. This header
+      // can only prevent a hit. The body still has to pass the full privacy/TTL checks.
+      const hint = response?.headers.get("x-alphaping-cached-at");
+      if (freshOnly && hint && publicStatusSnapshotFreshMaxAge(Number(hint), now) === null) {
+        // A cloned response's cancellation can wait on an independent reader.
+        void response?.body?.cancel().catch(() => undefined);
+        return null;
+      }
       return response
         ? parsePublicStatusSnapshot(await readBoundedSnapshotText(response), workspaceSlug, now)
         : null;
@@ -602,6 +630,7 @@ export async function loadCachedPublicStatusView(input: {
         input.workspaceSlug,
         now,
         servicePage,
+        true,
       ).catch(() => null)
     : null;
   const freshCacheMaxAge = snapshot
@@ -614,7 +643,6 @@ export async function loadCachedPublicStatusView(input: {
         ...input.extraHeaders,
         "cache-control": `public, max-age=${freshCacheMaxAge}, must-revalidate`,
         "x-alphaping-status-source": "cache",
-        "x-robots-tag": "noindex",
       },
     };
   }
@@ -635,19 +663,22 @@ export async function loadCachedPublicStatusView(input: {
         ...input.extraHeaders,
         "cache-control": "public, max-age=30, must-revalidate",
         "x-alphaping-status-source": "live",
-        "x-robots-tag": "noindex",
       },
     };
   } catch (cause) {
     if (cause instanceof PublicStatusNotFoundError) throw error(404, "Status page not found");
-    if (snapshot) {
+    const fallback =
+      snapshot ??
+      (cache
+        ? await readPublicStatusSnapshot(cache, input.origin, input.workspaceSlug, now, servicePage)
+        : null);
+    if (fallback) {
       return {
-        page: { ...snapshot.page, stale: true, snapshotAt: snapshot.cachedAt },
+        page: { ...fallback.page, stale: true, snapshotAt: fallback.cachedAt },
         headers: {
           ...input.extraHeaders,
           "cache-control": "public, max-age=0, must-revalidate",
           "x-alphaping-status-source": "snapshot",
-          "x-robots-tag": "noindex",
         },
       };
     }

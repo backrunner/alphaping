@@ -1,7 +1,9 @@
 <script lang="ts">
+  import "#lib/components/status/public-theme.css";
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import Heading from "#lib/components/admin/page-heading.svelte";
   import { enhance } from "$app/forms";
-  import { ArrowUpRight, Check, Save } from "@lucide/svelte";
+  import { ArrowUpRight, Check, CircleCheck, Save } from "@lucide/svelte";
   import {
     appearancePalettes,
     validateSiteLogoUrl,
@@ -65,7 +67,12 @@
     <form
       class="panel"
       method="POST"
-      use:enhance={() => {
+      aria-busy={saving}
+      use:enhance={({ cancel }) => {
+        if (saving || logoValidation) {
+          cancel();
+          return;
+        }
         saving = true;
         return async ({ update }) => {
           try {
@@ -147,22 +154,60 @@
         <legend>Display defaults</legend>
         <div class="two-fields">
           <label>
-            Color mode<select name="mode" bind:value={draft.mode}>
-              <option value="system">Follow device</option><option value="light">
-                Light
-              </option><option value="dark">Dark</option>
-            </select>
+            Color mode<SelectField
+              name="mode"
+              label="Color mode"
+              bind:value={draft.mode}
+              options={[
+                { value: "system", label: "Follow device" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+            />
           </label>
           <label>
-            Layout<select name="density" bind:value={draft.density}>
-              <option value="comfortable">Comfortable</option><option value="compact">
-                Compact
-              </option>
-            </select>
+            Layout<SelectField
+              name="density"
+              label="Layout"
+              bind:value={draft.density}
+              options={[
+                { value: "comfortable", label: "Comfortable" },
+                { value: "compact", label: "Compact" },
+              ]}
+            />
           </label>
         </div>
         <p class="hint">
           Visitors can personalize their own view without changing your site defaults.
+        </p>
+      </fieldset>
+      <fieldset>
+        <legend>Search engines</legend>
+        <label>
+          Allow indexing of
+          <SelectField
+            name="indexing"
+            label="Allow indexing of"
+            describedBy="indexing-help"
+            bind:value={draft.indexing}
+            options={[
+              { value: "off", label: "No pages" },
+              { value: "overview", label: "Status overview only" },
+              { value: "all", label: "Overview and public resource pages" },
+            ]}
+          />
+        </label>
+        <p class="hint" id="indexing-help">
+          {#if draft.indexing === "off"}
+            Public pages still work by direct link. Search engines may take time to remove existing
+            results.
+          {:else if draft.indexing === "overview"}
+            Search results can include your site title, introduction and the monitor names and
+            metrics shown on the overview.
+          {:else}
+            Search results can also include machine names, published metrics and service history.
+          {/if}
+          This setting does not change who can view a page.
         </p>
       </fieldset>
       {#if form?.message}<p class="message error" role="alert">{form.message}</p>{/if}
@@ -189,7 +234,7 @@
         Preview<span>Example data</span>
       </div>
       <div
-        class="preview appearance-surface"
+        class="preview appearance-surface public-theme"
         data-palette={draft.palette}
         data-mode={draft.mode}
         data-density={draft.density}
@@ -204,14 +249,20 @@
           />{draft.title || data.shell.workspace.name}
         </div>
         <div class="preview-hero">
-          <h3>All systems operational</h3>
+          <h3><CircleCheck size={19} />All systems operational</h3>
           {#if draft.description}<p>{draft.description}</p>{/if}
         </div>
         <div class="preview-cards">
           {#each [1, 2] as n}<div>
               <strong>Example machine {n}</strong>
-              <div class="sample-metrics"><span>CPU<b>—</b></span><span>Memory<b>—</b></span></div>
-              <div class="sample-track"></div>
+              <div class="sample-metrics">
+                {#each ["CPU", "Memory", "Storage"] as name, i}
+                  {@const percent = (i + n) * 18 + "%"}
+                  <span>
+                    {name}<b>{percent}</b><i class="sample-track" style:--fill={percent}></i>
+                  </span>
+                {/each}
+              </div>
             </div>{/each}
         </div>
         <div class="preview-service">
@@ -263,9 +314,15 @@
     font-size: 12px;
     font-weight: 600;
   }
+  label {
+    --select-height: 40px;
+    --select-font-size: 13px;
+  }
+  input:not([type="radio"]) {
+    min-height: 40px;
+  }
   input:not([type="radio"]),
-  textarea,
-  select {
+  textarea {
     width: 100%;
     min-width: 0;
     border: 1px solid var(--border);
@@ -416,8 +473,8 @@
     overflow-wrap: anywhere;
   }
   .preview-hero {
-    margin: 22px 0;
-    padding: 26px 20px;
+    margin: 16px 0;
+    padding: 18px 16px;
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     background: linear-gradient(
@@ -427,13 +484,21 @@
     );
     box-shadow: var(--shadow-card);
   }
+  .preview-hero :global(svg) {
+    color: var(--status-healthy);
+    flex: none;
+  }
   h3 {
-    font-size: 22px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 18px;
     line-height: 1.3;
-    margin: 10px 0;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   .preview-hero p {
+    margin: 8px 0 0;
     font-size: 12px;
     line-height: 1.65;
     color: var(--text-muted);
@@ -454,7 +519,7 @@
   }
   .preview-cards strong {
     display: block;
-    margin: 12px 0;
+    margin: 0 0 12px;
     font-size: 12px;
   }
   .sample-metrics {
@@ -464,13 +529,31 @@
     color: var(--text-faint);
     font-size: 12px;
   }
+  .sample-metrics span {
+    flex: 1;
+  }
   .sample-metrics b {
     display: block;
     margin-top: 5px;
     color: var(--text);
     font-size: 14px;
   }
+  .sample-track::after {
+    content: "";
+    display: block;
+    height: 100%;
+    width: var(--fill);
+    border-radius: inherit;
+    background: var(--chart-primary);
+  }
+  .sample-metrics span:nth-child(2) i::after {
+    background: var(--chart-secondary);
+  }
+  .sample-metrics span:nth-child(3) i::after {
+    background: var(--chart-tertiary);
+  }
   .sample-track {
+    display: block;
     height: 4px;
     border-radius: 4px;
     background: var(--surface-strong);
@@ -495,6 +578,10 @@
     flex: 1;
     border-radius: 3px;
     background: var(--status-healthy);
+  }
+  .preview[data-density="compact"] .preview-cards {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
   .preview[data-density="compact"] .preview-cards > div {
     padding: 10px;

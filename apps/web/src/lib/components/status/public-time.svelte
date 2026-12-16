@@ -3,8 +3,20 @@
 
   // Share one timer while relative timestamps are visible. No polling or server state.
   const subscribe = createSubscriber((update) => {
-    const timer = setInterval(update, 10_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const sync = () => {
+      clearInterval(timer);
+      if (document.visibilityState === "visible") {
+        update();
+        timer = setInterval(update, 10_000);
+      }
+    };
+    if (document.visibilityState === "visible") timer = setInterval(update, 10_000);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   });
 </script>
 
