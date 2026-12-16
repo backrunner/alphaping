@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MachineName from "#lib/components/machines/machine-name.svelte";
   import { ArrowLeft } from "@lucide/svelte";
   import { Tabs } from "bits-ui";
   import type { LiveViewerSnapshot } from "@alphaping/contracts";
@@ -79,7 +80,7 @@
     <header class="page-header">
       <a href={`/${data.workspace.slug}/machines`}><ArrowLeft size={14} />Machines</a>
       <div class="title-row">
-        <h1>{data.machine.name}</h1>
+        <h1><MachineName name={currentLatest.name} flag={currentLatest.flag} /></h1>
         <StatusLabel status={currentLatest.state} />
         {#if data.canManage}
           <form method="POST" action="?/delete">

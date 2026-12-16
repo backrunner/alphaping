@@ -14,7 +14,8 @@ export const GET: RequestHandler = async ({ locals, params, request }) => {
       locals.session.user.id,
       params.machineId,
     );
-    const tag = `"machine-${current.latest.observedAt ?? 0}-${current.latestReceivedAt ?? 0}-${current.latest.state}-${current.latest.containersEnabled ? 1 : 0}"`;
+    const flag = current.latest.flag;
+    const tag = `"machine-${current.latest.observedAt ?? 0}-${current.latestReceivedAt ?? 0}-${current.latest.state}-${current.latest.containersEnabled ? 1 : 0}-${flag ? flag.country + flag.position : "none"}"`;
     if (request.headers.get("if-none-match") === tag) {
       return new Response(null, {
         status: 304,

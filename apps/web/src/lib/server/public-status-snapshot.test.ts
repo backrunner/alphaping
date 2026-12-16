@@ -182,6 +182,15 @@ describe("public status snapshot", () => {
         now + 60_000,
       );
     const projected = read(poisoned)?.page;
+    expect(projected?.machines[0]?.flag).toBeNull();
+    const cachedFlag = (flag: unknown) =>
+      read({ ...poisoned, machines: [{ ...poisoned.machines[0], flag }] })?.page.machines[0]?.flag;
+    expect(cachedFlag({ country: "SG", position: "after", labels: secret })).toEqual({
+      country: "SG",
+      position: "after",
+    });
+    expect(cachedFlag({ country: secret, position: "before" })).toBeNull();
+    expect(cachedFlag({ country: "SG", position: secret })).toBeNull();
     expect(projected?.machines[0]?.containers[0]).toMatchObject({
       name: "Container 1",
       state: "unknown",

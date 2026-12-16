@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MachineFlagFields from "./machine-flag-fields.svelte";
   import type { MachineDetail } from "@alphaping/db";
   import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
 
@@ -63,6 +64,7 @@
       bind:value={labels}></textarea><small>One key=value pair per line, up to 20.</small>
   </label>
 </div>
+<MachineFlagFields {name} flag={machine?.flag ?? null} />
 <h2>Monitoring</h2>
 <div class="fields three">
   <label>

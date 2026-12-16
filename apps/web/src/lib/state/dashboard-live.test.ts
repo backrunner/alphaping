@@ -33,6 +33,7 @@ describe("dashboard subscriptions", () => {
       observedAt: 40_000,
       slug: "one",
       name: "one",
+      flag: { country: "SG", position: "after" as const },
       description: "",
       state: "maintenance" as const,
       containers: [],
@@ -41,6 +42,7 @@ describe("dashboard subscriptions", () => {
     expect(publicMachine(machine, reading)).toMatchObject({
       cpuPermille: 400,
       state: "maintenance",
+      flag: machine.flag,
     });
     expect(publicMachine({ ...machine, cpuPermille: null }, reading).cpuPermille).toBeNull();
     expect(publicMachine({ ...machine, observedAt: 57_000 }, reading).cpuPermille).toBe(200);

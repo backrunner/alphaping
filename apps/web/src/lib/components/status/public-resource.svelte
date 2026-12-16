@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MachineName from "#lib/components/machines/machine-name.svelte";
   import type { Snippet } from "svelte";
   import type { PublicMachineStatusPage, PublicServiceStatusPage } from "@alphaping/db";
   import { ChevronRight } from "@lucide/svelte";
@@ -38,7 +39,12 @@
     </nav>
     <header>
       <div class="identity">
-        <h1>{resource.name}</h1>
+        <h1>
+          {#if "machine" in data}<MachineName
+              name={data.machine.name}
+              flag={data.machine.flag}
+            />{:else}{resource.name}{/if}
+        </h1>
         <StatusLabel status={resource.state} />
       </div>
       {#if data.updatedAt !== null}

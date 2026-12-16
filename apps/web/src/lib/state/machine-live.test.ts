@@ -91,6 +91,7 @@ describe("machine live browser boundaries", () => {
       id: "machine-1",
       name: "Build runner",
       labels: { region: "sin" },
+      flag: null,
       state: "offline" as const,
       observedAt: 10_000,
       cpuPermille: 100,
@@ -142,7 +143,9 @@ describe("machine live browser boundaries", () => {
       state: "offline",
       observedAt: 10_000,
       containersEnabled: false,
+      flag: { country: "US", position: "after" },
     });
+    expect(offlineDurable.flag).toEqual({ country: "US", position: "after" });
     expect(offlineDurable.state).toBe("offline");
     expect(offlineDurable.containersEnabled).toBe(false);
     expect(offlineDurable.observedAt).toBe(20_000);

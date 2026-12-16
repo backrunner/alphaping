@@ -186,6 +186,7 @@ Machines 48 | Online 44 | Problems 3 | Offline 1 | Down 238 Mbps | Up 71 Mbps | 
 - Desktop 采用 `repeat(auto-fill, minmax(300px, 1fr))`，通常 3-4 列。
 - 卡片固定最小高度和内部 track，loading/value changes 不改变布局。
 - Header：状态、名称、标签、最后上报。
+- 机器卡片和详情按配置在名称前或后显示小幅旗帜，提供可读的国家或地区名称。长名称截断时保留旗帜。新建和编辑共用可搜索的国家或地区选择、位置选择与名称预览，提示公开可见性并支持清除。
 - Body：CPU、memory、disk 三列 compact meter；network rx/tx 两行；累计流量一行。
 - Meter 使用数值 + 小型 inline bar，不使用大背景 progress track。
 - 私有机器卡片在 CPU 下显示 steal，仅在争用、气球实际占用或数据陈旧时追加一行提示。离线或陈旧数据停止评估。

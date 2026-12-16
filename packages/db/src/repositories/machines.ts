@@ -1,4 +1,4 @@
-import { readMachineBilling } from "@alphaping/contracts";
+import { readMachineBilling, readMachineFlag } from "@alphaping/contracts";
 import {
   MACHINE_LATEST_COLUMNS,
   projectMachineMetrics,
@@ -56,6 +56,8 @@ interface MachineRow {
   description: string;
   expected_host: string | null;
   labels_json: string;
+  flag_country: string | null;
+  flag_position: string;
   sampling_interval_seconds: number;
   report_interval_seconds: number;
   offline_after_seconds: number;
@@ -136,7 +138,7 @@ async function loadMachineRows(
   const management = resourceCapabilityCondition(queryAccess, "machine", "m.id", "manage");
   const result = await db
     .prepare(
-      `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json,
+      `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json, m.flag_country, m.flag_position,
                 m.sampling_interval_seconds, m.report_interval_seconds, m.offline_after_seconds,
                 m.container_monitoring_enabled, m.maintenance_until, m.desired_config_revision,
                 m.created_at, a.agent_version, a.platform, a.arch, a.applied_config_revision,
@@ -187,7 +189,7 @@ async function loadMachineRow(
   const management = resourceCapabilityCondition(queryAccess, "machine", "m.id", "manage");
   return db
     .prepare(
-      `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json,
+      `SELECT m.id, m.telemetry_pk, m.name, m.description, m.expected_host, m.labels_json, m.flag_country, m.flag_position,
               m.sampling_interval_seconds, m.report_interval_seconds, m.offline_after_seconds,
               m.container_monitoring_enabled, m.maintenance_until, m.desired_config_revision,
               m.created_at, a.agent_version, a.platform, a.arch, a.applied_config_revision,
@@ -428,6 +430,7 @@ function toDashboardMachine(
     id: machine.id,
     name: machine.name,
     labels: parseLabels(machine.labels_json),
+    flag: readMachineFlag(machine.flag_country, machine.flag_position),
     state: resolveMachineState(machine, latest, now),
     ...projectMachineMetrics(latest),
     agentVersion: machine.agent_version,
@@ -663,6 +666,7 @@ export async function loadMachineDetail(
       description: machine.description,
       expectedHost: machine.expected_host,
       labels: parseLabels(machine.labels_json),
+      flag: readMachineFlag(machine.flag_country, machine.flag_position),
       samplingIntervalSeconds: machine.sampling_interval_seconds,
       reportIntervalSeconds: machine.report_interval_seconds,
       offlineAfterSeconds: machine.offline_after_seconds,

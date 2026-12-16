@@ -1,5 +1,6 @@
 import {
   normalizeSiteAppearance,
+  readMachineFlag,
   publicStatusAppearance,
   publicStatusText,
   isPublicWorkspaceSlug,
@@ -138,6 +139,7 @@ function sanitizeMachine(value: unknown): PublicStatusPage["machines"][number] |
   return {
     slug,
     name: publicStatusText(name, "Machine"),
+    flag: isRecord(value.flag) ? readMachineFlag(value.flag.country, value.flag.position) : null,
     description: publicStatusText(description),
     state: value.state as PublicStatusPage["machines"][number]["state"],
     observedAt,

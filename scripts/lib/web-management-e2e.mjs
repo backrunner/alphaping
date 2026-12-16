@@ -233,6 +233,8 @@ export async function runWebManagementE2e({
     {
       name: "Edge E2E",
       expectedHost: "192.0.2.10",
+      flagCountry: "SG",
+      flagPosition: "before",
       description: "Singapore edge gateway",
       labels: "region=ap-southeast-1\nrole=gateway",
       samplingIntervalSeconds: "15",
@@ -262,12 +264,14 @@ export async function runWebManagementE2e({
     await queryControlDb(
       `SELECT id, public_slug, telemetry_pk, description, labels_json, sampling_interval_seconds,
               report_interval_seconds, offline_after_seconds, container_monitoring_enabled,
-              desired_config_revision, billing_json
+              desired_config_revision, billing_json, flag_country, flag_position
        FROM machines WHERE name = 'Edge E2E'`,
     ),
     "created machine lookup",
   );
   if (
+    machine.flag_country !== "SG" ||
+    machine.flag_position !== "before" ||
     machine.description !== "Singapore edge gateway" ||
     machine.labels_json !== '{"region":"ap-southeast-1","role":"gateway"}' ||
     machine.sampling_interval_seconds !== 15 ||
@@ -294,6 +298,8 @@ export async function runWebManagementE2e({
     {
       name: "Edge E2E",
       expectedHost: "edge-e2e.example.test",
+      flagCountry: "SG",
+      flagPosition: "after",
       description: "Updated edge gateway",
       labels: "region=ap-southeast-1\nrole=ingress",
       samplingIntervalSeconds: "30",
@@ -307,7 +313,7 @@ export async function runWebManagementE2e({
   );
   const updatedMachine = onlyRow(
     await queryControlDb(
-      `SELECT expected_host, description, labels_json, sampling_interval_seconds,
+      `SELECT expected_host, description, labels_json, flag_country, flag_position, sampling_interval_seconds,
               report_interval_seconds, offline_after_seconds, maintenance_until,
               desired_config_revision
        FROM machines WHERE id = '${machine.id}'`,
@@ -316,6 +322,8 @@ export async function runWebManagementE2e({
   );
   if (
     updatedMachine.expected_host !== "edge-e2e.example.test" ||
+    updatedMachine.flag_country !== "SG" ||
+    updatedMachine.flag_position !== "after" ||
     updatedMachine.description !== "Updated edge gateway" ||
     updatedMachine.labels_json !== '{"region":"ap-southeast-1","role":"ingress"}' ||
     updatedMachine.sampling_interval_seconds !== 30 ||
@@ -487,6 +495,7 @@ export async function runWebManagementE2e({
   const dashboard = await response.text();
   if (
     !dashboard.includes("Edge E2E") ||
+    !dashboard.includes('alt="Singapore"') ||
     !dashboard.includes("42.0%") ||
     !dashboard.includes("Possible oversubscription") ||
     !dashboard.includes("7.5%")
@@ -499,6 +508,8 @@ export async function runWebManagementE2e({
   assertResponse(response, 200, "administrator machine latest API");
   const latest = await response.json();
   if (
+    latest.latest.flag?.country !== "SG" ||
+    latest.latest.flag?.position !== "after" ||
     latest.latest.cpuPermille !== 420 ||
     latest.latest.load1mMilli !== 1250 ||
     latest.latest.uptimeSeconds !== 273600 ||
@@ -1935,6 +1946,7 @@ export async function runWebManagementE2e({
   assertResponse(domainResponse, 200, "machine status domain root");
   if (
     domainResponse.headers["x-alphaping-domain-route"] !== "machine" ||
+    !domainResponse.body.includes('alt="Singapore"') ||
     !domainResponse.body.includes("Edge E2E")
   ) {
     throw new Error("machine domain root did not render the public machine status page");
@@ -2030,6 +2042,9 @@ export async function runWebManagementE2e({
     throw new Error("machine history leaked into a collection");
   }
   for (const html of [publicPage, publicMachineDashboard, publicMachineDetail]) {
+    if (!html.includes('alt="Singapore"') || html.includes("ap-southeast-1")) {
+      throw new Error("public machine flag missing or private labels exposed");
+    }
     if (/cpuSteal|balloonBytes|virtioBalloon|Host contention/i.test(html)) {
       throw new Error("public status exposed private host diagnostics");
     }
@@ -2052,6 +2067,7 @@ export async function runWebManagementE2e({
   const cachedPublicPage = await response.text();
   assertGuestProjection(cachedPublicPage);
   if (
+    !cachedPublicPage.includes('alt="Singapore"') ||
     !cachedPublicPage.includes("AlphaPing API E2E") ||
     cachedPublicPage.includes("e2e-private-value")
   ) {
@@ -2242,6 +2258,7 @@ export async function runWebManagementE2e({
   const summaryJson = await summary.text();
   if (
     !summaryJson.includes("Edge E2E") ||
+    !summaryJson.includes('"SG"') ||
     summaryJson.includes("3512874") ||
     summaryJson.includes("cpuAveragePermille")
   ) {

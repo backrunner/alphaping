@@ -6,6 +6,7 @@ import { queueAgentCommand } from "#lib/server/agent-commands.ts";
 import { updateMachineBilling } from "#lib/server/machine-billing.ts";
 import { installerChecksums } from "#lib/server/installers.ts";
 import {
+  machineConfigurationFromForm,
   listMachineEnrollmentTokens,
   regenerateMachineEnrollmentToken,
   revokeMachineEnrollmentToken,
@@ -181,17 +182,7 @@ export const actions: Actions = {
         params.workspace,
         locals.session.user.id,
         params.machineId,
-        {
-          name: String(form.get("name") ?? ""),
-          expectedHost: String(form.get("expectedHost") ?? ""),
-          description: String(form.get("description") ?? ""),
-          labels: String(form.get("labels") ?? ""),
-          samplingIntervalSeconds: Number(form.get("samplingIntervalSeconds")),
-          reportIntervalSeconds: Number(form.get("reportIntervalSeconds")),
-          offlineAfterSeconds: Number(form.get("offlineAfterSeconds")),
-          containersEnabled: form.get("containersEnabled") === "on",
-          maintenanceUntil,
-        },
+        machineConfigurationFromForm(form, maintenanceUntil),
       );
       return { kind: "machineConfig", saved: true, revision: updated.revision };
     } catch (cause) {

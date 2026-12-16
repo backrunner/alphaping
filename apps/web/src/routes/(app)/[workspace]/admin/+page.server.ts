@@ -3,7 +3,12 @@ import { error, fail, isHttpError, redirect } from "@sveltejs/kit";
 
 import { loadDeveloperPanel } from "#lib/server/monitoring-access.ts";
 import { installerChecksums } from "#lib/server/installers.ts";
-import { createMachine, listDeletedResources, restoreResource } from "#lib/server/resources.ts";
+import {
+  createMachine,
+  machineConfigurationFromForm,
+  listDeletedResources,
+  restoreResource,
+} from "#lib/server/resources.ts";
 import { createServiceMonitor } from "#lib/server/service-config.ts";
 import { parseServiceCheckForm } from "#lib/server/service-form.ts";
 
@@ -64,17 +69,7 @@ export const actions: Actions = {
         params.workspace,
         locals.session.user.id,
         env.ENROLLMENT_TOKEN_PEPPER,
-        {
-          name: String(form.get("name") ?? "").trim(),
-          expectedHost: String(form.get("expectedHost") ?? "").trim(),
-          description: String(form.get("description") ?? "").trim(),
-          labels: String(form.get("labels") ?? ""),
-          samplingIntervalSeconds: Number(form.get("samplingIntervalSeconds")),
-          reportIntervalSeconds: Number(form.get("reportIntervalSeconds")),
-          offlineAfterSeconds: Number(form.get("offlineAfterSeconds")),
-          containersEnabled: form.get("containersEnabled") === "on",
-          maintenanceUntil: null,
-        },
+        machineConfigurationFromForm(form, null),
         form,
       );
       return { kind: "machine", machine };

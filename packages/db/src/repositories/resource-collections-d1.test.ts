@@ -48,6 +48,7 @@ beforeEach(async () => {
         sampling_interval_seconds INTEGER NOT NULL, report_interval_seconds INTEGER NOT NULL,
         offline_after_seconds INTEGER NOT NULL, container_monitoring_enabled INTEGER NOT NULL,
         maintenance_until INTEGER, desired_config_revision INTEGER NOT NULL,
+        flag_country TEXT, flag_position TEXT NOT NULL DEFAULT 'before',
         billing_json TEXT, billing_revision INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL, deleted_at INTEGER
       )`,
@@ -201,6 +202,26 @@ afterEach(async () => {
 });
 
 describe("authorized resource collection bounds", () => {
+  it("keeps an explicit flag separate from the name for every authorized machine view", async () => {
+    await controlDb
+      .prepare(
+        "UPDATE machines SET flag_country='JP', flag_position='after' WHERE id='machine-501'",
+      )
+      .run();
+    const args = [controlDb, telemetryDb, "operations", "member-1"] as const;
+    const [dashboard, list, detail] = await Promise.all([
+      loadDashboardSnapshot(...args),
+      loadMachineCollection(...args),
+      loadMachineDetail(...args, "machine-501"),
+    ]);
+    for (const item of [dashboard.machines[0], list.machines[0], detail.machine, detail.latest]) {
+      expect(item).toMatchObject({
+        name: "Machine 501",
+        flag: { country: "JP", position: "after" },
+      });
+    }
+  });
+
   it("only exposes billing and quota usage to managers, with deny precedence", async () => {
     const machineId = "machine-501";
     const billing = { price: "12.355", currency: "KWD", trafficLimit: "1.5", trafficUnit: "TB" };

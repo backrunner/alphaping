@@ -207,7 +207,7 @@ const PUBLIC_MACHINE_COLUMNS = `m.id, m.public_slug, m.telemetry_pk,
   CASE WHEN length(trim(m.expected_host)) > 0
          AND instr(lower(m.description), lower(trim(m.expected_host))) > 0
        THEN '' ELSE m.description END AS description,
-  m.offline_after_seconds, m.maintenance_until, m.container_monitoring_enabled`;
+  m.flag_country, m.flag_position, m.offline_after_seconds, m.maintenance_until, m.container_monitoring_enabled`;
 
 async function listPublishedMachines(controlDb: D1Database, workspace: PublicWorkspaceRow) {
   return (

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MachineName from "#lib/components/machines/machine-name.svelte";
   import { dashboardContext } from "#lib/state/dashboard.svelte.ts";
   import { memberMachine } from "#lib/state/dashboard-live.ts";
   const live = dashboardContext();
@@ -39,7 +40,7 @@
 >
   <header class="machine__header">
     <div class="machine__identity">
-      <span class="machine__name">{machine.name}</span>
+      <span class="machine__name"><MachineName name={machine.name} flag={machine.flag} /></span>
       <span class="machine__meta">
         <span>{machine.platform ?? "Unregistered"} {machine.arch ?? ""}</span>
         {#if machine.agentVersion}<span>Agent {machine.agentVersion}</span>{/if}

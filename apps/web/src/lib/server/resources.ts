@@ -1,3 +1,4 @@
+import { readMachineFlag, type MachineFlag } from "@alphaping/contracts";
 import { error } from "@sveltejs/kit";
 import { parseBillingForm } from "./machine-billing.js";
 
@@ -19,6 +20,8 @@ interface MachineConfigurationRow {
   description: string;
   expected_host: string | null;
   labels_json: string;
+  flag_country: string | null;
+  flag_position: string;
   sampling_interval_seconds: number;
   report_interval_seconds: number;
   offline_after_seconds: number;
@@ -56,6 +59,7 @@ export interface MachineConfigurationInput {
   expectedHost: string;
   description: string;
   labels: string;
+  flag?: { country: string; position: string };
   samplingIntervalSeconds: number;
   reportIntervalSeconds: number;
   offlineAfterSeconds: number;
@@ -68,6 +72,7 @@ interface NormalizedMachineConfiguration {
   expectedHost: string | null;
   description: string;
   labels: Readonly<Record<string, string>>;
+  flag: MachineFlag | null;
   samplingIntervalSeconds: number;
   reportIntervalSeconds: number;
   offlineAfterSeconds: number;
@@ -159,8 +164,34 @@ export function parseMachineLabels(value: string): Readonly<Record<string, strin
   return labels;
 }
 
+export function machineConfigurationFromForm(
+  form: FormData,
+  maintenanceUntil: number | null,
+): MachineConfigurationInput {
+  const input: MachineConfigurationInput = {
+    name: String(form.get("name") ?? ""),
+    expectedHost: String(form.get("expectedHost") ?? ""),
+    description: String(form.get("description") ?? ""),
+    labels: String(form.get("labels") ?? ""),
+    samplingIntervalSeconds: Number(form.get("samplingIntervalSeconds")),
+    reportIntervalSeconds: Number(form.get("reportIntervalSeconds")),
+    offlineAfterSeconds: Number(form.get("offlineAfterSeconds")),
+    containersEnabled: form.get("containersEnabled") === "on",
+    maintenanceUntil,
+  };
+  // An old form omits both fields. An explicit empty country clears the flag.
+  if (form.has("flagCountry")) {
+    input.flag = {
+      country: String(form.get("flagCountry")),
+      position: String(form.get("flagPosition") ?? "before"),
+    };
+  }
+  return input;
+}
+
 export function normalizeMachineConfiguration(
   input: MachineConfigurationInput,
+  previousFlag: MachineFlag | null = null,
 ): NormalizedMachineConfiguration {
   const name = input.name.trim();
   const expectedHost = input.expectedHost.trim();
@@ -168,6 +199,13 @@ export function normalizeMachineConfiguration(
   if (name.length < 2 || name.length > 80) throw error(400, "Machine name is invalid");
   if (expectedHost.length > 253) throw error(400, "Expected host is invalid");
   if (description.length > 500) throw error(400, "Description is too long");
+  let flag = previousFlag;
+  if (input.flag) {
+    const { country, position } = input.flag;
+    flag = readMachineFlag(country, position);
+    if (country !== "" && !flag)
+      throw error(400, "Choose a valid country or region and flag position");
+  }
   const samplingIntervalSeconds = boundedInteger(
     input.samplingIntervalSeconds,
     "Sampling interval",
@@ -203,6 +241,7 @@ export function normalizeMachineConfiguration(
     expectedHost: expectedHost || null,
     description,
     labels: parseMachineLabels(input.labels),
+    flag,
     samplingIntervalSeconds,
     reportIntervalSeconds,
     offlineAfterSeconds,
@@ -252,8 +291,8 @@ export async function createMachine(
           (id, telemetry_pk, workspace_id, public_slug, name, description, expected_host, labels_json,
            sampling_interval_seconds, report_interval_seconds, offline_after_seconds,
            container_monitoring_enabled, maintenance_until, desired_config_revision,
-           created_at, updated_at, billing_json)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?
+           created_at, updated_at, billing_json, flag_country, flag_position)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?
          WHERE ${authorization.sql}`,
       )
       .bind(
@@ -273,6 +312,8 @@ export async function createMachine(
         now,
         now,
         billing ? JSON.stringify(billing) : null,
+        configuration.flag?.country ?? null,
+        configuration.flag?.position ?? "before",
         ...authorization.binds,
       ),
     audit,
@@ -329,6 +370,7 @@ function rowConfiguration(row: MachineConfigurationRow): NormalizedMachineConfig
     description: row.description,
     expectedHost: row.expected_host,
     labels: JSON.parse(row.labels_json) as Record<string, string>,
+    flag: readMachineFlag(row.flag_country, row.flag_position),
     samplingIntervalSeconds: row.sampling_interval_seconds,
     reportIntervalSeconds: row.report_interval_seconds,
     offlineAfterSeconds: row.offline_after_seconds,
@@ -348,7 +390,7 @@ export async function updateMachineConfiguration(
   requireResourceCapability(access, "machine", machineId, "manage");
   const existing = await db
     .prepare(
-      `SELECT name, description, expected_host, labels_json, sampling_interval_seconds,
+      `SELECT name, description, expected_host, labels_json, flag_country, flag_position, sampling_interval_seconds,
               report_interval_seconds, offline_after_seconds, container_monitoring_enabled,
               maintenance_until, desired_config_revision
        FROM machines WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
@@ -356,7 +398,8 @@ export async function updateMachineConfiguration(
     .bind(machineId, access.workspaceId)
     .first<MachineConfigurationRow>();
   if (!existing) throw error(404, "Resource not found");
-  const configuration = normalizeMachineConfiguration(input);
+  const previous = rowConfiguration(existing);
+  const configuration = normalizeMachineConfiguration(input, previous.flag);
   const revision = existing.desired_config_revision + 1;
   const now = Date.now();
   const audit = await prepareAuditStatement(db, {
@@ -365,7 +408,7 @@ export async function updateMachineConfiguration(
     action: "machine.configuration.update",
     resourceType: "machine",
     resourceId: machineId,
-    before: auditConfiguration(rowConfiguration(existing), existing.desired_config_revision),
+    before: auditConfiguration(previous, existing.desired_config_revision),
     after: auditConfiguration(configuration, revision),
     now,
     onlyIfPreviousStatementChanged: true,
@@ -382,6 +425,7 @@ export async function updateMachineConfiguration(
     db
       .prepare(
         `UPDATE machines SET name = ?, description = ?, expected_host = ?, labels_json = ?,
+            flag_country = ?, flag_position = ?,
             sampling_interval_seconds = ?, report_interval_seconds = ?, offline_after_seconds = ?,
             container_monitoring_enabled = ?, maintenance_until = ?,
             desired_config_revision = desired_config_revision + 1, updated_at = ?
@@ -393,6 +437,8 @@ export async function updateMachineConfiguration(
         configuration.description,
         configuration.expectedHost,
         JSON.stringify(configuration.labels),
+        configuration.flag?.country ?? null,
+        configuration.flag?.position ?? "before",
         configuration.samplingIntervalSeconds,
         configuration.reportIntervalSeconds,
         configuration.offlineAfterSeconds,

@@ -273,6 +273,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      flag-icons:
+        specifier: 7.8.0
+        version: 7.8.0
       miniflare:
         specifier: 4.20260730.0
         version: 4.20260730.0(@types/node@26.6.12)
@@ -2543,6 +2546,9 @@ packages:
   find-up@5.0.0:
     resolution: {integrity: sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng==, tarball: https://registry.npmjs.org/find-up/-/find-up-5.0.0.tgz}
     engines: {node: '>=10'}
+
+  flag-icons@7.8.0:
+    resolution: {integrity: sha512-L0rpufvED300v7VkecumqIHAy9/tSKOzOIkg1QLkuhx+lZ2hCvmZwxAzdPO6pug4bXpYp0Eo0sWU/ztEk/CYhw==, tarball: https://registry.npmjs.org/flag-icons/-/flag-icons-7.8.0.tgz}
 
   flat-cache@6.1.23:
     resolution: {integrity: sha512-f++BY9pTk+983xK1FLzlLpmM0i0z+jHmx3QESGkURMXujQZz1k5wzwX6hjnQ8goaD0B+sYnDK1yZ6MTyZfUaqA==, tarball: https://registry.npmjs.org/flat-cache/-/flat-cache-6.1.23.tgz}
@@ -5442,6 +5448,8 @@ snapshots:
     dependencies:
       locate-path: 6.0.0
       path-exists: 4.0.0
+
+  flag-icons@7.8.0: {}
 
   flat-cache@6.1.23:
     dependencies:

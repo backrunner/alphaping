@@ -37,8 +37,22 @@ describe("machine configuration validation", () => {
   it("normalizes labels and bounded collection settings", () => {
     expect(normalizeMachineConfiguration(validConfiguration)).toEqual({
       ...validConfiguration,
+      flag: null,
       labels: { region: "ap-southeast-1", role: "gateway" },
     });
+  });
+
+  it.each([
+    ["ZZ", "before"],
+    ["SG", "left"],
+    ["../JP", "after"],
+    ["GB", ""],
+  ])("rejects an invalid flag %s %s", (country, position) => {
+    expect(
+      validationMessage(() =>
+        normalizeMachineConfiguration({ ...validConfiguration, flag: { country, position } }),
+      ),
+    ).toContain("flag position");
   });
 
   it("requires key=value labels without duplicates", () => {

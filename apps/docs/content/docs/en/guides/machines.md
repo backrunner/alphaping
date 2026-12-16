@@ -21,6 +21,12 @@ State is shown with text and icons. Machines that have never reported show a wai
 
 Resource usage affects health only after you enable a **Resource threshold** route under **Admin → Notifications**. Offline detection continues independently.
 
+## Show a country flag
+
+When adding a machine or editing **Config**, search **Country flag** by country, region or two-letter code such as `SG`. Select a match and set **Flag position** to **Before name** or **After name**. Check the preview and save. To hide the flag, click **Remove flag** and save again.
+
+Flags are off by default. Visitors can see the selected flag on public machine cards and detail pages. Selecting a flag leaves the machine name and visibility unchanged.
+
 ## Track renewals and traffic
 
 Expand **Billing and traffic** when creating a machine or open **Billing** on an existing machine. Only administrators and members with `manage` access to that machine can view or edit these settings. They stay out of Agent configuration and public status pages.

@@ -108,6 +108,7 @@ beforeEach(async () => {
         description TEXT NOT NULL,
         expected_host TEXT,
         labels_json TEXT NOT NULL,
+        flag_country TEXT, flag_position TEXT NOT NULL DEFAULT 'before',
         sampling_interval_seconds INTEGER NOT NULL,
         report_interval_seconds INTEGER NOT NULL,
         offline_after_seconds INTEGER NOT NULL,
@@ -164,7 +165,7 @@ beforeEach(async () => {
     ),
     database.prepare(
       `INSERT INTO machines VALUES
-          ('machine-1', 1, 'workspace-1', 'public-edge-01', 'edge-01', 'Initial', NULL, '{}',
+          ('machine-1', 1, 'workspace-1', 'public-edge-01', 'edge-01', 'Initial', NULL, '{}', NULL, 'before',
            15, 120, 300, 1, NULL, 1, NULL, 0, 1, 1, NULL)`,
     ),
     database.prepare(`INSERT INTO memberships VALUES ('workspace-1', 'user-1', 'admin', 'active')`),
@@ -300,6 +301,33 @@ describe("machine billing", () => {
 });
 
 describe("machine configuration revision", () => {
+  it("stores, repositions and clears a flag without modifying names or labels", async () => {
+    const flag = { country: "SG", position: "after" };
+    const { machineId } = await createMachine(database, "operations", "user-1", "0".repeat(64), {
+      ...configuration,
+      flag,
+    });
+    const read = () =>
+      database
+        .prepare("SELECT name, labels_json, flag_country, flag_position FROM machines WHERE id=?")
+        .bind(machineId)
+        .first();
+    const save = (input: typeof configuration & { flag?: typeof flag }) =>
+      updateMachineConfiguration(database, "operations", "user-1", machineId, input);
+    expect(await read()).toMatchObject({ flag_country: "SG", flag_position: "after" });
+    await save(configuration);
+    expect(await read()).toMatchObject({ flag_country: "SG", flag_position: "after" });
+    await save({ ...configuration, flag: { ...flag, position: "before" } });
+    expect(await read()).toMatchObject({ flag_country: "SG", flag_position: "before" });
+    await save({ ...configuration, flag: { country: "", position: "before" } });
+    expect(await read()).toEqual({
+      name: "edge-01",
+      labels_json: '{"region":"ap-southeast-1"}',
+      flag_country: null,
+      flag_position: "before",
+    });
+  });
+
   it("rejects machine creation after the actor loses administrator access", async () => {
     const stale = new Proxy(database, {
       get(target, property) {
@@ -408,7 +436,10 @@ describe("machine configuration revision", () => {
     });
 
     await expect(
-      updateMachineConfiguration(stale, "operations", "user-1", "machine-1", configuration),
+      updateMachineConfiguration(stale, "operations", "user-1", "machine-1", {
+        ...configuration,
+        flag: { country: "DE", position: "after" },
+      }),
     ).rejects.toMatchObject({ status: 409 });
     await expect(
       updateMachineBilling(

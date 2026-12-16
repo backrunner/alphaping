@@ -1,5 +1,5 @@
 import type { WorkspaceRole } from "@alphaping/authz";
-import type { MachineBilling, MachineState } from "@alphaping/contracts";
+import type { MachineBilling, MachineFlag, MachineState } from "@alphaping/contracts";
 
 import type { ResourcePagination } from "./resource-window.js";
 import type { DashboardMachine } from "./dashboard.js";
@@ -96,6 +96,7 @@ export interface MachineDetail {
     name: string;
     description: string;
     expectedHost: string | null;
+    flag: MachineFlag | null;
     labels: Readonly<Record<string, string>>;
     samplingIntervalSeconds: number;
     reportIntervalSeconds: number;

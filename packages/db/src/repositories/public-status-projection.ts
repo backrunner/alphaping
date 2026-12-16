@@ -1,5 +1,7 @@
 import {
   type MachineState,
+  type MachineFlag,
+  readMachineFlag,
   isPublicResourceSlug,
   publicStatusText,
   publicContainerState,
@@ -19,6 +21,8 @@ export interface PublicMachineRow {
   telemetry_pk: number;
   name: string;
   description: string;
+  flag_country: string | null;
+  flag_position: string;
   offline_after_seconds: number;
   maintenance_until: number | null;
   container_monitoring_enabled?: number;
@@ -50,6 +54,7 @@ export interface PublicStatusMachine {
   slug: string;
   name: string;
   description: string;
+  flag: MachineFlag | null;
   state: MachineState;
   observedAt: number | null;
   cpuPermille: number | null;
@@ -133,6 +138,7 @@ export function projectPublicStatusMachine(input: {
   return {
     slug: input.machine.public_slug,
     name: publicStatusText(input.machine.name, "Machine"),
+    flag: readMachineFlag(input.machine.flag_country, input.machine.flag_position),
     description: detailed ? publicStatusText(input.machine.description) : "",
     state: resolveMachineState(input.machine, input.latest, input.now),
     observedAt: input.latest?.observed_at ?? null,

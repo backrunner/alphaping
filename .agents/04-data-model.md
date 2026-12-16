@@ -109,6 +109,7 @@ Better Auth 核心表由其 schema 生成并纳入统一 migration：
 
 - `id`, `workspace_id`, `public_slug`, `name`, `description`
 - `expected_host`, `labels_json`
+- `flag_country` 可空，为 ISO 3166-1 alpha-2 大写代码。NULL 时不显示旗帜。`flag_position` 取 `before` 或 `after`，默认 `before`。CONTROL_DB 0029 先于 Web 上线，无需回填。回滚 Web 时保留两列。公开机器仅在启用时投影有效的代码与位置。
 - `billing_json`，默认 NULL。Web 校验后保存每期十进制金额字符串、币种代码、周期、YYYY-MM-DD 续费日及流量限额、单位、方向与重置规则。仅管理者可读写，审计只存摘要。
 - `billing_revision`，默认 0，独立于 Agent 配置。更新时复核版本、活跃成员和 manage 权限。CONTROL_DB 0027 先于 Web 上线，旧行无需回填，回滚 Web 时保留新增列。
 - `sampling_interval_seconds`

@@ -57,6 +57,7 @@ apps/web/src/
 
 - Dashboard：总览指标、动态模块导航、跨资源筛选。
 - Machines：compact grid、机器详情、事件和配置。
+- 机器旗帜由 Web 随配置读写，contracts 校验国家或地区代码和位置。db 在现有查询中读取，公开摘要、详情和缓存仅传递显式选择且通过校验的旗帜。旧缓存缺少字段时按无旗帜显示。SVG 使用同源静态资源，不新增定位请求、轮询、D1 查询或 Agent 协议字段。
 - Services：服务列表、检查编辑器、断言 builder、状态历史。
 - Status：游客投影、capsule timeline、incident timeline。
 - Admin：用户、grant、机器 enrollment、保留策略、系统和 Agent 更新。

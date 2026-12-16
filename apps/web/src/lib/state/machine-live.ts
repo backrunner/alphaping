@@ -1,4 +1,4 @@
-import { parseHostPressure, type LiveViewerSnapshot } from "@alphaping/contracts";
+import { readMachineFlag, parseHostPressure, type LiveViewerSnapshot } from "@alphaping/contracts";
 import type { DashboardMachine } from "@alphaping/db";
 
 export function mergeMachineLiveSnapshot(
@@ -45,6 +45,7 @@ export function mergeMachineDurableFallback(
     ...current,
     name: durable.name,
     labels: durable.labels,
+    flag: durable.flag,
     state: durable.state,
     agentVersion: durable.agentVersion,
     platform: durable.platform,
@@ -174,6 +175,7 @@ export function parseMachineLiveFallback(value: unknown): DashboardMachine {
     id: latest.id,
     name: latest.name,
     labels: machineLabels,
+    flag: isRecord(latest.flag) ? readMachineFlag(latest.flag.country, latest.flag.position) : null,
     state: latest.state,
     observedAt,
     cpuPermille,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MachineName from "#lib/components/machines/machine-name.svelte";
   import { dashboardContext } from "#lib/state/dashboard.svelte.ts";
   import { publicMachine } from "#lib/state/dashboard-live.ts";
   const live = dashboardContext();
@@ -43,7 +44,7 @@
 >
   <div class="body" class:summary={machine.cpuPermille === null}>
     <header>
-      <h3>{machine.name}</h3>
+      <h3><MachineName name={machine.name} flag={machine.flag} /></h3>
       <StatusLabel status={machine.state} />
       {#if machine.description || machine.containers.length}
         <div class="metadata">

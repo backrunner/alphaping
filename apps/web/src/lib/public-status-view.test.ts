@@ -47,6 +47,7 @@ describe("public status view", () => {
   it("compares capacities by ratio, with unpublished values below a measured zero", () => {
     const sample = {
       name: "Machine",
+      flag: null,
       slug: "a".repeat(32),
       state: "healthy" as const,
       description: "",

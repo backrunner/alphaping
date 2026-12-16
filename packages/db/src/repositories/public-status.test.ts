@@ -151,6 +151,8 @@ describe("public status projection", () => {
         telemetry_pk: 9,
         name: "Edge node",
         description: "Public edge capacity",
+        flag_country: "SG",
+        flag_position: "after",
         offline_after_seconds: 150,
         maintenance_until: null,
         projection_profile: "detailed",
@@ -203,6 +205,7 @@ describe("public status projection", () => {
     });
 
     expect(projected.name).toBe("Edge node");
+    expect(projected.flag).toEqual({ country: "SG", position: "after" });
     expect(projected.slug).toBe("b".repeat(32));
     expect(projected.containers).toEqual([
       {
@@ -270,6 +273,8 @@ describe("public status projection", () => {
         description: "",
         offline_after_seconds: 150,
         maintenance_until: null,
+        flag_country: "ZZ",
+        flag_position: "before",
         container_monitoring_enabled: 0,
         projection_profile: "detailed",
       },
@@ -306,6 +311,7 @@ describe("public status projection", () => {
       ],
       now: 2_000,
     });
+    expect(disabledContainers.flag).toBeNull();
     expect(disabledContainers.containers).toEqual([]);
   });
 });

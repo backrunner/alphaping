@@ -1,4 +1,4 @@
-import type { HostPressure } from "@alphaping/contracts";
+import { readMachineFlag, type MachineFlag, type HostPressure } from "@alphaping/contracts";
 import {
   MACHINE_LATEST_COLUMNS,
   projectMachineMetrics,
@@ -24,6 +24,8 @@ interface MachineRow {
   telemetry_pk: number;
   name: string;
   labels_json: string;
+  flag_country: string | null;
+  flag_position: string;
   offline_after_seconds: number;
   maintenance_until: number | null;
   container_monitoring_enabled: number;
@@ -70,6 +72,7 @@ export interface DashboardMachine extends HostPressure {
   id: string;
   name: string;
   labels: Readonly<Record<string, string>>;
+  flag: MachineFlag | null;
   state: "healthy" | "degraded" | "down" | "offline" | "maintenance" | "unknown";
   observedAt: number | null;
   cpuPermille: number;
@@ -164,7 +167,7 @@ export async function loadDashboardSnapshot(
   const serviceAuthorization = resourceCapabilityCondition(access, "service", "service.id", "view");
   const machineRows = await controlDb
     .prepare(
-      `SELECT m.id, m.telemetry_pk, m.name, m.labels_json, m.offline_after_seconds, m.maintenance_until,
+      `SELECT m.id, m.telemetry_pk, m.name, m.labels_json, m.flag_country, m.flag_position, m.offline_after_seconds, m.maintenance_until,
               m.container_monitoring_enabled, a.agent_version, a.platform, a.arch
        FROM machines m LEFT JOIN agents a ON a.machine_id = m.id AND a.status = 'active'
        WHERE m.workspace_id = ? AND m.deleted_at IS NULL
@@ -203,6 +206,7 @@ export async function loadDashboardSnapshot(
       id: machine.id,
       name: machine.name,
       labels: parseLabels(machine.labels_json),
+      flag: readMachineFlag(machine.flag_country, machine.flag_position),
       state,
       ...projectMachineMetrics(latest),
       agentVersion: machine.agent_version,
