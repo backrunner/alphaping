@@ -32,11 +32,9 @@
     node.addEventListener("error", update);
     // Cached loads and failures can happen before hydration attaches listeners.
     if (node.complete) update();
-    return {
-      destroy() {
-        node.removeEventListener("load", update);
-        node.removeEventListener("error", update);
-      },
+    return () => {
+      node.removeEventListener("load", update);
+      node.removeEventListener("error", update);
     };
   }
 </script>
@@ -60,7 +58,7 @@
         height={size}
         decoding="async"
         referrerpolicy="no-referrer"
-        use:observeImage
+        {@attach observeImage}
       />
     {/key}
   {/if}

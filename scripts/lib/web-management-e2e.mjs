@@ -2141,6 +2141,7 @@ export async function runWebManagementE2e({
   const settings = {
     title: "Operations",
     description: "Monitor health",
+    logoUrl: "/brand/operations.svg",
     palette: "iris",
     mode: "system",
     density: "comfortable",
@@ -2163,6 +2164,11 @@ export async function runWebManagementE2e({
   const overviewOnly = await fetch(baseUrl + machinePath);
   if (overviewOnly.headers.get("x-robots-tag") !== "noindex")
     throw new Error("overview setting indexed a machine");
+  const logo = (await overviewOnly.text()).match(
+    /<img\b[^>]*\bsrc="\/brand\/operations\.svg"[^>]*>/,
+  )?.[0];
+  if (!logo || /\son(?:load|error)=/i.test(logo))
+    throw new Error("custom logo must render without inline event handlers under the site CSP");
   await new Promise((resolve) => setTimeout(resolve, PUBLIC_STATUS_FRESH_CACHE_WAIT_MS));
   for (const [binding, table] of [
     ["telemetry", "machine_latest"],
