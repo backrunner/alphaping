@@ -38,7 +38,7 @@ Configure consecutive failure and recovery counts to avoid turning a brief netwo
 
 Check results can be healthy, degraded, down or unknown. Service state transitions create immutable events and can be associated with incidents. Resources in maintenance suppress ordinary failure notifications, and background sync jobs recompute service state once a maintenance window expires.
 
-The dedicated `notifications` Worker delivers alerts asynchronously through Resend, SMTP HTTPS relay, Discord, Telegram, Slack and Bark. See [Notifications](/docs/guides/notifications).
+The dedicated `notifications` Worker delivers alerts asynchronously through Resend, SMTP HTTPS relay, Discord, Telegram, Slack, AlphaPush and Bark. See [Notifications](/docs/guides/notifications).
 
 ## Publish check results
 

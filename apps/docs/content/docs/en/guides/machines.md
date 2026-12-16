@@ -19,6 +19,8 @@ Machine cards show identity, status, CPU, memory, the primary storage volume, up
 
 State is shown with text and icons. Machines that have never reported show a waiting state, with placeholders for missing metrics.
 
+Resource usage affects health only after you enable a **Resource threshold** route under **Admin → Notifications**. Offline detection continues independently.
+
 ## Track renewals and traffic
 
 Expand **Billing and traffic** when creating a machine or open **Billing** on an existing machine. Only administrators and members with `manage` access to that machine can view or edit these settings. They stay out of Agent configuration and public status pages.

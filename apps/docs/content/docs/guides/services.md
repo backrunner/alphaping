@@ -38,7 +38,7 @@ Agent 执行的默认最短周期为 5 秒，Cloudflare 中央执行的默认最
 
 检查结果包括正常、降级、故障和未知。服务状态变化会记录不可变事件，并可关联 incident。维护窗口中的资源不发送普通异常通知，维护到期后由后台同步任务自动重算状态。
 
-通知由独立的 `notifications` Worker 异步投递，支持 Resend、SMTP HTTPS Relay、Discord、Telegram、Slack 和 Bark，详见[告警通知](/docs/guides/notifications)。
+通知由独立的 `notifications` Worker 异步投递，支持 Resend、SMTP HTTPS Relay、Discord、Telegram、Slack、AlphaPush 和 Bark，详见[告警通知](/docs/guides/notifications)。
 
 ## 公开检查结果
 

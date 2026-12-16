@@ -11,7 +11,7 @@ AlphaPing 面向个人、团队和小型组织。控制面运行在你自己的 
 - **监控机器**：查看 CPU、内存、磁盘、网络与运行时间，按需展开历史图表。
 - **检查服务**：从 Cloudflare 执行 HTTP、TCP 检查，或通过 Agent 执行 HTTP、TCP、ICMP 探针。
 - **查看容器**：在所属机器下查看容器状态与资源指标。
-- **告警通知**：通过 Resend、SMTP Relay、Discord、Telegram、Slack 或 Bark 接收状态变化通知。
+- **告警通知**：通过 Resend、SMTP Relay、Discord、Telegram、Slack、AlphaPush 或 Bark 接收状态变化通知。
 - **分享状态**：选择对外公开的机器和服务，自定义独立状态页域名，发布 incident 与公告。
 - **管理访问**：按工作区和资源分配查看、管理权限。
 

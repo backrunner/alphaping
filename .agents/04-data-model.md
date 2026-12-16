@@ -537,3 +537,11 @@ HTTP 检查的敏感 header/body 字段：
 - `SELECT *` 只允许 migration/调试，不进入 production repository。
 - 历史查询必须同时带 resource ID 和 bounded time range。
 - 在测试中读取 D1 query metadata，设置 rows-read 预算回归阈值。
+
+### Dashboard 搜索设置
+
+`dashboards.appearance_json` 新增 `indexing`，允许 `off`、`overview`、`all`。缺省或无效时禁止收录，仍遵守 2 KiB 上限。沿用外观更新审计，无表结构变更。
+
+## Dashboard 实时更新与 AlphaPush
+
+CONTROL_DB 0028 扩展 notification_channels 的 provider 约束。保留密文、规则、投递记录和索引，先迁移再升级 Notifications 和 Web。回退时先禁用 AlphaPush 渠道并保留扩展约束。

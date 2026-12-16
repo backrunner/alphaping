@@ -205,7 +205,7 @@ Live channel 是独立、非权威的实时加速层，不复用 durable report 
 
 1. Rust Ingest 在已认证 durable response 中签发 Agent live credential。Session ID/key/nonce prefix 由至少 32-byte `LIVE_TICKET_SECRET`、Agent/machine scope 和 10 分钟 slot 使用域分离 HMAC-SHA-256 派生；同一 slot 稳定、跨 slot 不复用，expiry 为 slot 起点加 15 分钟。
 2. Credential 的 32-byte session key 只存在 durable AEAD 明文中；HMAC-signed ticket 只含 workspace、Agent、topic、session ID、4-byte nonce prefix、not-before/expiry 和 projection，不包含 ARS、MWK、durable directional key 或 live session key。
-3. Web 必须先完成 machine-level RBAC，再签发最长 5 分钟的 viewer ticket；ticket 只允许一个 `machine:<pk>` topic 和 `machine-summary` projection。Ticket 通过 `Sec-WebSocket-Protocol` 传递，不进入 URL、访问日志或浏览器持久存储。
+3. Web 必须先完成 machine-level RBAC，再签发最长 5 分钟的单机详情 viewer ticket；该票据只允许一个 `machine:<pk>` topic 和 `machine-summary` projection。Ticket 通过 `Sec-WebSocket-Protocol` 传递，不进入 URL、访问日志或浏览器持久存储。
 4. Agent frame 固定为：`APL1` magic 4 bytes、session ID 16 bytes、machine PK big-endian u64、sequence big-endian u64、observed-at big-endian u64、ciphertext length big-endian u32、AES-256-GCM ciphertext/tag。前 44 bytes 是 AAD；nonce 为 4-byte session prefix + 8-byte sequence；明文是最多 2 KiB 的 protobuf `MetricSample`，整帧最多 16 KiB。
 5. Agent 在 SQLite transaction 中先持久化 session ID 和下一个 sequence，再构造 frame；同一 session 重启后继续单调递增，新 session 才从 1 开始，单 session 上限 1,000,000，避免崩溃后 nonce reuse。
 6. Hub 对 session/machine scope、sequence replay/jump、20 秒 freshness 和 5 秒 future skew fail closed。Hibernation 后内存 highest sequence 可以丢失，但持久 Agent sequence、短 session 和 freshness 共同限制重放；Live 帧不能触发持久、告警或命令副作用。
@@ -328,3 +328,7 @@ Agent 执行器允许访问其本地网络，但管理员界面必须说明这�
 > AlphaPing Agent 在兼容环境中使用 TLS 1.3 X25519MLKEM768 混合密钥协商，保护传输密钥免受 harvest-now-decrypt-later 风险，并对 Protobuf payload 使用独立的 AES-256-GCM 应用层加密。
 
 不能声明“全链路完全后量子认证”，直到 visitor-to-edge 证书认证、Agent identity 和更新签名都完成可验证的 PQ signature 迁移。
+
+## Dashboard 实时更新与 AlphaPush
+
+Dashboard viewer 通过独立 /v1/dashboard 和协议头提交域分离 AES-GCM 票据，最多 12 个只读机器 scope、有效期 5 分钟。浏览器只收订阅位置与准许字段。guest summary 仅有观测时间，detailed 只增加公开 CPU、内存、存储、上下行速率。后台需逐资源 view。仅接受 demand_refresh，隐藏、过期或离开撤销需求。Agent 二进制协议和 ACK 不变。

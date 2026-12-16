@@ -255,7 +255,7 @@ Retention 的工作区游标记录本轮最后尝试的位置，预算用尽时�
 - delivery 使用领取时的当前时间建立短 lease、最多 6 次尝试和有界指数退避。领取后重新核验 workspace、资源、规则与渠道仍有效。外部请求有 10 秒绝对 timeout，不读取无界 response body；外部服务已收到而 ACK 丢失时，无法对不支持幂等键的 provider 承诺 exactly-once。
 - 终态 sent/dead delivery 按 workspace 的 audit_log_days 分批清理，以 updated_at 决定终态保留起点；pending/delivering 不因该清理被删除。
 - 渠道配置使用 `NOTIFICATION_SECRET_WRAPPING_KEY` 的 AES-256-GCM envelope；AAD 绑定 workspace/channel，Web 只返回非敏感摘要。
-- Provider adapter 支持 Resend、SMTP HTTPS relay、Discord、Telegram、Slack 和 Bark。禁止在日志中记录 token、完整 webhook URL、收件人或消息正文。
+- Provider adapter 支持 Resend、SMTP HTTPS relay、Discord、Telegram、Slack、AlphaPush 和 Bark。禁止在日志中记录 token、完整 webhook URL、收件人或消息正文。
 - 单次 Cron 最多发现 100 个 event、发送 50 个 delivery、并发不超过 5；更高规模再评估 Queue，不在默认小规模路径增加三次 Queue operation。
 - 规则查询只读取当前 event 的 workspace/resource/dimension，每批最多 24 个四参数键，加 LIMIT 后最多 97 个参数。
 
@@ -344,3 +344,11 @@ src/
 - TypeScript/Rust 模块超过约 400 行时评估按职责拆分，测试 fixture 除外。
 - 不以行数机械拆分，但禁止 route、Worker entrypoint 或 `main.rs` 成为业务逻辑容器。
 - 公共 helper 必须有明确领域名称，禁止 `utils.ts`/`helpers.rs` 无边界膨胀。
+
+### 公开状态页
+
+Web 根据当前域名绑定生成站内概览链接和规范网址，在投影缓存之外统一决定 HTML 收录指令。仅工作区管理员通过现有外观写入及审计链路设置收录范围。DB 仓库对已授权详细机器读取单一时间范围的白名单汇总列。状态域名的 robots.txt 和 sitemap.xml 仅声明当前工作区的可收录网址，复用公开资源筛选，不枚举工作区。只发布 Web 即可生效，回滚到原版会恢复禁止收录。
+
+## Dashboard 实时更新与 AlphaPush
+
+Web 基于当前公开策略或成员 view 权限签发有界批量票据。Live Hub 在同一 workspace 内复用 Agent 帧，按票据选择字段。通知 Worker 通过原生 /api/push 发送 AlphaPush，不增加队列或轮询。

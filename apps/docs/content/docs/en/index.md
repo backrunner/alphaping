@@ -11,7 +11,7 @@ AlphaPing is built for individuals, teams and small organizations. The control p
 - **Monitor machines**: inspect CPU, memory, disks, networking and uptime, with history charts loaded on demand.
 - **Check services**: run HTTP and TCP checks from Cloudflare, or HTTP, TCP and ICMP probes from an Agent.
 - **Watch containers**: view container status and resource metrics under their host machine.
-- **Receive alerts**: deliver state-change notifications via Resend, SMTP relay, Discord, Telegram, Slack or Bark.
+- **Receive alerts**: deliver state-change notifications via Resend, SMTP relay, Discord, Telegram, Slack, AlphaPush or Bark.
 - **Share status**: publish selected machines and services on dedicated status domains, with incidents and announcements.
 - **Control access**: assign view and manage permissions by workspace and resource.
 

@@ -25,6 +25,22 @@ Use an HTTPS image on a public domain or a site-relative path for the logo. Avoi
 
 Visitors can save their own theme preferences in the browser and reset to site defaults. Personal preferences do not write to the database or change resource visibility.
 
+## Choose search visibility
+
+Open **Admin → Appearance → Search engines**, choose a scope and save. Existing sites default to **No pages**. Direct links to public pages still work. **Status overview only** allows indexing of the first overview page, including visible names and metrics. **Overview and public resource pages** also allows indexing of published lists, machine details and service details.
+
+Review your site title, introduction and resource names before enabling indexing. Search descriptions and link previews use public text. Indexing does not change access permissions. Existing search results can remain until a crawler revisits the page. To restrict access, revoke the public policy.
+
+On a `status` domain, the overview lives at `/`. Older overview links redirect there and preserve service pagination. When indexing is enabled, `/robots.txt` advertises `/sitemap.xml` for eligible pages in this workspace only.
+
+## Compare machines and inspect history
+
+Switch between cards and the compact view, or select the issue count to focus on affected machines. Choose **View all** to sort by CPU, memory or storage utilization, download speed or upload speed.
+
+Open a machine published in detailed mode to see the last 1, 6 or 24 hours in five-minute intervals, or 7 or 30 days in hourly intervals. The default is six hours. Headline values come from the latest report. Charts show average CPU and memory use, peak storage use and network traffic per completed interval. Network headlines show rates. Gaps represent missing data. Summary pages omit machine history.
+
+Hover, tap or focus a chart and use the arrow keys to inspect the same UTC time across charts. Service details show availability and response time over the last 24 hours.
+
 ## Read the status timeline
 
 Each capsule represents a fixed time bucket: healthy, degraded, down, maintenance or no data. Hover or use keyboard focus to inspect the time range, availability and latency.
@@ -48,3 +64,7 @@ Use the Web Worker's `DOMAIN_ROUTES_JSON` configuration to separate public statu
 Public status pages use edge Cache API snapshots. During brief D1 disruptions, they fall back to snapshots at most five minutes old with an explicit stale indicator rather than masking outages with hours-old data.
 
 See the [domain routing guide](https://github.com/BackRunner/alphaping/blob/main/docs/domain-routing.md) for configuration and examples.
+
+## Live updates
+
+Public pages and the workspace overview share one WebSocket per page for up to 12 machines near the viewport. Live indicates recent readings, normally every ten seconds. A public summary only updates the observation time. Detailed views also update published usage and rates. Health, services and incidents refresh about once per minute. Machine detail history refreshes every five minutes. Updates pause when the tab is hidden or offline and resume automatically.

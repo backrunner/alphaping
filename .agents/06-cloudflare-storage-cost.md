@@ -496,3 +496,22 @@ Dashboard 的服务时间线只读取异常优先排序后的 10 个预览服务
 Machine collection reads at most 501 authorized control rows (500 displayed and one lookahead) per request. Latest telemetry remains capped at 500 machines. The notification picker reuses its existing 701-row query (700 displayed and one lookahead). Name and ID cursors avoid growing offsets. Explicit text searches in the console can scan the selected workspace's active resources and machine labels, with the same bounded response sizes. No per-keystroke requests, additional polling, history reads, writes or new indexes.
 
 工作区选择器仅在提交搜索时将名称和路径条件加入原有成员计数与当前页查询。仅在当前用户的有效成员关系内匹配，仍按 50 行分页，计数上限 5000 加一行探测。显式搜索可能扫描该用户更多成员行，无新增轮询、写入、表或索引。安装环境重试由用户触发，复用原有检查。
+
+### 公开机器详情趋势
+
+概览、列表、摘要机器及服务不增加历史查询。只在访问详细机器时随页面并行读取同一 workspace 和 machine 的 5m 或 1h 汇总，前台停留每五分钟校准一次，不做悬停预取或原始解码。1h、默认 6h、24h、7d、30d 分别最多返回 12、72、288、168、720 行。每台各打开一次默认详情时，30/100/200/1000 台最多分别返回 2160/7200/14400/72000 行，实际读行以 D1 统计为准。每次切换范围发起一次页面数据请求，序列化和绘图开销随时间桶数线性增长。状态域的爬虫文件按请求读取一次工作区及公开设置，只有全部收录时站点地图再复用机器和服务的公开筛选，各最多返回 200 行。历史图不增加遥测写入、索引、DO、R2 或 Agent 开销。
+
+## Dashboard 实时更新与 AlphaPush
+
+公开和后台概览每个前台页面至多一条批量 WebSocket，按当前展示的最多 12 台机器去重 Agent 需求。快帧零 D1 写入，断线和服务状态用低频持久校准。隐藏页面停止续订与校准，最后一个订阅离开后停发，异常断开需求最多延续 30 秒。AlphaPush 复用 outbox，每次投递尝试一次 HTTPS 请求。
+
+以下为批量订阅后的现行预算，取代上文仅含单机详情的示例。复算用 pnpm cost:check。5 个单机详情外另计公开和后台各 1 个概览，每天 8 小时，每 60 秒校准、约 290 秒取票并升级、每 15 秒续订。按 29 个互不重叠的 topic 计算，单 workspace 即使在整个观看窗口都无法休眠，窗口内约 108,000 GB-s。5 个详情与 2 个概览的可见窗口假设相同，其他活跃时段另计。云端不保存 live frame，D1 热路径、索引、R2 和存储策略无增量。0028 一次性重建通知渠道、规则、投递及对应索引，迁移成本随历史记录数变化。
+
+| 机器与每分钟检查 | Workers 请求 | Workers CPU-ms | DO 计费请求 | 新计入的校准与票据读行预算 | 含基础费线性预算 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 + 30 | 2.418m | 18.919m | 0.297m | 16.883m | $5.00 |
+| 100 + 100 | 5.745m | 56.114m | 0.599m | 26.963m | $5.52 |
+| 200 + 200 | 10.497m | 109.250m | 1.031m | 41.363m | $42.99 |
+| 1000 + 1000 | 48.513m | 534.338m | 4.487m | 156.563m | $421.22 |
+
+采用一个持续活跃边缘位置、每机 10 个容器、D1 写入余量 25%。按每次 Ingest 10 ms、每次检查 2 ms 外加其他请求 3 ms 估算。公开校准复用已计入的每个边缘位置的缓存窗口。失效快照按响应头提示跳过正文解析，故障回退仍须通过版本、权限投影和 TTL 校验。频繁滚动或断网重连、不同 workspace 的 DO 时间、其他项目共享额度和计费进位须按实际用量另计。大规模情景需要预先分片。
