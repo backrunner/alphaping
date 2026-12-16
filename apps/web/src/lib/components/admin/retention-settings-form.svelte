@@ -81,11 +81,19 @@
     font-weight: 400;
     color: var(--text-muted);
   }
+  label span:has(input:user-invalid) {
+    border-color: var(--status-down);
+  }
+  label span:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
   input {
+    outline: 0;
     width: 100%;
     min-width: 0;
     padding: 0 10px;
-    min-height: var(--control-size);
+    min-height: calc(var(--control-size) - 2px);
     color: var(--text);
     font-family: var(--font-mono);
     background: transparent;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { page } from "$app/state";
   import ResourceSearch from "#lib/components/admin/resource-search.svelte";
   import ResourcePages from "#lib/components/ui/resource-pages.svelte";
@@ -98,18 +99,20 @@
           {/each}
         </div>
         <div class="channel-actions">
-          <details>
-            <summary>Edit channel</summary>
-            <InlineForm action="?/updateChannel" name={`Save ${channel.name}`}>
-              <input type="hidden" name="channelId" value={channel.id} />
-              <label>
-                Channel name<input name="name" value={channel.name} maxlength="80" required />
-              </label>
-              <label class="enabled">
-                <input type="checkbox" name="enabled" checked={channel.enabled} />Enabled
-              </label>
-            </InlineForm>
-          </details>
+          <div class="edit-channel">
+            <Disclosure variant="compact">
+              {#snippet label()}Edit channel{/snippet}
+              <InlineForm action="?/updateChannel" name={`Save ${channel.name}`}>
+                <input type="hidden" name="channelId" value={channel.id} />
+                <label>
+                  Channel name<input name="name" value={channel.name} maxlength="80" required />
+                </label>
+                <label class="enabled">
+                  <input type="checkbox" name="enabled" checked={channel.enabled} />Enabled
+                </label>
+              </InlineForm>
+            </Disclosure>
+          </div>
           <form method="POST" action="?/deleteChannel" use:saveForm>
             <input type="hidden" name="channelId" value={channel.id} />
             <ConfirmAction
@@ -143,10 +146,12 @@
       </p>{/if}
     {#if active.length}
       {#if grouped || query}
-        <details class="all-resources" bind:open={searchOpen}>
-          <summary>Search all resources{query ? ` · ${query}` : ""}</summary>
-          <div class="editor"><ResourceSearch /></div>
-        </details>
+        <div class="all-resources">
+          <Disclosure variant="compact" bind:open={searchOpen}>
+            {#snippet label()}Search all resources{query ? ` · ${query}` : ""}{/snippet}
+            <div class="editor"><ResourceSearch /></div>
+          </Disclosure>
+        </div>
         <ResourcePages
           {pagination}
           description={`Choose from ${data.notifications.resources.length} resources in this group.`}
@@ -204,12 +209,6 @@
   .all-resources {
     margin-bottom: 12px;
   }
-  .all-resources summary {
-    width: fit-content;
-    margin-bottom: 8px;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-  }
   .existing {
     margin-top: 16px;
   }
@@ -255,16 +254,9 @@
   .channel-actions {
     justify-content: space-between;
   }
-  details {
+  .edit-channel {
     flex: 1;
     min-width: 0;
-  }
-  summary {
-    color: var(--accent);
-    font-weight: 550;
-    font-size: 13px;
-    line-height: 36px;
-    cursor: pointer;
   }
   label {
     display: grid;

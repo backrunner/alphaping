@@ -51,3 +51,22 @@ export function parseLocalDateTimeInput(
   }
   return localWallClock + timezoneOffsetMinutes * 60_000;
 }
+
+// Each datetime-local value has its own offset, including across DST boundaries.
+export function localDateTime(value: string) {
+  const date = new Date(value);
+  const timestamp = date.getTime();
+  const offset = Number.isFinite(timestamp) ? date.getTimezoneOffset() : 0;
+  const error =
+    value && parseLocalDateTimeInput(value, offset) !== timestamp
+      ? "Choose a valid local date and time."
+      : "";
+  return { timestamp, offset, error };
+}
+
+export function announcementEndError(start: number, end: number): string {
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return "";
+  if (end <= start) return "Expiry must be after the start time.";
+  if (end - start > 365 * 86_400_000) return "An announcement can last up to 365 days.";
+  return "";
+}

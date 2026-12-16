@@ -1,7 +1,8 @@
 <script lang="ts">
   import MachineFlagFields from "./machine-flag-fields.svelte";
+  import { validity } from "#lib/components/ui/validity.ts";
   import type { MachineDetail } from "@alphaping/db";
-  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
+  import { formatLocalDateTimeInput, localDateTime } from "#lib/utils/format.ts";
 
   let {
     machine,
@@ -21,10 +22,14 @@
   let reporting = $derived(machine?.reportIntervalSeconds ?? initialReport);
   let offline = $derived(machine?.offlineAfterSeconds ?? Math.max(150, initialReport));
   let maintenanceUntil = $derived(formatLocalDateTimeInput(machine?.maintenanceUntil ?? null));
-  const timezoneOffsetMinutes = $derived(
-    (maintenanceUntil ? new Date(maintenanceUntil) : new Date()).getTimezoneOffset(),
-  );
+  const maintenance = $derived(localDateTime(maintenanceUntil));
+  const cadenceId = $props.id();
   const mismatch = $derived(sampling > 0 && reporting >= 60 && reporting % sampling !== 0);
+  const cadenceError = $derived(
+    mismatch
+      ? `Choose a report interval divisible by ${sampling}, such as ${Math.ceil(60 / sampling) * sampling} seconds.`
+      : "",
+  );
   const early = $derived(offline > 0 && offline < reporting);
 </script>
 
@@ -59,6 +64,8 @@
   <label>
     Labels<textarea
       name="labels"
+      spellcheck="false"
+      autocapitalize="none"
       rows="2"
       placeholder="region=sg&#10;role=gateway"
       bind:value={labels}></textarea><small>One key=value pair per line, up to 20.</small>
@@ -85,8 +92,9 @@
       max="900"
       bind:value={reporting}
       required
+      use:validity={cadenceError}
       aria-invalid={mismatch}
-      aria-describedby="cadence"
+      aria-describedby={cadenceId}
     />
   </label>
   <label>
@@ -98,14 +106,12 @@
       bind:value={offline}
       required
       aria-invalid={early}
-      aria-describedby="cadence"
+      aria-describedby={cadenceId}
     />
   </label>
 </div>
-<p class="hint" class:invalid={mismatch || early} id="cadence" aria-live="polite">
-  {#if mismatch}Choose a report interval divisible by {sampling}, such as {Math.ceil(
-      60 / sampling,
-    ) * sampling} seconds.
+<p class="hint" class:invalid={mismatch || early} id={cadenceId} aria-live="polite">
+  {#if mismatch}{cadenceError}
   {:else if early}The offline threshold must be at least {reporting} seconds.
   {:else if reporting && sampling && offline}The Agent sends {reporting / sampling}
     {reporting === sampling ? "sample" : "samples"} per report. After {offline} seconds without a report,
@@ -122,17 +128,15 @@
       type="datetime-local"
       name="maintenanceUntil"
       bind:value={maintenanceUntil}
+      use:validity={maintenance.error}
     /><small>Leave empty to clear the maintenance window.</small>
   </label>
-  <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
+  <input type="hidden" name="timezoneOffsetMinutes" value={maintenance.offset} />
 {/if}
 
 <style>
   h2:not(:first-child) {
     padding-top: 18px;
     border-top: 1px solid var(--border);
-  }
-  p.hint.invalid {
-    color: var(--status-down);
   }
 </style>

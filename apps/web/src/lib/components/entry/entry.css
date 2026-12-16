@@ -56,7 +56,7 @@
   font-weight: 400;
   overflow-wrap: anywhere;
 }
-.entry :is(input:not([type="hidden"]), select) {
+.entry :is(input:not([type="hidden"], [aria-hidden="true"]), select) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -163,7 +163,12 @@
   }
 }
 @media (max-width: 780px), (pointer: coarse) {
-  .entry :is(input:not([type="hidden"]), select) {
+  .entry :is(input:not([type="hidden"], [aria-hidden="true"]), select) {
     font-size: 16px;
   }
+}
+
+.entry .field {
+  --select-height: var(--entry-height);
+  --select-font-size: 15px;
 }

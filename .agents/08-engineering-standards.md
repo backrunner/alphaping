@@ -53,6 +53,9 @@ pnpm verify
 - 禁止 `as unknown as T` 双重断言和为通过类型检查而扩大类型。
 - Cloudflare Env 类型由 Wrangler 生成，禁止手写可能漂移的完整 binding interface。
 - Svelte route 只协调 service，不直接写 SQL。
+- 管理控制台和初始化页的折叠卡片、表单分组与详情行统一复用 `#lib/components/ui/disclosure.svelte`（Bits UI Collapsible），禁止直接使用 `<details>` / `<summary>`。收起时保留表单值与提交语义，校验失败时展开对应分组。历史数据保持按需加载。测试通过按钮名称和 `aria-expanded` 验证交互。
+- 管理控制台与初始化页的固定选项单选统一使用 `#lib/components/ui/select/select.svelte`（Bits UI Select），禁止页面直接使用原生 `<select>`。保留字段名、默认值、必填、禁用和表单联动。无脚本初始化由共享组件的 `progressive` 回退支持。可搜索列表使用 Bits UI Combobox。
+- 在同一表单中复用共享 Button、SearchField、Select 和 form-controls.css。不要把文本框的尺寸与内边距应用到复选框、单选框或组件内部辅助字段。跨字段校验用浏览器约束校验配合可见提示，后端继续独立校验。日期时间按各自选定时刻计算时区偏移。覆盖键盘、触控、深浅色、窄屏、失败重试和实际 FormData。
 - Server-only 模块放在 `$lib/server`，浏览器 bundle 不得包含 secret 逻辑。
 - 公共组件 props 和 events 有明确类型，避免布尔参数爆炸，复杂模式使用 discriminated union。
 - 所有 Promise 必须 await、return、void 或交给平台 lifecycle API。

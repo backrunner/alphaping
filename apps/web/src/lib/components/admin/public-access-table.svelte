@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import "./access.css";
   import ResourceSearch from "./resource-search.svelte";
   import InlineForm from "./inline-form.svelte";
@@ -61,7 +62,7 @@
       </a>{/if}
   </header>
   <InlineForm action={actionHref("visibility")} label="Save visibility" primary>
-    <div class="visibility-form">
+    <div class="visibility-form" role="radiogroup" aria-labelledby="visibility-title">
       <label>
         <input
           type="radio"
@@ -129,21 +130,27 @@
                   <input type="hidden" name="resourceType" value={resource.type} />
                   <label>
                     <span>Guest access</span>
-                    <select name="effect" aria-label={`Guest access for ${resource.name}`}>
-                      <option value="deny" selected={resource.effect === "deny"}>Hidden</option>
-                      <option value="allow" selected={resource.effect === "allow"}>Visible</option>
-                    </select>
+                    <SelectField
+                      name="effect"
+                      label={`Guest access for ${resource.name}`}
+                      value={resource.effect}
+                      options={[
+                        { value: "deny", label: "Hidden" },
+                        { value: "allow", label: "Visible" },
+                      ]}
+                    />
                   </label>
                   <label>
                     <span>Details</span>
-                    <select name="projectionProfile" aria-label={`Projection for ${resource.name}`}>
-                      <option value="summary" selected={resource.projectionProfile === "summary"}>
-                        Summary
-                      </option>
-                      <option value="detailed" selected={resource.projectionProfile === "detailed"}>
-                        Detailed
-                      </option>
-                    </select>
+                    <SelectField
+                      name="projectionProfile"
+                      label={`Projection for ${resource.name}`}
+                      value={resource.projectionProfile}
+                      options={[
+                        { value: "summary", label: "Summary" },
+                        { value: "detailed", label: "Detailed" },
+                      ]}
+                    />
                   </label>
                 </InlineForm>
               </td>
@@ -189,12 +196,6 @@
   .visibility-form label:has(input:checked) {
     background: var(--accent-soft);
     border-color: var(--accent);
-  }
-  .visibility-form input {
-    margin: 0;
-    width: 16px;
-    height: 16px;
-    flex: none;
   }
   strong {
     font-size: 14px;

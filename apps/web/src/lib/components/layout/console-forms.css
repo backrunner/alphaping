@@ -4,6 +4,7 @@
 .shell form[aria-busy="true"] button[type="submit"] {
   cursor: progress;
   opacity: 0.62;
+  pointer-events: none;
 }
 .shell .editor {
   display: grid;
@@ -39,13 +40,23 @@
   font-weight: 550;
   line-height: 20px;
 }
-.shell .editor :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
-.shell .editor .select-trigger {
+.shell
+  .editor
+  :is(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="hidden"],
+      [aria-hidden="true"],
+      [type="search"][name="q"]
+    ),
+    textarea
+  ) {
   width: 100%;
   min-width: 0;
   min-height: var(--control-size);
   padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--border-strong) 58%, var(--border));
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   color: var(--text);
   background: var(--surface);
@@ -53,14 +64,14 @@
   font-size: 14px;
   line-height: 1.5;
 }
-.shell .editor :is(input, select, textarea):hover {
+.shell .editor :is(input, textarea):hover {
   border-color: var(--border-strong);
 }
-.shell .editor :is(input, select, textarea):focus {
+.shell .editor :is(input, textarea):focus {
   border-color: var(--accent);
 }
-.shell .editor textarea {
-  resize: vertical;
+.shell .editor .hint.invalid {
+  color: var(--status-down);
 }
 .shell .editor :is(small, .hint) {
   color: var(--text-muted);
@@ -79,36 +90,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: var(--control-size);
   font-size: 13px;
   cursor: pointer;
-}
-.shell .editor .inline-check input {
-  height: 16px;
-  width: 16px;
-  margin: 0;
-  flex: none;
-}
-.shell .editor details {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  min-width: 0;
-}
-.shell .editor summary {
-  cursor: pointer;
-  color: var(--text);
-  font-weight: 550;
-  font-size: 14px;
-  line-height: 26px;
-}
-.shell .editor summary::marker {
-  color: var(--text-muted);
-}
-.shell .editor summary:hover {
-  color: var(--accent);
-}
-.shell .editor details[open] > summary {
-  margin-bottom: 12px;
 }
 .shell .editor .segments {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -186,7 +170,16 @@
 @media (max-width: 780px), (pointer: coarse) {
   .shell
     .editor
-    :is(select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea) {
+    :is(
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="hidden"],
+        [aria-hidden="true"],
+        [type="search"][name="q"]
+      ),
+      textarea
+    ) {
     font-size: 16px;
   }
 }

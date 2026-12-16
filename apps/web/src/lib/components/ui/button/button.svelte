@@ -20,17 +20,20 @@
 <style>
   .button {
     display: inline-flex;
-    height: 36px;
+    min-height: 36px;
+    max-width: 100%;
+    padding-block: 4px;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    padding: 0 var(--space-3);
+    padding-inline: var(--space-3);
     border: 1px solid transparent;
     border-radius: var(--radius-button);
     font: inherit;
     font-size: var(--text-base);
     font-weight: 600;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: center;
     cursor: pointer;
     transition:
       background-color 140ms ease,
@@ -39,7 +42,10 @@
       transform 140ms ease;
   }
 
-  .button:active {
+  .button > :global(svg) {
+    flex: none;
+  }
+  .button:enabled:active {
     transform: translateY(0.5px);
   }
 
@@ -55,7 +61,7 @@
     box-shadow: 0 1px 2px rgb(20 30 20 / 0.08);
   }
 
-  .button--primary:hover {
+  .button--primary:enabled:hover {
     background: var(--accent-hover);
   }
 
@@ -65,7 +71,7 @@
     border-color: var(--border);
   }
 
-  .button--secondary:hover {
+  .button--secondary:enabled:hover {
     border-color: var(--border-strong);
     background: var(--surface-subtle);
   }
@@ -75,7 +81,7 @@
     background: transparent;
   }
 
-  .button--ghost:hover {
+  .button--ghost:enabled:hover {
     color: var(--text);
     background: var(--surface-subtle);
   }

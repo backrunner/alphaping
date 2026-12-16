@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { validity } from "#lib/components/ui/validity.ts";
   import {
     billingCycles,
     emptyBilling,
@@ -24,6 +25,15 @@
   const next = $derived(nextRenewal(date, cycle, anchorDay));
   const needsCycle = $derived(
     !!limit && reset === "cycle" && (!date || cycle === "once" || cycle === "unset"),
+  );
+  const hintId = $props.id();
+  const limitError = $derived(
+    limit && (Number(limit) <= 0 || Number(limit) * trafficUnits[unit] > Number.MAX_SAFE_INTEGER)
+      ? `Enter a positive limit up to ${Math.floor((Number.MAX_SAFE_INTEGER / trafficUnits[unit]) * 1000) / 1000} ${unit}.`
+      : "",
+  );
+  const cycleError = $derived(
+    needsCycle ? "Choose a recurring billing cycle and a renewal date." : "",
   );
   const currencies = [
     ...new Set([
@@ -57,11 +67,12 @@
   </label>
   <label>
     Currency
-    <select name="currency" bind:value={currency}>
-      {#each currencies as code}
-        <option value={code}>{code}</option>
-      {/each}
-    </select>
+    <SelectField
+      name="currency"
+      label="Currency"
+      bind:value={currency}
+      options={currencies.map((value) => ({ value, label: value }))}
+    />
   </label>
   <div class="choice">
     Billing cycle
@@ -109,6 +120,9 @@
       pattern={"[0-9]{1,7}([.][0-9]{1,3})?"}
       title="A positive amount with up to 3 decimal places"
       bind:value={limit}
+      use:validity={limitError || cycleError}
+      aria-invalid={!!limitError || needsCycle}
+      aria-describedby={limit ? hintId : undefined}
       placeholder="No limit"
     />
   </label>
@@ -155,8 +169,8 @@
       </label>
     {/if}
   </div>
-  <p class="hint" class:invalid={needsCycle} aria-live="polite">
-    {#if needsCycle}Choose a recurring billing cycle and a renewal date.
+  <p class="hint" id={hintId} class:invalid={needsCycle || !!limitError} aria-live="polite">
+    {#if limitError || cycleError}{limitError || cycleError}
     {:else if reset === "cycle"}Traffic resets at 00:00 UTC each cycle, based on the renewal date.
     {:else}Traffic resets at 00:00 UTC. Shorter months use their last day.{/if}
   </p>
@@ -184,9 +198,7 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .hint.invalid {
-    color: var(--status-down);
-  }
+
   @media (pointer: coarse) {
     .advance {
       min-height: 44px;

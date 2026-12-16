@@ -12,12 +12,12 @@ export function saveForm(
     }
     node.ariaBusy = "true";
     const button = submitter instanceof HTMLButtonElement ? submitter : null;
-    if (button) button.disabled = true;
+    // Leave disabled under the component's control when a draft changes during a request.
+    button?.setAttribute("aria-disabled", "true");
     return async ({ update, result }) => {
       try {
         await update({ reset: options === true, navigate: false });
         if (result.type === "success" && typeof options === "object") options.onSuccess();
-        if (button) button.disabled = false;
         const feedback = node.isConnected
           ? node.querySelector<HTMLElement>('[role="alert"],[role="status"]')
           : document.querySelector<HTMLElement>("main [data-action-result]");
@@ -29,7 +29,7 @@ export function saveForm(
           button?.focus({ preventScroll: true });
       } finally {
         node.removeAttribute("aria-busy");
-        if (button) button.disabled = false;
+        button?.removeAttribute("aria-disabled");
       }
     };
   });

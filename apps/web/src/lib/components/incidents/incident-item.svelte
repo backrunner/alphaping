@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import { Send } from "@lucide/svelte";
 
   import { saveForm } from "#lib/components/ui/save-form.ts";
@@ -33,13 +34,17 @@
   {#if incident.canManage}
     <form method="POST" action="?/update" use:saveForm={true}>
       <input type="hidden" name="incidentId" value={incident.id} />
-      <select name="state" value={incident.state} aria-label="Incident state">
-        <option value="investigating">Investigating</option><option value="identified">
-          Identified
-        </option><option value="monitoring">Monitoring</option><option value="resolved">
-          Resolved
-        </option>
-      </select>
+      <SelectField
+        name="state"
+        label="Incident state"
+        value={incident.state}
+        options={[
+          { value: "investigating", label: "Investigating" },
+          { value: "identified", label: "Identified" },
+          { value: "monitoring", label: "Monitoring" },
+          { value: "resolved", label: "Resolved" },
+        ]}
+      />
       <input
         name="body"
         required
@@ -122,8 +127,7 @@
     gap: var(--space-2);
     margin-top: var(--space-3);
   }
-  form input,
-  form select {
+  form input {
     width: 100%;
     height: var(--control-size);
     min-height: var(--control-size);
@@ -135,8 +139,7 @@
     font: inherit;
     font-size: var(--text-sm);
   }
-  form input:focus,
-  form select:focus {
+  form input:focus {
     border-color: var(--accent);
     outline: none;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -214,7 +217,7 @@
     form {
       grid-template-columns: minmax(0, 1fr) var(--control-size);
     }
-    form select {
+    form :global(.select-trigger) {
       grid-column: 1 / -1;
     }
   }

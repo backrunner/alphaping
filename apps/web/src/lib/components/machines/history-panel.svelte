@@ -163,12 +163,8 @@
     }
   }
 
-  function handleToggle(event: Event) {
-    if (
-      event.currentTarget instanceof HTMLDetailsElement &&
-      event.currentTarget.open &&
-      loadState === "idle"
-    ) {
+  function handleToggle(open: boolean) {
+    if (open && loadState === "idle") {
       void loadHistory();
     }
   }
@@ -179,7 +175,12 @@
   }
 </script>
 
-<OverviewSection title="History" icon={BarChart3} bind:open={historyOpen} ontoggle={handleToggle}>
+<OverviewSection
+  title="History"
+  icon={BarChart3}
+  bind:open={historyOpen}
+  onOpenChange={handleToggle}
+>
   <div class="body">
     <div class="ranges" aria-label="History range">
       {#each ranges as range}

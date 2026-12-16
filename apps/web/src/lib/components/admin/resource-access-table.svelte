@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import "./access.css";
   import ResourceSearch from "./resource-search.svelte";
   import InlineForm from "./inline-form.svelte";
@@ -57,16 +58,15 @@
     </div>
     {#if selectable.length > 0}
       <label>
-        <span>Member</span><select
-          onchange={(event) => void goto(memberHref(event.currentTarget.value), { reset: false })}
-        >
-          {#each selectable as member (member.id)}<option
-              value={member.id}
-              selected={member.id === selectedMemberId}
-            >
-              {member.name} · {member.email}
-            </option>{/each}
-        </select>
+        <span>Member</span><SelectField
+          label="Member"
+          value={selectedMemberId ?? selectable[0]?.id ?? ""}
+          options={selectable.map((member) => ({
+            value: member.id,
+            label: `${member.name} · ${member.email}`,
+          }))}
+          onvaluechange={(value) => void goto(memberHref(value), { reset: false })}
+        />
         <small>{currentMember?.email}</small>
       </label>
     {/if}
@@ -101,18 +101,21 @@
                   <input type="hidden" name="resourceType" value={resource.type} />
                   <input type="hidden" name="resourceId" value={resource.id} />
                   <label class="permission">
-                    <select name="permission" aria-label={`Permission for ${resource.name}`}>
-                      <option value="none" selected={resource.permission === "none"}>
-                        {resource.type === "container" ? "Inherit from machine" : "No access"}
-                      </option>
-                      <option value="view" selected={resource.permission === "view"}>View</option>
-                      <option value="manage" selected={resource.permission === "manage"}>
-                        Manage
-                      </option>
-                      <option value="deny" selected={resource.permission === "deny"}>
-                        Explicit deny
-                      </option>
-                    </select>
+                    <SelectField
+                      name="permission"
+                      label={`Permission for ${resource.name}`}
+                      value={resource.permission}
+                      options={[
+                        {
+                          value: "none",
+                          label:
+                            resource.type === "container" ? "Inherit from machine" : "No access",
+                        },
+                        { value: "view", label: "View" },
+                        { value: "manage", label: "Manage" },
+                        { value: "deny", label: "Explicit deny" },
+                      ]}
+                    />
                   </label>
                 </InlineForm>
               </td>

@@ -98,10 +98,6 @@
     color: var(--text-faint);
     opacity: 1;
   }
-  .shell :global(:is(input, select, textarea, button):focus-visible) {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
   .loading {
     position: fixed;
     top: 0;

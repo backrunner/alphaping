@@ -7,7 +7,6 @@
   import IncidentItem from "#lib/components/incidents/incident-item.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
   import EmptyState from "#lib/components/ui/empty-state/empty-state.svelte";
-  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
   let incidentFormOpen = $state<boolean | null>(null);
@@ -23,10 +22,6 @@
       : data.incidents,
   );
 
-  const nowTimestamp = Date.now();
-  const timezoneOffsetMinutes = new Date(nowTimestamp).getTimezoneOffset();
-  const localNow = formatLocalDateTimeInput(nowTimestamp);
-  const localTomorrow = formatLocalDateTimeInput(nowTimestamp + 24 * 60 * 60_000);
   const incidentErrorProps = $derived(
     form?.kind === "incident" && "message" in form ? { error: form.message } : {},
   );
@@ -81,8 +76,6 @@
   {#if showCreateIncident}
     <IncidentCreateForm
       services={data.services}
-      {localNow}
-      {timezoneOffsetMinutes}
       {...incidentErrorProps}
       oncancel={() => (incidentFormOpen = false)}
     />
@@ -90,9 +83,6 @@
 
   {#if showCreateAnnouncement && data.canManageAnnouncements}
     <AnnouncementCreateForm
-      {localNow}
-      {localTomorrow}
-      {timezoneOffsetMinutes}
       {...announcementErrorProps}
       oncancel={() => (announcementFormOpen = false)}
     />

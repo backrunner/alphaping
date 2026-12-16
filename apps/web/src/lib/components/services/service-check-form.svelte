@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { Globe2, Plus, RadioTower, Server, ShieldCheck } from "@lucide/svelte";
 
   import ServiceRequestFields from "#lib/components/admin/service-request-fields.svelte";
@@ -33,8 +34,8 @@
 </script>
 
 <section id="add-check" class="add-check">
-  <details bind:open={editorOpen}>
-    <summary><Plus size={14} />Add check</summary>
+  <Disclosure variant="action" bind:open={editorOpen}>
+    {#snippet label()}<Plus size={14} />Add check{/snippet}
     <form method="POST" action="?/addCheck" class="editor" use:saveForm={true}>
       {#if result?.kind === "serviceCheck" && result.message}
         <p class="result result--error" role="alert">{result.message}</p>
@@ -93,7 +94,7 @@
         </Button>
       </footer>
     </form>
-  </details>
+  </Disclosure>
 </section>
 
 <style>
@@ -101,34 +102,6 @@
     margin-top: var(--space-5);
     padding-top: var(--space-4);
     border-top: 1px solid var(--border);
-  }
-
-  summary {
-    display: inline-flex;
-    height: 32px;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    color: var(--text);
-    background: var(--surface);
-    font-size: var(--text-base);
-    font-weight: 600;
-    list-style: none;
-    cursor: pointer;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  summary:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
   }
 
   form {
@@ -161,7 +134,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    summary,
     .segments button {
       transition: none;
     }

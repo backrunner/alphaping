@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { page } from "$app/state";
   import { ArrowRight, Terminal, Server, Activity } from "@lucide/svelte";
   import Heading from "#lib/components/admin/page-heading.svelte";
@@ -11,6 +12,7 @@
   import { saveForm } from "#lib/components/ui/save-form.ts";
 
   let { data, form } = $props();
+  const createdMachine = $derived(form?.kind === "machine" ? form.machine : undefined);
   const service = $derived(
     form?.kind === "service" ||
       (form?.kind !== "machine" &&
@@ -21,26 +23,32 @@
 
 <svelte:head><title>Resources · AlphaPing</title></svelte:head>
 
-<main>
-  <Heading
-    title="Resources"
-    description="Add a machine with an Agent or monitor the availability of a service."
-  />
-  {#if form?.kind === "machine" && form.machine}
-    <div class="complete" tabindex="-1" role="status" data-action-result>
-      <EnrollmentCommand
-        machineId={form.machine.machineId}
-        tokenId={form.machine.tokenId}
-        token={form.machine.token}
-        expiresAt={form.machine.expiresAt}
-        ingestOrigin={data.ingestOrigin}
-        installOrigin={data.installOrigin}
-        checksums={data.installerChecksums}
-        manageHref={`/${data.workspace}/machines/${form.machine.machineId}?tab=config`}
+<main class:machine-created={!!createdMachine}>
+  {#if !createdMachine}
+    <Heading
+      title="Resources"
+      description="Add a machine with an Agent or monitor the availability of a service."
+    />
+  {/if}
+  {#if createdMachine}
+    <div tabindex="-1" role="status" data-action-result>
+      <Heading
+        title="Machine created"
+        description="Run the command on the new machine to start reporting metrics."
       />
-
-      <a href={`${root}/admin?type=machine`}>Add another machine <ArrowRight size={15} /></a>
     </div>
+    <EnrollmentCommand
+      machineId={createdMachine.machineId}
+      tokenId={createdMachine.tokenId}
+      token={createdMachine.token}
+      expiresAt={createdMachine.expiresAt}
+      ingestOrigin={data.ingestOrigin}
+      installOrigin={data.installOrigin}
+      checksums={data.installerChecksums}
+      manageHref={`/${data.workspace}/machines/${createdMachine.machineId}?tab=config`}
+    />
+
+    <a href={`${root}/admin?type=machine`}>Add another machine <ArrowRight size={15} /></a>
   {:else if form?.kind === "service" && form.created}
     <section class="panel complete" role="status" data-action-result>
       <h2>Service monitor created</h2>
@@ -69,12 +77,12 @@
         <div hidden={service}>
           <form method="POST" action="?/machine" use:saveForm class="editor">
             <MachineFields defaultInterval={data.defaultSamplingIntervalSeconds} />
-            <details>
-              <summary>Billing and traffic (optional)</summary>
+            <Disclosure variant="group">
+              {#snippet label()}Billing and traffic (optional){/snippet}
               <div class="fields">
                 <BillingFields />
               </div>
-            </details>
+            </Disclosure>
             {#if form?.kind === "machine" && form.message}<p role="alert" class="notice">
                 {form.message}
               </p>{/if}
@@ -124,6 +132,14 @@
 </main>
 
 <style>
+  main.machine-created {
+    max-width: 960px;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .machine-created > a {
+    justify-self: start;
+  }
   .creation {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(230px, 26%);

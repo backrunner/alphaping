@@ -1,4 +1,12 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
+  import {
+    responseLimits,
+    assertionSources,
+    assertionOperators,
+    failureStates,
+  } from "#lib/components/services/check-options.ts";
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   let { kind, executor }: { kind: "http" | "tcp" | "icmp"; executor: "cloudflare" | "agent" } =
     $props();
 
@@ -23,38 +31,49 @@
   }
 </script>
 
-<details hidden={kind !== "http"}>
-  <summary>Request and assertions</summary>
+<Disclosure variant="group" hidden={kind !== "http"}>
+  {#snippet label()}Request and assertions{/snippet}
   <fieldset disabled={kind !== "http"}>
     <div class="fields two">
       <label>
         <span>Request headers</span><textarea
           name="requestHeaders"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
           rows="3"
           placeholder="Accept: application/json"></textarea>
       </label><label>
         <span>Secret request headers</span><textarea
           name="secretRequestHeaders"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
           rows="3"
           placeholder="Authorization: Bearer ..."></textarea>
       </label>
     </div>
     <div class="secret-field">
       <label>
-        <span>Request body</span><textarea name="requestBody" rows="3" maxlength="16384"></textarea>
+        <span>Request body</span><textarea
+          name="requestBody"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          rows="3"
+          maxlength="16384"></textarea>
       </label><label class="inline-check">
         <input type="checkbox" name="requestBodyIsSecret" /> Store as secret
       </label>
     </div>
     <div class="fields two">
       <label>
-        <span>Response limit</span><select name="maxResponseBytes">
-          <option value="16384">16 KiB</option><option value="65536" selected>64 KiB</option><option
-            value="262144"
-          >
-            256 KiB
-          </option>
-        </select>
+        <span>Response limit</span><SelectField
+          name="maxResponseBytes"
+          label="Response limit"
+          value="65536"
+          options={responseLimits}
+        />
       </label>
       {#if executor === "agent"}
         <label class="inline-check">
@@ -75,25 +94,19 @@
         <div class="assertion">
           <div class="fields two">
             <label>
-              <span>Source</span><select name="assertionSource" bind:value={assertion.source}>
-                <option value="header">Response header</option><option value="jsonpath">
-                  JSONPath
-                </option><option value="body">Response body</option>
-              </select>
+              <span>Source</span><SelectField
+                name="assertionSource"
+                label="Source"
+                bind:value={assertion.source}
+                options={assertionSources}
+              />
             </label><label>
-              <span>Operator</span><select name="assertionOperator" bind:value={assertion.operator}>
-                <option value="exists">Exists</option><option value="equals">Equals</option><option
-                  value="contains"
-                >
-                  Contains
-                </option><option value="matches">RE2 matches</option><option value="type">
-                  Type
-                </option><option value="greater_than">Greater than</option><option
-                  value="less_than"
-                >
-                  Less than
-                </option>
-              </select>
+              <span>Operator</span><SelectField
+                name="assertionOperator"
+                label="Operator"
+                bind:value={assertion.operator}
+                options={assertionOperators}
+              />
             </label>
           </div>
           <div class="fields two">
@@ -107,9 +120,12 @@
           </div>
           <div class="assertion__footer">
             <label>
-              <span>Failure state</span><select name="assertionSeverity">
-                <option value="down">Fault</option><option value="degraded">Degraded</option>
-              </select>
+              <span>Failure state</span><SelectField
+                name="assertionSeverity"
+                value="down"
+                label="Failure state"
+                options={failureStates}
+              />
             </label>
             <button type="button" onclick={() => removeAssertion(index)}>Remove</button>
           </div>
@@ -128,7 +144,7 @@
       value="65536"
     />{#if kind === "icmp"}<input type="hidden" name="tlsVerify" value="on" />{/if}
   {/if}
-</details>
+</Disclosure>
 
 <style>
   fieldset {
@@ -139,26 +155,6 @@
     display: grid;
     gap: 12px;
   }
-  details {
-    padding-block: var(--space-2);
-    border-top: 1px solid var(--border);
-  }
-
-  summary {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    font-weight: 620;
-    cursor: pointer;
-  }
-
-  summary:hover {
-    color: var(--text);
-  }
-
-  details[open] summary {
-    margin-bottom: var(--space-3);
-  }
-
   .fields,
   .assertions,
   .assertion {
@@ -190,6 +186,9 @@
 
   .assertions button,
   .assertion__footer button {
+    min-height: 28px;
+    padding-inline: 8px;
+    border-radius: var(--radius-control);
     border: 0;
     color: var(--accent);
     background: transparent;
@@ -200,6 +199,7 @@
 
   .assertions button:hover,
   .assertion__footer button:hover {
+    background: var(--accent-soft);
     color: var(--accent-hover);
   }
 

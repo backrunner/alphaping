@@ -1,21 +1,28 @@
 <script lang="ts">
+  import { validity } from "#lib/components/ui/validity.ts";
+  import {
+    formatLocalDateTimeInput,
+    localDateTime,
+    announcementEndError,
+  } from "#lib/utils/format.ts";
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import { saveForm } from "#lib/components/ui/save-form.ts";
   import "./create-form.css";
   import Button from "#lib/components/ui/button/button.svelte";
 
   let {
-    localNow,
-    localTomorrow,
-    timezoneOffsetMinutes,
     error,
     oncancel,
   }: {
-    localNow: string;
-    localTomorrow: string;
-    timezoneOffsetMinutes: number;
     error?: string;
     oncancel: () => void;
   } = $props();
+  let startsAt = $state(formatLocalDateTimeInput(Date.now()));
+  const start = $derived(localDateTime(startsAt));
+  let expiresAt = $state(formatLocalDateTimeInput(Date.now() + 86_400_000));
+  const end = $derived(localDateTime(expiresAt));
+  const endError = $derived(end.error || announcementEndError(start.timestamp, end.timestamp));
+  const errorId = $props.id();
 </script>
 
 <section
@@ -30,7 +37,8 @@
     </div>
   </header>
   <form class="editor" use:saveForm={{ onSuccess: oncancel }} method="POST" action="?/announcement">
-    <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
+    <input type="hidden" name="timezoneOffsetMinutes" value={start.offset} />
+    <input type="hidden" name="expiresTimezoneOffsetMinutes" value={end.offset} />
     {#if error}<p class="form-error" role="alert">{error}</p>{/if}
     <div class="fields two">
       <label>
@@ -42,11 +50,16 @@
         />
       </label>
       <label>
-        <span>Visibility</span><select name="visibility">
-          <option value="public">Public</option><option value="authenticated">
-            Signed-in users
-          </option><option value="private">Administrators</option>
-        </select>
+        <span>Visibility</span><SelectField
+          name="visibility"
+          label="Visibility"
+          value="public"
+          options={[
+            { value: "public", label: "Public" },
+            { value: "authenticated", label: "Signed-in users" },
+            { value: "private", label: "Administrators" },
+          ]}
+        />
       </label>
     </div>
     <label>
@@ -54,28 +67,41 @@
     </label>
     <div class="fields three">
       <label>
-        <span>Severity</span><select name="severity">
-          <option value="info">Information</option><option value="maintenance">
-            Maintenance
-          </option><option value="minor">Minor</option><option value="major">Major</option><option
-            value="critical"
-          >
-            Critical
-          </option>
-        </select>
+        <span>Severity</span><SelectField
+          name="severity"
+          label="Severity"
+          value="info"
+          options={[
+            { value: "info", label: "Information" },
+            { value: "maintenance", label: "Maintenance" },
+            { value: "minor", label: "Minor" },
+            { value: "major", label: "Major" },
+            { value: "critical", label: "Critical" },
+          ]}
+        />
       </label>
       <label>
-        <span>Starts</span><input type="datetime-local" name="startsAt" value={localNow} required />
+        <span>Starts</span><input
+          type="datetime-local"
+          name="startsAt"
+          bind:value={startsAt}
+          use:validity={start.error}
+          required
+        />
       </label>
       <label>
         <span>Expires</span><input
           type="datetime-local"
           name="expiresAt"
-          value={localTomorrow}
+          bind:value={expiresAt}
+          use:validity={endError}
+          aria-invalid={!!endError}
+          aria-describedby={endError ? errorId : undefined}
           required
         />
       </label>
     </div>
+    {#if endError}<p id={errorId} class="hint invalid" aria-live="polite">{endError}</p>{/if}
     <div class="actions">
       <Button type="submit">Publish announcement</Button><Button
         type="button"

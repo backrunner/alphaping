@@ -1,0 +1,107 @@
+/* Labels own the hit area. Keep native keyboard, form, and forced-color behavior. */
+:root,
+.appearance-surface {
+  --field-border: color-mix(in srgb, var(--border-strong) 60%, var(--border));
+}
+
+label:has(> input:is([type="checkbox"], [type="radio"])) {
+  cursor: pointer;
+}
+label:has(> input:is([type="checkbox"], [type="radio"]):disabled) {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+:root input:is([type="checkbox"], [type="radio"]):not([name="palette"]) {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  cursor: inherit;
+  accent-color: var(--accent);
+}
+@media (forced-colors: none) {
+  :root input:is([type="checkbox"], [type="radio"]):not([name="palette"]) {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--text-muted) 74%, var(--border));
+    background: var(--surface);
+    color: var(--accent-ink);
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+  :root input[type="radio"]:not([name="palette"]) {
+    border-radius: 50%;
+  }
+  :root input:is([type="checkbox"], [type="radio"]):not([name="palette"]):enabled:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  :root
+    input:is([type="checkbox"], [type="radio"]):not([name="palette"]):is(
+      :checked,
+      [type="checkbox"]:indeterminate
+    ) {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  :root input[type="checkbox"]:checked::before {
+    content: "";
+    width: 4px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  :root input[type="checkbox"]:indeterminate::before {
+    content: "";
+    width: 9px;
+    height: 2px;
+    background: currentColor;
+    border: 0;
+    transform: none;
+  }
+  :root input[type="radio"]:not([name="palette"]):checked::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+:where(input, textarea):disabled:not([type="hidden"]) {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+input:is([type="number"], [type="date"], [type="datetime-local"]) {
+  font-variant-numeric: tabular-nums;
+}
+input:is([type="date"], [type="datetime-local"])::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  margin-inline-start: 4px;
+}
+:root
+  :is(.shell, .entry)
+  :is(input, textarea):not([type="hidden"], [aria-hidden="true"]):is(
+    :user-invalid,
+    [aria-invalid="true"]
+  ) {
+  border-color: var(--status-down);
+  outline-color: var(--status-down);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-down) 15%, transparent);
+}
+:root .shell :is(.editor, .configuration) textarea {
+  line-height: 1.5;
+  min-height: 64px;
+  resize: vertical;
+}
+@media (forced-colors: active) {
+  :root :is(input, textarea, button, select):focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

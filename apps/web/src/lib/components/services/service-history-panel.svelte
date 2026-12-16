@@ -1,8 +1,9 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { untrack } from "svelte";
   import { createRequestScope } from "#lib/state/request-scope.ts";
   import type { ServiceHistoryPoint } from "@alphaping/db";
-  import { AlertCircle, BarChart3, ChevronDown, RefreshCw } from "@lucide/svelte";
+  import { AlertCircle, BarChart3, RefreshCw } from "@lucide/svelte";
 
   let { endpoint }: { endpoint: string } = $props();
 
@@ -162,12 +163,8 @@
     }
   }
 
-  function handleToggle(event: Event) {
-    if (
-      event.currentTarget instanceof HTMLDetailsElement &&
-      event.currentTarget.open &&
-      loadState === "idle"
-    ) {
+  function handleToggle(open: boolean) {
+    if (open && loadState === "idle") {
       void loadHistory();
     }
   }
@@ -178,117 +175,92 @@
   }
 </script>
 
-<details bind:open={historyOpen} ontoggle={handleToggle}>
-  <summary>
-    <span><BarChart3 size={15} />Service history</span>
-    <small>Load on demand</small>
-    <ChevronDown class="chevron" size={15} />
-  </summary>
-  <div class="body">
-    <div class="ranges" aria-label="Service history range">
-      {#each ranges as range}
-        <button
-          class:active={range.id === selectedRange.id}
-          aria-pressed={range.id === selectedRange.id}
-          disabled={loadState === "loading"}
-          onclick={() => selectRange(range)}
-        >
-          {range.label}
-        </button>
-      {/each}
+<div class="history">
+  <Disclosure bind:open={historyOpen} onOpenChange={handleToggle}>
+    {#snippet label()}
+      <BarChart3 size={15} />Service history
+      <small>Load on demand</small>
+    {/snippet}
+    <div class="body">
+      <div class="ranges" aria-label="Service history range">
+        {#each ranges as range}
+          <button
+            class:active={range.id === selectedRange.id}
+            aria-pressed={range.id === selectedRange.id}
+            disabled={loadState === "loading"}
+            onclick={() => selectRange(range)}
+          >
+            {range.label}
+          </button>
+        {/each}
+      </div>
+      {#if loadState === "loading"}
+        <div class="state" aria-busy="true">
+          <RefreshCw class="spin" size={17} />Loading history
+        </div>
+      {:else if loadState === "error"}
+        <div class="state error" role="alert">
+          <AlertCircle size={17} /><span>{errorMessage}</span><button
+            onclick={() => void loadHistory()}
+          >
+            Retry
+          </button>
+        </div>
+      {:else if loadState === "loaded" && points.length === 0}
+        <div class="state">No history is available for this range.</div>
+      {:else if chartPoints.length > 0}
+        <div class="charts">
+          <section>
+            <header><strong>Availability</strong><span>{selectedRange.label}</span></header>
+            <div class="bars" aria-hidden="true">
+              {#each chartPoints as point (point.bucketStart)}
+                <i
+                  class={`status-${point.state}`}
+                  style={`--bar-height: ${Math.max(3, point.availabilityPermille / 10)}%`}
+                ></i>
+              {/each}
+            </div>
+          </section>
+          <section>
+            <header><strong>Average latency</strong><span>{maximumLatency} ms peak</span></header>
+            <div class="bars latency" aria-hidden="true">
+              {#each chartPoints as point (point.bucketStart)}
+                <i
+                  style={`--bar-height: ${Math.max(3, ((point.latencyAverageMs ?? 0) / maximumLatency) * 100)}%`}
+                ></i>
+              {/each}
+            </div>
+          </section>
+        </div>
+        <table class="sr-only">
+          <caption>Service history values</caption>
+          <thead><tr><th>Time</th><th>Status</th><th>Availability</th><th>Latency</th></tr></thead>
+          <tbody>
+            {#each points as point (point.bucketStart)}
+              <tr>
+                <td>{new Date(point.bucketStart).toISOString()}</td><td>{point.state}</td><td>
+                  {(point.availabilityPermille / 10).toFixed(1)}%
+                </td><td>
+                  {point.latencyAverageMs === null ? "No data" : `${point.latencyAverageMs} ms`}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
     </div>
-    {#if loadState === "loading"}
-      <div class="state" aria-busy="true"><RefreshCw class="spin" size={17} />Loading history</div>
-    {:else if loadState === "error"}
-      <div class="state error" role="alert">
-        <AlertCircle size={17} /><span>{errorMessage}</span><button
-          onclick={() => void loadHistory()}
-        >
-          Retry
-        </button>
-      </div>
-    {:else if loadState === "loaded" && points.length === 0}
-      <div class="state">No history is available for this range.</div>
-    {:else if chartPoints.length > 0}
-      <div class="charts">
-        <section>
-          <header><strong>Availability</strong><span>{selectedRange.label}</span></header>
-          <div class="bars" aria-hidden="true">
-            {#each chartPoints as point (point.bucketStart)}
-              <i
-                class={`status-${point.state}`}
-                style={`--bar-height: ${Math.max(3, point.availabilityPermille / 10)}%`}
-              ></i>
-            {/each}
-          </div>
-        </section>
-        <section>
-          <header><strong>Average latency</strong><span>{maximumLatency} ms peak</span></header>
-          <div class="bars latency" aria-hidden="true">
-            {#each chartPoints as point (point.bucketStart)}
-              <i
-                style={`--bar-height: ${Math.max(3, ((point.latencyAverageMs ?? 0) / maximumLatency) * 100)}%`}
-              ></i>
-            {/each}
-          </div>
-        </section>
-      </div>
-      <table class="sr-only">
-        <caption>Service history values</caption>
-        <thead><tr><th>Time</th><th>Status</th><th>Availability</th><th>Latency</th></tr></thead>
-        <tbody>
-          {#each points as point (point.bucketStart)}
-            <tr>
-              <td>{new Date(point.bucketStart).toISOString()}</td><td>{point.state}</td><td>
-                {(point.availabilityPermille / 10).toFixed(1)}%
-              </td><td>
-                {point.latencyAverageMs === null ? "No data" : `${point.latencyAverageMs} ms`}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-  </div>
-</details>
+  </Disclosure>
+</div>
 
 <style>
-  details {
+  .history {
     margin-top: var(--space-4);
     border-block: 1px solid var(--border);
   }
-  summary {
-    display: grid;
-    height: 44px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    list-style: none;
-    cursor: pointer;
-  }
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  summary > span {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  summary > span :global(svg) {
+  small {
     color: var(--text-muted);
-  }
-  summary small {
-    color: var(--text-faint);
     font-size: var(--text-xs);
-  }
-  summary :global(.chevron) {
-    color: var(--text-faint);
-    transition: rotate 120ms ease;
-  }
-  details[open] summary :global(.chevron) {
-    rotate: 180deg;
+    font-weight: 400;
   }
   .body {
     min-height: 156px;
@@ -427,9 +399,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    summary :global(.chevron) {
-      transition: none;
-    }
     :global(.spin) {
       animation: none;
     }

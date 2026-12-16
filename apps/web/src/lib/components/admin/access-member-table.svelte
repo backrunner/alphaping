@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import "./access.css";
   import InlineForm from "./inline-form.svelte";
   import { page } from "$app/state";
@@ -75,9 +76,15 @@
       />
     </label>
     <label>
-      <span>Role</span><select name="role">
-        <option value="member">Member</option><option value="admin">Administrator</option>
-      </select>
+      <span>Role</span><SelectField
+        name="role"
+        label="Role"
+        value="member"
+        options={[
+          { value: "member", label: "Member" },
+          { value: "admin", label: "Administrator" },
+        ]}
+      />
     </label>
     <Button type="submit"><UserPlus size={14} />Create invitation</Button>
   </form>
@@ -128,21 +135,27 @@
                   <input type="hidden" name="memberId" value={member.id} />
                   <label>
                     <span>Role</span>
-                    <select name="role" aria-label={`Role for ${member.name}`}>
-                      <option value="admin" selected={member.role === "admin"}>
-                        Administrator
-                      </option>
-                      <option value="member" selected={member.role === "member"}>Member</option>
-                    </select>
+                    <SelectField
+                      name="role"
+                      label={`Role for ${member.name}`}
+                      value={member.role}
+                      options={[
+                        { value: "admin", label: "Administrator" },
+                        { value: "member", label: "Member" },
+                      ]}
+                    />
                   </label>
                   <label>
                     <span>Status</span>
-                    <select name="status" aria-label={`Status for ${member.name}`}>
-                      <option value="active" selected={member.status === "active"}>Active</option>
-                      <option value="suspended" selected={member.status === "suspended"}>
-                        Suspended
-                      </option>
-                    </select>
+                    <SelectField
+                      name="status"
+                      label={`Status for ${member.name}`}
+                      value={member.status}
+                      options={[
+                        { value: "active", label: "Active" },
+                        { value: "suspended", label: "Suspended" },
+                      ]}
+                    />
                   </label>
                 </InlineForm>{/if}
             </td>

@@ -1,16 +1,18 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   let { executor }: { executor: "cloudflare" | "agent" } = $props();
   let interval = $state(60);
   let failures = $state(3);
   let recoveries = $state(2);
 </script>
 
-<details>
-  <summary>
-    Schedule and confirmation <span>
-      Every {interval ?? "—"} s · {failures ?? "—"} to fail · {recoveries ?? "—"} to recover
-    </span>
-  </summary>
+<Disclosure variant="group">
+  {#snippet label()}
+    <span class="schedule">
+      Schedule and confirmation <span>
+        Every {interval ?? "—"} s · {failures ?? "—"} to fail · {recoveries ?? "—"} to recover
+      </span>
+    </span>{/snippet}
   <div class="fields three">
     <label>
       <span>Interval, seconds</span><input
@@ -63,20 +65,21 @@
     </label>
     <input type="hidden" name="critical" value="off" />
   </div>
-</details>
+</Disclosure>
 
 <style>
-  summary span {
-    float: right;
-    font-size: 12px;
+  .schedule {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .schedule span {
+    font-size: var(--text-xs);
     color: var(--text-muted);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
-  }
-  @container (max-width:520px) {
-    summary span {
-      display: block;
-      float: none;
-    }
   }
 </style>

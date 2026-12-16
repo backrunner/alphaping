@@ -1,3 +1,4 @@
+import { parseLocalDateTimeInput } from "#lib/utils/format.ts";
 import { env } from "cloudflare:workers";
 import {
   IncidentCenterDataError,
@@ -23,9 +24,10 @@ function dateValue(
   if (!Number.isInteger(timezoneOffsetMinutes) || Math.abs(timezoneOffsetMinutes) > 840) {
     throw error(400, "Browser timezone offset is invalid");
   }
-  const localWallClock = Date.parse(`${value}Z`);
-  if (!Number.isFinite(localWallClock)) throw error(400, "Date and time value is invalid");
-  return localWallClock + timezoneOffsetMinutes * 60_000;
+  const timestamp = parseLocalDateTimeInput(value, timezoneOffsetMinutes);
+  if (timestamp === null || !Number.isFinite(timestamp))
+    throw error(400, "Date and time value is invalid");
+  return timestamp;
 }
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -99,7 +101,10 @@ export const actions: Actions = {
           "info" | "maintenance" | "minor" | "major" | "critical",
         visibility: String(form.get("visibility")) as "private" | "authenticated" | "public",
         startsAt: dateValue(form.get("startsAt"), timezoneOffset),
-        expiresAt: dateValue(form.get("expiresAt"), timezoneOffset),
+        expiresAt: dateValue(
+          form.get("expiresAt"),
+          Number(form.get("expiresTimezoneOffsetMinutes") ?? timezoneOffset),
+        ),
       });
       return { kind: "announcement", created: true };
     } catch (cause) {

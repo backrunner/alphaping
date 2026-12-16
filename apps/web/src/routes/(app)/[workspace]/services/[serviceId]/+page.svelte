@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { validity } from "#lib/components/ui/validity.ts";
   import {
     ArrowLeft,
     CalendarClock,
@@ -16,23 +17,14 @@
   import StatusLabel from "#lib/components/status/status-label.svelte";
   import Button from "#lib/components/ui/button/button.svelte";
   import ConfirmAction from "#lib/components/ui/confirm-action.svelte";
-  import { formatLocalDateTimeInput } from "#lib/utils/format.ts";
+  import { formatLocalDateTimeInput, localDateTime } from "#lib/utils/format.ts";
 
   let { data, form } = $props();
-  let mounted = $state(false);
   let maintenanceUntil = $state("");
-  const timezoneOffsetMinutes = $derived.by(() => {
-    if (!mounted) return 0;
-    if (maintenanceUntil) {
-      const candidate = new Date(maintenanceUntil);
-      if (Number.isFinite(candidate.getTime())) return candidate.getTimezoneOffset();
-    }
-    return new Date().getTimezoneOffset();
-  });
+  const maintenance = $derived(localDateTime(maintenanceUntil));
 
   $effect(() => {
     const target = data.service.maintenanceUntil;
-    mounted = true;
     maintenanceUntil = formatLocalDateTimeInput(target);
   });
 </script>
@@ -105,9 +97,10 @@
               type="datetime-local"
               name="maintenanceUntil"
               bind:value={maintenanceUntil}
+              use:validity={maintenance.error}
             />
           </label>
-          <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
+          <input type="hidden" name="timezoneOffsetMinutes" value={maintenance.offset} />
           <Button type="submit" variant="secondary"><Save size={13} />Save</Button>
         </form>
       </section>
@@ -256,7 +249,7 @@
   }
 
   .maintenance input {
-    height: 32px;
+    height: var(--control-size);
     padding: 0 var(--space-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);

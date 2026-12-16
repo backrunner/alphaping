@@ -3,6 +3,7 @@
   import "@fontsource-variable/geist-mono";
   import "../app.css";
   import { page } from "$app/state";
+  import "#lib/components/ui/form-controls.css";
 
   let { children } = $props();
 </script>

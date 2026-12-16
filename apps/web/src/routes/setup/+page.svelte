@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import { refreshAll } from "$app/navigation";
   import { tick } from "svelte";
   import {
@@ -192,12 +193,14 @@
             {/each}
           </ul>
           {#if passed > 0}
-            <details class="check-details">
-              <summary>Passed check details</summary>
-              {#each checks.filter((check) => check.ready) as check}<p class="hint">
-                  <strong>{check.label}</strong> · {check.detail}
-                </p>{/each}
-            </details>
+            <div class="check-details">
+              <Disclosure variant="compact">
+                {#snippet label()}Passed check details{/snippet}
+                {#each checks.filter((check) => check.ready) as check}<p class="hint">
+                    <strong>{check.label}</strong> · {check.detail}
+                  </p>{/each}
+              </Disclosure>
+            </div>
           {/if}
         </section>
         <section data-step="2" hidden={step !== 2}>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import LiveLabel from "#lib/components/dashboard/live-label.svelte";
   import { useDashboard } from "#lib/state/dashboard.svelte.ts";
+  import SearchField from "#lib/components/ui/search-field.svelte";
   import { page } from "$app/state";
   import { billingDayMs, isoDay } from "@alphaping/contracts";
   import {
@@ -182,7 +183,7 @@
           </a>
         </div>
       {/if}
-      <form class="filters" method="GET">
+      <form class="filters" role="search" method="GET">
         {#if draftQuery.trim() === queryValue}
           {#each ["cursor", "direction"] as key}
             {#if page.url.searchParams.get(key)}<input
@@ -193,17 +194,8 @@
           {/each}
         {/if}
         {#if status !== "all"}<input type="hidden" name="status" value={status} />{/if}
-        <label class="search">
-          <Search size={14} />
-          <input
-            name="q"
-            maxlength="100"
-            bind:value={draftQuery}
-            aria-label="Search machines"
-            placeholder="Search machines"
-          />
-        </label>
-        <button class="search-submit" type="submit">Search</button>
+        <SearchField label="Search machines" name="q" maxlength={100} bind:value={draftQuery} />
+        <Button type="submit" variant="secondary">Search</Button>
         {#if queryValue || activeFilterCount || status !== "all"}<a
             class="clear"
             href={page.url.pathname}
@@ -431,59 +423,6 @@
     gap: var(--space-2);
   }
 
-  .search {
-    display: flex;
-    width: 260px;
-    height: var(--control-size);
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text-faint);
-    background: var(--surface);
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
-  }
-
-  .search input {
-    min-width: 0;
-    flex: 1;
-    border: 0;
-    outline: 0;
-    color: var(--text);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-base);
-  }
-
-  .search:focus-within {
-    border-color: var(--accent);
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
-
-  .search-submit {
-    height: var(--control-size);
-    min-width: 0;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    color: var(--text);
-    background: var(--surface);
-    font: inherit;
-    font-size: var(--text-base);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  .search-submit:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-subtle);
-  }
-
   .filter-toggle {
     display: inline-flex;
     align-items: center;
@@ -653,10 +592,6 @@
       align-items: flex-start;
     }
 
-    .search {
-      width: auto;
-      flex: 1 1 180px;
-    }
     .filter-toggle {
       flex: 1 0 auto;
       justify-content: center;

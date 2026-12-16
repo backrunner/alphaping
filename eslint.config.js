@@ -54,6 +54,26 @@ export default defineConfig([
     },
   },
   {
+    files: [
+      "apps/web/src/routes/(app)/**/*.svelte",
+      "apps/web/src/routes/setup/**/*.svelte",
+      "apps/web/src/lib/components/{admin,dashboard,entry,incidents,layout,machines,services,ui}/**/*.svelte",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "SvelteElement[kind='html'][name.name=/^(details|summary)$/]",
+          message: "Use #lib/components/ui/disclosure.svelte for console disclosures.",
+        },
+        {
+          selector: "SvelteElement[kind='html'][name.name='select']",
+          message: "Use #lib/components/ui/select/select.svelte for console selections.",
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.{js,mjs}"],
     rules: {
       "no-empty": ["error", { allowEmptyCatch: true }],

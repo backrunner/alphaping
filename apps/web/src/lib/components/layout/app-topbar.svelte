@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import { page } from "$app/state";
   import { ChevronsUpDown, Menu, PanelsTopLeft, Search, ShieldCheck } from "@lucide/svelte";
   import type { WorkspaceShellData } from "@alphaping/db";
@@ -95,11 +96,14 @@
           }}
         />
       {/key}{#if scopes.length > 1}
-        <select aria-label="Search in" bind:value={target}>
-          {#each scopes as scope}<option value={scope}>
-              {scope === "machines" ? "Machines" : "Services"}
-            </option>{/each}
-        </select>
+        <SelectField
+          label="Search in"
+          bind:value={target}
+          options={scopes.map((value) => ({
+            value,
+            label: value === "machines" ? "Machines" : "Services",
+          }))}
+        />
       {/if}
     </form>
   {/if}
@@ -181,8 +185,7 @@
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
-  .search input,
-  .search select {
+  .search input {
     min-width: 0;
     background: transparent;
     color: var(--text);
@@ -194,8 +197,14 @@
     outline: 0;
     width: 100%;
   }
-  .search select {
-    cursor: pointer;
+  .search :global(.select-trigger) {
+    width: auto;
+    flex: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 13px;
     border-left: 1px solid var(--border);
     padding: 2px 4px 2px 10px;
     color: var(--text-muted);

@@ -147,8 +147,9 @@
     font-weight: 600;
   }
 
-  input {
-    height: 32px;
+  input:not([type="checkbox"]) {
+    min-width: 0;
+    height: var(--control-size);
     padding: 0 var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -160,15 +161,11 @@
   }
 
   .checkbox {
+    min-height: var(--control-size);
     display: flex;
     align-items: center;
     gap: var(--space-2);
     margin-left: auto;
-  }
-
-  .checkbox input {
-    width: 14px;
-    height: 14px;
   }
 
   .checkbox span {
@@ -234,6 +231,7 @@
     }
 
     .checkbox {
+      min-height: var(--control-size);
       margin-left: 0;
     }
   }

@@ -142,16 +142,6 @@
 .setup-flow .checks .hint {
   margin-top: 4px;
 }
-.setup-flow .check-details summary {
-  cursor: pointer;
-  font-weight: 500;
-  line-height: 24px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.setup-flow .check-details summary:hover {
-  color: var(--text);
-}
 .setup-flow .check-details p {
   margin-top: 8px;
 }
@@ -280,9 +270,6 @@
   }
   .setup-flow .footer button:first-child:not(:only-child) svg {
     display: none;
-  }
-  .setup-flow .check-details summary {
-    line-height: 44px;
   }
   .setup-flow section:not([hidden]) {
     gap: 14px;

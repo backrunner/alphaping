@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
+  import { methods } from "#lib/components/services/check-options.ts";
   import { page } from "$app/state";
   import { ChevronLeft, ChevronRight } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
@@ -32,22 +34,26 @@
 
 <div class="fields" class:two={executor === "agent"}>
   <label>
-    <span>Executor</span><select name="executorKind" bind:value={executor}>
-      <option value="cloudflare" disabled={kind === "icmp"}>Cloudflare</option><option
-        value="agent"
-      >
-        Agent
-      </option>
-    </select>
+    <span>Executor</span><SelectField
+      name="executorKind"
+      label="Executor"
+      bind:value={executor}
+      options={[
+        { value: "cloudflare", label: "Cloudflare", disabled: kind === "icmp" },
+        { value: "agent", label: "Agent" },
+      ]}
+    />
   </label>
   {#if executor === "agent"}<label>
-      <span>Agent</span><select name="executorAgentId" required>
-        <option value="">
-          {agents.length ? "Select machine" : "No Agents available"}
-        </option>{#each agents as agent}<option value={agent.id}>
-            {agent.name}
-          </option>{/each}
-      </select>{#if pagination.hasPrevious || pagination.hasNext}<nav aria-label="Agent pages">
+      <span>Agent</span><SelectField
+        name="executorAgentId"
+        value=""
+        label="Agent"
+        required
+        placeholder={agents.length ? "Select machine" : "No Agents available"}
+        disabled={!agents.length}
+        options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
+      />{#if pagination.hasPrevious || pagination.hasNext}<nav aria-label="Agent pages">
           {#if pagination.hasPrevious}<a href={agentPageHref(pagination.page - 1)}>
               <ChevronLeft size={12} />Previous
             </a>{:else}<span></span>{/if}<strong>
@@ -65,11 +71,7 @@
 <fieldset hidden={kind !== "http"} disabled={kind !== "http"}>
   <div class="fields url-row">
     <label>
-      <span>Method</span><select name="method">
-        <option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option><option>
-          PATCH
-        </option><option>DELETE</option>
-      </select>
+      <span>Method</span><SelectField name="method" label="Method" value="GET" options={methods} />
     </label><label>
       <span>URL</span><input
         type="url"
@@ -170,7 +172,13 @@
   <div class="fields two">
     <div class="secret-field">
       <label>
-        <span>Send payload</span><textarea name="tcpPayload" rows="2" maxlength="4096"></textarea>
+        <span>Send payload</span><textarea
+          name="tcpPayload"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          rows="2"
+          maxlength="4096"></textarea>
       </label><label class="inline-check">
         <input type="checkbox" name="tcpPayloadIsSecret" /> Store as secret
       </label>
@@ -178,6 +186,9 @@
     <label>
       <span>Expected response prefix</span><textarea
         name="tcpResponsePrefix"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
         rows="2"
         maxlength="4096"></textarea>
     </label>

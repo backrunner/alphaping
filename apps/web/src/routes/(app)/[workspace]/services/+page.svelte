@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SearchField from "#lib/components/ui/search-field.svelte";
   import { page } from "$app/state";
   import { ChevronLeft, ChevronRight, Plus, Search, SquareActivity } from "@lucide/svelte";
   import { SvelteURLSearchParams } from "svelte/reactivity";
@@ -88,15 +89,10 @@
 
   {#if data.services.length > 0}
     <div class="toolbar">
-      <form class="search" method="GET">
+      <form class="search" role="search" method="GET">
         {#if status !== "all"}<input type="hidden" name="status" value={status} />{/if}
-        <Search size={14} /><input
-          name="q"
-          value={queryValue}
-          aria-label="Search services"
-          placeholder="Search services"
-        />
-        <button type="submit">Search</button>
+        <SearchField label="Search services" name="q" value={queryValue} />
+        <Button type="submit" variant="secondary">Search</Button>
       </form>
       <nav class="segments" aria-label="Filter service status">
         {#each statusFilters as option}
@@ -199,59 +195,9 @@
 
   .search {
     display: flex;
-    width: min(260px, 100%);
-    height: var(--control-size);
     align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    color: var(--text-faint);
-    background: var(--surface);
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
-    transition:
-      border-color 120ms ease,
-      box-shadow 120ms ease;
-  }
-
-  .search input {
     min-width: 0;
-    flex: 1;
-    border: 0;
-    outline: 0;
-    color: var(--text);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-sm);
-  }
-
-  .search input::placeholder {
-    color: var(--text-faint);
-  }
-
-  .search:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .search button {
-    height: 22px;
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-button);
-    color: var(--text-muted);
-    background: var(--surface-subtle);
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .search button:hover {
-    color: var(--text);
-    background: var(--surface-strong);
+    gap: var(--space-2);
   }
 
   .segments {
@@ -366,8 +312,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .search,
-    .search button,
     .segments a,
     .pagination a {
       transition: none;

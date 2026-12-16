@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { validity } from "#lib/components/ui/validity.ts";
+  import { formatLocalDateTimeInput, localDateTime } from "#lib/utils/format.ts";
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import { saveForm } from "#lib/components/ui/save-form.ts";
   import "./create-form.css";
   import { MAX_INCIDENT_SERVICES } from "#lib/utils/incident-limits.ts";
@@ -6,17 +9,15 @@
 
   let {
     services,
-    localNow,
-    timezoneOffsetMinutes,
     error,
     oncancel,
   }: {
     services: readonly { id: string; name: string; canManage: boolean }[];
-    localNow: string;
-    timezoneOffsetMinutes: number;
     error?: string;
     oncancel: () => void;
   } = $props();
+  let startsAt = $state(formatLocalDateTimeInput(Date.now()));
+  const start = $derived(localDateTime(startsAt));
   const options = $derived(services.filter((service) => service.canManage));
   let selected = $state<string[]>([]);
   let query = $state("");
@@ -42,7 +43,7 @@
     </div>
   </header>
   <form class="editor" use:saveForm={{ onSuccess: oncancel }} method="POST" action="?/incident">
-    <input type="hidden" name="timezoneOffsetMinutes" value={timezoneOffsetMinutes} />
+    <input type="hidden" name="timezoneOffsetMinutes" value={start.offset} />
     {#if error}<p class="form-error" role="alert">{error}</p>{/if}
     <label>
       <span>Title</span><input
@@ -62,30 +63,41 @@
     </label>
     <div class="fields three">
       <label>
-        <span>Severity</span><select name="severity">
-          <option value="minor">Minor</option><option value="major">Major</option><option
-            value="critical"
-          >
-            Critical
-          </option>
-        </select>
+        <span>Severity</span><SelectField
+          name="severity"
+          label="Severity"
+          value="minor"
+          options={[
+            { value: "minor", label: "Minor" },
+            { value: "major", label: "Major" },
+            { value: "critical", label: "Critical" },
+          ]}
+        />
       </label>
       <label>
-        <span>Impact</span><select name="impact">
-          <option value="degraded">Degraded</option><option value="down">Down</option>
-        </select>
+        <span>Impact</span><SelectField
+          name="impact"
+          label="Impact"
+          value="degraded"
+          options={[
+            { value: "degraded", label: "Degraded" },
+            { value: "down", label: "Down" },
+          ]}
+        />
       </label>
       <label>
         <span>Started</span><input
           type="datetime-local"
           name="startsAt"
-          value={localNow}
+          bind:value={startsAt}
+          use:validity={start.error}
           required
         />
       </label>
     </div>
     <fieldset>
       <legend>Affected services · {selected.length} of {MAX_INCIDENT_SERVICES} selected</legend>
+      {#if !selected.length}<p class="hint">Select at least one affected service.</p>{/if}
       {#if options.length > 8}
         <div class="service-filter">
           <input
@@ -116,7 +128,7 @@
       </div>
     </fieldset>
     <div class="actions">
-      <Button type="submit">Create incident</Button><Button
+      <Button type="submit" disabled={!selected.length}>Create incident</Button><Button
         type="button"
         variant="secondary"
         onclick={oncancel}

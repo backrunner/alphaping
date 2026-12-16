@@ -615,9 +615,9 @@ export async function runWebManagementE2e({
   for (const title of ["Host contention", "History", "System and Agent"]) {
     const section = machineDetail.split(`aria-label="${title}"`)[1]?.split("</section>")[0];
     const disclosure = section?.match(
-      /<details\b([^>]*)>[\s\S]*?<summary\b[^>]*>([\s\S]*?)<\/summary>/,
+      /<button\b([^>]*\baria-expanded="false"[^>]*)>([\s\S]*?)<\/button>/,
     );
-    if (!disclosure || /\bopen\b/.test(disclosure[1]) || !disclosure[2].includes(title)) {
+    if (!disclosure || !disclosure[1].includes('type="button"') || !disclosure[2].includes(title)) {
       throw new Error(`machine overview should initially collapse ${title}`);
     }
     if (title === "Host contention" && !disclosure[2].includes("Possible oversubscription")) {
@@ -1510,8 +1510,10 @@ export async function runWebManagementE2e({
       severity: "maintenance",
       visibility: "public",
       startsAt: dateTimeInput(now - 60_000),
-      expiresAt: dateTimeInput(now + 60 * 60_000),
+      // Repeated wall-clock minute when daylight saving ends. Expiry is one hour later.
+      expiresAt: dateTimeInput(now - 60_000),
       timezoneOffsetMinutes: "0",
+      expiresTimezoneOffsetMinutes: "60",
     },
     "active announcement creation",
   );

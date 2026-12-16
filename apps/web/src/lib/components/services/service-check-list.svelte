@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Disclosure from "#lib/components/ui/disclosure.svelte";
   import type { ServiceCheckSummary } from "@alphaping/db";
   import {
     ChevronLeft,
@@ -87,93 +88,97 @@
             <CheckConfigurationEditor {check} {result} />
           {/if}
           {#if canManage}
-            <details
-              class="policy"
-              open={result?.kind === "checkPolicy" && result.checkId === check.id}
-            >
-              <summary><Settings2 size={12} />Policy</summary>
-              <form method="POST" action="?/updateCheckPolicy" use:saveForm>
-                <input type="hidden" name="checkId" value={check.id} />
-                {#if result?.kind === "checkPolicy" && result.checkId === check.id && result.message}
-                  <p class="policy__message policy__message--error" role="alert">
-                    {result.message}
-                  </p>
-                {:else if result?.kind === "checkPolicy" && result.checkId === check.id && result.saved}
-                  <p class="policy__message" role="status">Policy saved.</p>
-                {/if}
-                <div class="policy__fields">
-                  <label>
-                    <span>Interval, seconds</span><input
-                      type="number"
-                      name="intervalSeconds"
-                      min={check.executorKind === "cloudflare" ? 60 : 5}
-                      max="86400"
-                      value={check.intervalSeconds}
-                      required
-                    />
-                  </label><label>
-                    <span>Timeout, ms</span><input
-                      type="number"
-                      name="timeoutMs"
-                      min="100"
-                      max="30000"
-                      value={check.timeoutMs}
-                      required
-                    />
-                  </label><label>
-                    <span>Retries</span><input
-                      type="number"
-                      name="retryCount"
-                      min="0"
-                      max="3"
-                      value={check.retryCount}
-                      required
-                    />
-                  </label><label>
-                    <span>Failure count</span><input
-                      type="number"
-                      name="failureConfirmations"
-                      min="1"
-                      max="20"
-                      value={check.failureConfirmations}
-                      required
-                    />
-                  </label><label>
-                    <span>Recovery count</span><input
-                      type="number"
-                      name="recoveryConfirmations"
-                      min="1"
-                      max="20"
-                      value={check.recoveryConfirmations}
-                      required
-                    />
-                  </label>
-                </div>
-                <footer>
-                  <label class="inline-check">
-                    <input type="checkbox" name="enabled" checked={check.enabled} /><span>
-                      Enabled
-                    </span>
-                  </label><input type="hidden" name="enabled" value="off" /><label
-                    class="inline-check"
-                  >
-                    <input type="checkbox" name="critical" checked={check.critical} /><span>
-                      Critical check
-                    </span>
-                  </label><input type="hidden" name="critical" value="off" /><button type="submit">
-                    <Save size={12} />Save policy
-                  </button>
-                </footer>
-              </form>
-              <form method="POST" action="?/deleteCheck">
-                <input type="hidden" name="checkId" value={check.id} />
-                <ConfirmAction
-                  label="Delete check"
-                  title={`Delete ${check.name}?`}
-                  description="This check will stop running. The deletion cannot be undone."
-                />
-              </form>
-            </details>
+            <div class="policy">
+              <Disclosure
+                variant="compact"
+                open={result?.kind === "checkPolicy" && result.checkId === check.id}
+              >
+                {#snippet label()}<Settings2 size={12} />Policy{/snippet}
+                <form method="POST" action="?/updateCheckPolicy" use:saveForm>
+                  <input type="hidden" name="checkId" value={check.id} />
+                  {#if result?.kind === "checkPolicy" && result.checkId === check.id && result.message}
+                    <p class="policy__message policy__message--error" role="alert">
+                      {result.message}
+                    </p>
+                  {:else if result?.kind === "checkPolicy" && result.checkId === check.id && result.saved}
+                    <p class="policy__message" role="status">Policy saved.</p>
+                  {/if}
+                  <div class="policy__fields">
+                    <label>
+                      <span>Interval, seconds</span><input
+                        type="number"
+                        name="intervalSeconds"
+                        min={check.executorKind === "cloudflare" ? 60 : 5}
+                        max="86400"
+                        value={check.intervalSeconds}
+                        required
+                      />
+                    </label><label>
+                      <span>Timeout, ms</span><input
+                        type="number"
+                        name="timeoutMs"
+                        min="100"
+                        max="30000"
+                        value={check.timeoutMs}
+                        required
+                      />
+                    </label><label>
+                      <span>Retries</span><input
+                        type="number"
+                        name="retryCount"
+                        min="0"
+                        max="3"
+                        value={check.retryCount}
+                        required
+                      />
+                    </label><label>
+                      <span>Failure count</span><input
+                        type="number"
+                        name="failureConfirmations"
+                        min="1"
+                        max="20"
+                        value={check.failureConfirmations}
+                        required
+                      />
+                    </label><label>
+                      <span>Recovery count</span><input
+                        type="number"
+                        name="recoveryConfirmations"
+                        min="1"
+                        max="20"
+                        value={check.recoveryConfirmations}
+                        required
+                      />
+                    </label>
+                  </div>
+                  <footer>
+                    <label class="inline-check">
+                      <input type="checkbox" name="enabled" checked={check.enabled} /><span>
+                        Enabled
+                      </span>
+                    </label><input type="hidden" name="enabled" value="off" /><label
+                      class="inline-check"
+                    >
+                      <input type="checkbox" name="critical" checked={check.critical} /><span>
+                        Critical check
+                      </span>
+                    </label><input type="hidden" name="critical" value="off" /><button
+                      type="submit"
+                    >
+                      <Save size={12} />Save policy
+                    </button>
+                  </footer>
+                </form>
+                <form method="POST" action="?/deleteCheck">
+                  <input type="hidden" name="checkId" value={check.id} />
+                  <ConfirmAction
+                    label="Delete check"
+                    title={`Delete ${check.name}?`}
+                    description="This check will stop running. The deletion cannot be undone."
+                  />
+                </form>
+              </Disclosure>
+            </div>
           {/if}
         </article>
       {/each}
@@ -353,19 +358,6 @@
   .policy {
     grid-column: 2 / -1;
   }
-  .policy summary {
-    display: inline-flex;
-    height: 26px;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--accent);
-    font-size: var(--text-xs);
-    font-weight: 620;
-    cursor: pointer;
-  }
-  .policy summary:hover {
-    color: var(--accent-hover);
-  }
   .policy form {
     display: grid;
     gap: var(--space-3);
@@ -386,7 +378,7 @@
   }
   .policy input[type="number"] {
     width: 100%;
-    min-height: 32px;
+    min-height: var(--control-size);
     padding: 0 var(--space-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -410,15 +402,12 @@
     gap: var(--space-4);
   }
   .policy .inline-check {
+    min-height: var(--control-size);
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     color: var(--text-muted);
     font-size: var(--text-sm);
-  }
-  .policy .inline-check input {
-    width: 14px;
-    height: 14px;
   }
   .policy .inline-check span {
     margin: 0;
