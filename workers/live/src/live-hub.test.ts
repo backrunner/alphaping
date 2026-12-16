@@ -254,9 +254,13 @@ describe("LiveHub", () => {
       index: 0,
       snapshot: { topic: "machine:71", networkRxTotal: 65536 },
     });
-    member.close();
+    const memberClosed = nextClose(member);
+    member.close(1000, "page hidden");
+    await expect(memberClosed).resolves.toMatchObject({ code: 1000, reason: "page hidden" });
     expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: true });
+    const guestClosed = nextClose(guest);
     guest.close();
+    await expect(guestClosed).resolves.toMatchObject({ code: 1005 });
     expect(JSON.parse(String(await nextMessage(agent)))).toMatchObject({ active: false });
   });
 

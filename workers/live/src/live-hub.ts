@@ -541,7 +541,22 @@ export class LiveHub extends DurableObject<Env> {
     }
   }
 
-  override webSocketClose(socket: WebSocket): void {
+  override webSocketClose(socket: WebSocket, code: number, reason: string): void {
+    try {
+      // Hibernatable sockets require an explicit reply to a peer's close frame.
+      if (code !== 1006 && socket.readyState !== WebSocket.CLOSED) {
+        if (code >= 1000 && code < 5000 && ![1004, 1005, 1015].includes(code)) {
+          socket.close(code, reason);
+        } else {
+          socket.close();
+        }
+      }
+    } finally {
+      this.releaseSocket(socket);
+    }
+  }
+
+  private releaseSocket(socket: WebSocket): void {
     const batch = dashboard(socket, Date.now());
     if (batch) {
       for (const scope of batch.claims.scopes)
@@ -567,6 +582,6 @@ export class LiveHub extends DurableObject<Env> {
   }
 
   override webSocketError(socket: WebSocket): void {
-    this.webSocketClose(socket);
+    this.releaseSocket(socket);
   }
 }
