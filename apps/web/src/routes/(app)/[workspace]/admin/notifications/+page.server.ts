@@ -33,6 +33,7 @@ function configFromForm(form: FormData): Record<string, unknown> {
     botToken: String(form.get("botToken") ?? ""),
     chatId: String(form.get("chatId") ?? ""),
     endpoint: String(form.get("endpoint") ?? ""),
+    pushToken: String(form.get("pushToken") ?? ""),
     deviceKey: String(form.get("deviceKey") ?? ""),
     group: String(form.get("group") ?? ""),
   };

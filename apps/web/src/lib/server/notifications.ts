@@ -5,7 +5,8 @@ import { error } from "@sveltejs/kit";
 import { finalAdminCondition } from "./monitoring-access.js";
 import { prepareAuditStatement, requireWorkspaceAdmin } from "./workspace-admin.js";
 
-export type NotificationProvider = "resend" | "smtp" | "discord" | "telegram" | "slack" | "bark";
+export type NotificationProvider =
+  "resend" | "smtp" | "discord" | "telegram" | "slack" | "bark" | "alphapush";
 export type NotificationDimension = "availability" | "resource" | "recovery";
 export type NotificationResourceType = "machine" | "service";
 
@@ -16,6 +17,7 @@ const PROVIDERS: readonly NotificationProvider[] = [
   "telegram",
   "slack",
   "bark",
+  "alphapush",
 ];
 const DIMENSIONS: readonly NotificationDimension[] = ["availability", "resource", "recovery"];
 const MAX_CHANNELS = 20;
@@ -320,6 +322,16 @@ export function parseNotificationChannelConfig(
     const botToken = bounded(input.botToken, "Bot token", 256);
     if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(botToken)) throw error(400, "Bot token is invalid");
     return { botToken, chatId: bounded(input.chatId, "Chat ID", 128) };
+  }
+  if (selectedProvider === "alphapush") {
+    const url = secureUrl(input.endpoint, "AlphaPush URL");
+    if (!["/", "/api/push"].includes(url.pathname) || url.search || url.hash)
+      throw error(400, "Enter the AlphaPush origin or /api/push URL without a query or fragment");
+    return {
+      endpoint: url.origin + "/api/push",
+      pushToken: bounded(input.pushToken, "Push token", 512),
+      group: optional(input.group, 80),
+    };
   }
   const endpointValue = optional(input.endpoint, 2_048);
   return {

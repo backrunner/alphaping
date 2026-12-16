@@ -75,6 +75,24 @@ afterAll(async () => {
 });
 
 describe("notification management persistence", () => {
+  it("does not echo AlphaPush tokens to the management panel", async () => {
+    const id = await createNotificationChannel(database, "operations", "admin-1", KEY, {
+      name: "Push",
+      provider: "alphapush",
+      config: {
+        endpoint: "https://push.example.org",
+        pushToken: "secret-token",
+        group: "Operations",
+      },
+    });
+    const panel = await loadNotificationPanel(database, "operations", "admin-1");
+    expect(panel.channels[0]).toMatchObject({
+      provider: "alphapush",
+      summary: { endpointHost: "push.example.org", group: "Operations" },
+    });
+    expect(JSON.stringify(panel)).not.toContain("secret-token");
+    await deleteNotificationChannel(database, "operations", "admin-1", id);
+  });
   it("creates, reads, updates, routes, and deletes write-only channels", async () => {
     const channelId = await createNotificationChannel(database, "operations", "admin-1", KEY, {
       name: "Operations Slack",
@@ -92,6 +110,15 @@ describe("notification management persistence", () => {
       }),
     ]);
     expect(JSON.stringify(panel)).not.toContain("secret");
+    expect(panel.rules).toEqual([]);
+    await expect(
+      createNotificationRule(database, "operations", "admin-1", {
+        resourceType: "machine",
+        resourceId: "machine-1",
+        dimension: "" as "availability",
+        channelId,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
 
     await createNotificationRule(database, "operations", "admin-1", {
       resourceType: "machine",

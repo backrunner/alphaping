@@ -41,6 +41,7 @@
     telegram: Send,
     slack: Webhook,
     bark: RadioTower,
+    alphapush: Send,
   };
   const labels: Record<string, string> = {
     senderDomain: "Sender",

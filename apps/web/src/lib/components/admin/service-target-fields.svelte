@@ -17,6 +17,8 @@
     agentAnchor: string;
   } = $props();
 
+  let httpWarning = $state<number>();
+  let icmpWarning = $state<number>();
   let port = $state(443);
   let serverName = $state("");
   function agentPageHref(value: number): string {
@@ -84,17 +86,18 @@
       <span>Warn after, ms</span><input
         type="number"
         name="degradedAfterMs"
+        bind:value={httpWarning}
         min="0"
         max="30000"
-        value="1500"
+        placeholder="Optional"
       />
     </label><label>
       <span>Down after, ms</span><input
         type="number"
         name="downAfterMs"
-        min="0"
+        min={Math.max(0, httpWarning ?? 0)}
         max="30000"
-        value="5000"
+        placeholder="Optional"
       />
     </label>
     <label>
@@ -143,17 +146,18 @@
         <span>Warn after, ms</span><input
           type="number"
           name="degradedAfterMs"
+          bind:value={icmpWarning}
           min="0"
           max="30000"
-          value="150"
+          placeholder="Optional"
         />
       </label><label>
         <span>Down after, ms</span><input
           type="number"
           name="downAfterMs"
-          min="0"
+          min={Math.max(0, icmpWarning ?? 0)}
           max="30000"
-          value="1000"
+          placeholder="Optional"
         />
       </label>
     </div>{/if}

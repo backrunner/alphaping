@@ -165,6 +165,18 @@ function buildRequest(
       disable_web_page_preview: true,
     });
   }
+  if (provider === "alphapush") {
+    const url = httpsUrl(requiredString(config, "endpoint"), "endpoint");
+    if (url.pathname !== "/api/push" || url.search || url.hash)
+      throw new Error("invalid_notification_config:endpoint");
+    return jsonRequest(url, {
+      pushToken: requiredString(config, "pushToken"),
+      title: content.subject,
+      content: content.text,
+      group: optionalString(config, "group") ?? "AlphaPing",
+    });
+  }
+  if (provider !== "bark") throw new Error("invalid_notification_provider");
   const endpoint = httpsUrl(
     optionalString(config, "endpoint") ?? "https://api.day.app",
     "endpoint",
@@ -177,6 +189,30 @@ function buildRequest(
     group: optionalString(config, "group") ?? "AlphaPing",
     isArchive: "1",
   });
+}
+
+async function alphaPushAccepted(response: Response): Promise<boolean> {
+  const reader = response.body?.getReader();
+  if (!reader) return false;
+  const decoder = new TextDecoder();
+  let remaining = 64 * 1024;
+  let text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    remaining -= chunk.value.byteLength;
+    if (remaining < 0) {
+      void reader.cancel().catch(() => undefined);
+      return false;
+    }
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+  try {
+    const body: unknown = JSON.parse(text + decoder.decode());
+    return !!body && typeof body === "object" && "success" in body && body.success === true;
+  } catch {
+    return false;
+  }
 }
 
 function resultForResponse(response: Response): DeliveryResult {
@@ -218,6 +254,16 @@ export async function sendNotification(
       redirect: "manual",
       signal: controller.signal,
     });
+    if (provider === "alphapush" && response.ok) {
+      if (!(await alphaPushAccepted(response)))
+        return {
+          ok: false,
+          retryable: false,
+          status: response.status,
+          error: "provider_invalid_receipt",
+        };
+      return resultForResponse(response);
+    }
     await response.body?.cancel();
     return resultForResponse(response);
   } catch (cause) {

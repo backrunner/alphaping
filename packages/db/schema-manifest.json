@@ -110,6 +110,10 @@
         {
           "file": "0027_machine_billing.sql",
           "sha256": "53c2166b28011872da4950702434e5b05f7467c13f410603774efc9050934f78"
+        },
+        {
+          "file": "0028_alphapush.sql",
+          "sha256": "a00c4db76f353697e20743804fce37bb07e3c9866d22552e1fb1ee85e01936bf"
         }
       ],
       "objects": [
@@ -465,7 +469,7 @@
           "type": "table",
           "name": "notification_channels",
           "table": "notification_channels",
-          "sql": "CREATE TABLE notification_channels (\n  id TEXT PRIMARY KEY NOT NULL,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),\n  provider TEXT NOT NULL CHECK (provider IN (\n    'resend', 'smtp', 'discord', 'telegram', 'slack', 'bark'\n  )),\n  config_ciphertext BLOB NOT NULL,\n  config_nonce BLOB NOT NULL CHECK (length(config_nonce) = 12),\n  wrapping_key_id TEXT NOT NULL DEFAULT 'v1',\n  config_summary_json TEXT NOT NULL DEFAULT '{}',\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n  created_by TEXT NOT NULL REFERENCES user (id),\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n) STRICT"
+          "sql": "CREATE TABLE notification_channels (\n  id TEXT PRIMARY KEY NOT NULL,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),\n  provider TEXT NOT NULL CHECK (provider IN (\n    'resend', 'smtp', 'discord', 'telegram', 'slack', 'bark', 'alphapush'\n  )),\n  config_ciphertext BLOB NOT NULL,\n  config_nonce BLOB NOT NULL CHECK (length(config_nonce) = 12),\n  wrapping_key_id TEXT NOT NULL DEFAULT 'v1',\n  config_summary_json TEXT NOT NULL DEFAULT '{}',\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n  created_by TEXT NOT NULL REFERENCES user (id),\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n) STRICT"
         },
         {
           "type": "table",
@@ -1045,7 +1049,7 @@
           "type": "table",
           "name": "notification_channels",
           "table": "notification_channels",
-          "sql": "CREATE TABLE notification_channels (\n  id TEXT PRIMARY KEY NOT NULL,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),\n  provider TEXT NOT NULL CHECK (provider IN (\n    'resend', 'smtp', 'discord', 'telegram', 'slack', 'bark'\n  )),\n  config_ciphertext BLOB NOT NULL,\n  config_nonce BLOB NOT NULL CHECK (length(config_nonce) = 12),\n  wrapping_key_id TEXT NOT NULL DEFAULT 'v1',\n  config_summary_json TEXT NOT NULL DEFAULT '{}',\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n  created_by TEXT NOT NULL REFERENCES user (id),\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n) STRICT"
+          "sql": "CREATE TABLE notification_channels (\n  id TEXT PRIMARY KEY NOT NULL,\n  workspace_id TEXT NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,\n  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),\n  provider TEXT NOT NULL CHECK (provider IN (\n    'resend', 'smtp', 'discord', 'telegram', 'slack', 'bark', 'alphapush'\n  )),\n  config_ciphertext BLOB NOT NULL,\n  config_nonce BLOB NOT NULL CHECK (length(config_nonce) = 12),\n  wrapping_key_id TEXT NOT NULL DEFAULT 'v1',\n  config_summary_json TEXT NOT NULL DEFAULT '{}',\n  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n  created_by TEXT NOT NULL REFERENCES user (id),\n  created_at INTEGER NOT NULL,\n  updated_at INTEGER NOT NULL\n) STRICT"
         },
         {
           "type": "table",

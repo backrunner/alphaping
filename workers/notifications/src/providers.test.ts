@@ -38,6 +38,64 @@ describe("notification providers", () => {
     );
     expect(cancel).toHaveBeenCalledOnce();
   });
+  it("uses the native AlphaPush endpoint and retries its temporary delivery failures", async () => {
+    const config = { endpoint: "https://push.example.org/api/push", pushToken: "token-123" };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ success: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect(await sendNotification("alphapush", config, payload, fetcher)).toMatchObject({
+      ok: true,
+      status: 200,
+    });
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(url).toBe(config.endpoint);
+    expect(init).toMatchObject({ method: "POST", redirect: "manual" });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      pushToken: "token-123",
+      title: "[AlphaPing] edge-01: offline",
+      content: expect.stringContaining("healthy -> offline"),
+      group: "AlphaPing",
+    });
+    expect(await sendNotification("alphapush", config, payload, fetcher)).toMatchObject({
+      ok: false,
+      retryable: true,
+      status: 502,
+    });
+    expect(await sendNotification("alphapush", config, payload, fetcher)).toMatchObject({
+      ok: false,
+      retryable: false,
+      status: 401,
+    });
+    for (const endpoint of [
+      "https://localhost/api/push",
+      "https://example.org/api/push?token=x",
+      "https://example.org/collect",
+    ]) {
+      expect(
+        await sendNotification("alphapush", { ...config, endpoint }, payload, fetcher),
+      ).toMatchObject({ ok: false, retryable: false });
+    }
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("never treats an HTML login page, oversized body or negative AlphaPush acknowledgement as sent", async () => {
+    for (const response of [
+      new Response("<html>Login</html>"),
+      Response.json({ success: false }),
+      Response.json({ success: true, padding: "x".repeat(65536) }),
+    ]) {
+      expect(
+        await sendNotification(
+          "alphapush",
+          { endpoint: "https://push.example.org/api/push", pushToken: "abc" },
+          payload,
+          vi.fn<typeof fetch>().mockResolvedValue(response),
+        ),
+      ).toMatchObject({ ok: false, retryable: false, error: "provider_invalid_receipt" });
+    }
+  });
   it("sends Resend email through its HTTPS API", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 202 }));
     await expect(

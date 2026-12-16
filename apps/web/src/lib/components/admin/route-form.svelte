@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from "#lib/components/ui/select/select.svelte";
   import { Combobox } from "bits-ui";
   import { ChevronDown } from "@lucide/svelte";
   import type { NotificationPanel } from "#lib/server/notifications.ts";
@@ -12,7 +13,7 @@
   let open = $state(false);
   let query = $state("");
   let selected = $state("");
-  let dimension = $state("availability");
+  let dimension = $state("");
   const options = $derived(
     resources.map((resource) => ({
       value: `${resource.type}|${resource.id}`,
@@ -33,6 +34,7 @@
   use:saveForm={{
     onSuccess: () => {
       selected = "";
+      dimension = "";
       query = "";
     },
   }}
@@ -50,7 +52,7 @@
           if (!open) query = "";
         }}
         onValueChange={(value) => {
-          if (value.startsWith("service|") && dimension === "resource") dimension = "availability";
+          if (value.startsWith("service|") && dimension === "resource") dimension = "";
         }}
       >
         <div class="pick">
@@ -69,7 +71,13 @@
           </Combobox.Trigger>
         </div>
         <Combobox.Portal>
-          <Combobox.Content class="resource-options" sideOffset={5} align="start">
+          <Combobox.Content
+            aria-label="Monitored resources"
+            collisionPadding={12}
+            class="resource-options"
+            sideOffset={5}
+            align="start"
+          >
             <Combobox.Viewport>
               {#each matches as option (option.value)}
                 <Combobox.Item class="resource-option" value={option.value} label={option.label}>
@@ -82,19 +90,39 @@
       </Combobox.Root>
     </div>
     <label>
-      Event<select name="dimension" bind:value={dimension}>
-        <option value="availability">Availability</option>
-        {#if !service}<option value="resource">Resource threshold</option>{/if}
-        <option value="recovery">Recovery</option>
-      </select>
+      Event<SelectField
+        name="dimension"
+        label="Event"
+        bind:value={dimension}
+        required
+        placeholder="Choose an event"
+        options={[
+          { value: "availability", label: "Availability" },
+          ...(service ? [] : [{ value: "resource", label: "Resource threshold" }]),
+          { value: "recovery", label: "Recovery" },
+        ]}
+      />
     </label>
     <label>
-      Channel<select name="channelId" bind:value={channel} required>
-        {#each channels as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-      </select>
+      Channel<SelectField
+        name="channelId"
+        label="Channel"
+        bind:value={channel}
+        required
+        options={channels.map((item) => ({ value: item.id, label: item.name }))}
+      />
     </label>
-    <Button type="submit" disabled={!selected || !channel || !!query}>Add route</Button>
+    <Button type="submit" disabled={!selected || !dimension || !channel || !!query}>
+      Add route
+    </Button>
   </div>
+  {#if dimension === "resource"}
+    <p>
+      Enabling this route changes machine health at 80% CPU or 85% memory or disk usage. Any of
+      these reaching 95% marks the machine down. Disabling the last active resource route stops
+      these checks on the next report.
+    </p>
+  {/if}
 </form>
 
 <style>
@@ -116,18 +144,23 @@
     position: relative;
   }
   .pick :global(input[role="combobox"]) {
-    padding-right: 42px;
+    padding-right: calc(var(--control-size) + 8px);
   }
   .pick :global(button) {
     position: absolute;
-    inset: 1px 1px 1px auto;
+    inset: 0 0 0 auto;
+    border-radius: var(--radius-control);
     display: grid;
     place-items: center;
-    width: 36px;
+    width: var(--control-size);
     cursor: pointer;
     background: transparent;
     border: none;
     color: var(--text-muted);
+  }
+  .pick :global(button[aria-expanded="true"] svg) {
+    rotate: 180deg;
+    color: var(--accent);
   }
   :global(.resource-options) {
     width: var(--bits-combobox-anchor-width);
@@ -148,6 +181,10 @@
     overflow-wrap: anywhere;
     cursor: pointer;
     min-height: var(--control-size);
+  }
+  :global(.resource-option[data-selected]) {
+    font-weight: 600;
+    background: var(--accent-soft);
   }
   :global(.resource-option[data-highlighted]) {
     background: var(--accent-soft);

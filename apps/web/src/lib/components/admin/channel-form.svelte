@@ -5,6 +5,7 @@
     { value: "discord", label: "Discord" },
     { value: "telegram", label: "Telegram" },
     { value: "slack", label: "Slack" },
+    { value: "alphapush", label: "AlphaPush" },
     { value: "bark", label: "Bark" },
   ];
 </script>
@@ -27,6 +28,7 @@
   class="editor"
   method="POST"
   action="?/createChannel"
+  aria-busy={saving}
   use:enhance={({ cancel }) => {
     if (saving) {
       cancel();
@@ -50,7 +52,7 @@
 >
   <div class="fields two">
     <label>
-      Provider
+      <span>Provider</span>
       <SelectInput
         name="provider"
         value={selectedProvider}
@@ -138,18 +140,23 @@
         <label><span>Chat ID</span><input name="chatId" required /></label>
       {:else}
         <label>
-          <span>Device key</span><input
-            name="deviceKey"
+          <span>{selectedProvider === "alphapush" ? "Push token" : "Device key"}</span><input
+            name={selectedProvider === "alphapush" ? "pushToken" : "deviceKey"}
             type="password"
             required
             autocomplete="new-password"
           />
         </label>
         <label>
-          <span>Endpoint (optional)</span><input
+          <span>
+            {selectedProvider === "alphapush" ? "AlphaPush URL" : "Endpoint (optional)"}
+          </span><input
             name="endpoint"
             type="url"
-            placeholder="https://api.day.app"
+            required={selectedProvider === "alphapush"}
+            placeholder={selectedProvider === "alphapush"
+              ? "https://push.example.com"
+              : "https://api.day.app"}
           />
         </label>
         <label>

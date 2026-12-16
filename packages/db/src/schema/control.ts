@@ -431,7 +431,7 @@ export const notificationChannels = sqliteTable(
     workspaceId: text("workspace_id").notNull(),
     name: text("name").notNull(),
     provider: text("provider", {
-      enum: ["resend", "smtp", "discord", "telegram", "slack", "bark"],
+      enum: ["resend", "smtp", "discord", "telegram", "slack", "bark", "alphapush"],
     }).notNull(),
     configCiphertext: blob("config_ciphertext", { mode: "buffer" }).notNull(),
     configNonce: blob("config_nonce", { mode: "buffer" }).notNull(),

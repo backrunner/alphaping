@@ -3,6 +3,21 @@ import { describe, expect, it } from "vitest";
 import { parseNotificationChannelConfig } from "./notifications.js";
 
 describe("notification channel validation", () => {
+  it("normalizes AlphaPush instance URLs and rejects secrets in destination URLs", () => {
+    const input = { pushToken: "push-token", group: "Ops" };
+    for (const endpoint of ["https://push.example.org", "https://push.example.org/api/push"])
+      expect(parseNotificationChannelConfig("alphapush", { endpoint, ...input })).toEqual({
+        endpoint: "https://push.example.org/api/push",
+        ...input,
+      });
+    for (const endpoint of [
+      "https://127.0.0.1",
+      "http://push.example.org",
+      "https://push.example.org/api/push?token=bad",
+      "https://push.example.org/other",
+    ])
+      expect(() => parseNotificationChannelConfig("alphapush", { endpoint, ...input })).toThrow();
+  });
   it("normalizes Resend recipients without retaining unrelated fields", () => {
     expect(
       parseNotificationChannelConfig("resend", {
